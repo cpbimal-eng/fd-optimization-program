@@ -1040,7 +1040,7 @@ function renderManualTable() {
       <td>
         <div class="percent-input-wrap">
           <input type="number" step="0.01" min="0" max="25" class="data-table-input interest-input-field" 
-            placeholder="e.g. 7.50%" 
+            placeholder="e.g. 7.50" 
             value="${intVal}" 
             oninput="updateRowField(${index}, 'interestRate', this.value === '' ? '' : (parseFloat(this.value)||0))">
           <span class="percent-symbol-suffix">%</span>
