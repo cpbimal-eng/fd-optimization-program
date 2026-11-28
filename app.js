@@ -1260,6 +1260,60 @@ function formatInr(val) {
   return "₹" + Math.round(val).toLocaleString("en-IN");
 }
 
+// Dynamic Multi-Bank Allocation to ensure 100% of large deposits (> ₹5L) are fully protected under DICGC ₹5L caps
+function getDynamicDicgcSplit(amount, benchmarks, holderName) {
+  const DICGC_CAP = 500000;
+  let remaining = amount;
+  const allocations = [];
+  let bIdx = 0;
+
+  // 1. Allocate up to ₹5L in each top benchmark bank
+  while (remaining > 0 && bIdx < benchmarks.length) {
+    const alloc = Math.min(remaining, DICGC_CAP);
+    allocations.push({
+      bank: benchmarks[bIdx].bank,
+      rate: benchmarks[bIdx].rate,
+      tenure: benchmarks[bIdx].tenure,
+      amount: alloc,
+      capacity: `${holderName} Single`
+    });
+    remaining -= alloc;
+    bIdx++;
+  }
+
+  // 2. If principal remains (e.g. > ₹20L), allocate across top banks under Joint / Spouse capacity
+  let cycle = 0;
+  while (remaining > 0) {
+    const alloc = Math.min(remaining, DICGC_CAP);
+    const b = benchmarks[cycle % benchmarks.length];
+    allocations.push({
+      bank: `${b.bank} (Joint)`,
+      rate: b.rate,
+      tenure: b.tenure,
+      amount: alloc,
+      capacity: `${holderName} & Spouse Joint`
+    });
+    remaining -= alloc;
+    cycle++;
+  }
+
+  // Calculate weighted average rate
+  const weightedRate = allocations.reduce((sum, a) => sum + (a.rate * a.amount), 0) / amount;
+
+  // Formatted string displaying every portion of the balance
+  const splitDescriptions = allocations.map(a => `${a.bank} (${formatInr(a.amount)})`);
+  const bankTitle = splitDescriptions.join(" + ");
+  const uniqueTenures = allocations.map(a => a.tenure.split(' ')[0]).filter((v, i, self) => self.indexOf(v) === i).join(" / ");
+
+  return {
+    bank: bankTitle,
+    rate: weightedRate,
+    tenure: uniqueTenures,
+    allocations,
+    split: true
+  };
+}
+
 // QUANTITATIVE OPTIMIZATION ENGINE
 function runOptimization() {
   const execDate = new Date(state.executionDate);
@@ -1327,19 +1381,27 @@ function runOptimization() {
 
     // 1. SECTION 1: OVERDUE / ALREADY MATURED
     if (matDate <= execDate || (item.maturityStatus && item.maturityStatus.toLowerCase().includes("matured"))) {
-      const targetBank = topUtkarsh.bank;
-      const targetRate = topUtkarsh.rate;
-      const targetDays = 666;
       const holderBase = (item.depositFirstName || state.customerName || "Primary Investor").trim();
       const targetHolder = holderBase ? `${holderBase} Single` : "Primary Investor Single";
-      
+      const targetDays = 666;
+      let targetBankDisplay = `${topUtkarsh.bank} (${targetHolder})`;
+      let targetRate = topUtkarsh.rate;
+      let targetTenure = `666 Days`;
+
+      if (item.amount > 500000) {
+        const splitObj = getDynamicDicgcSplit(item.amount, benchmarks, holderBase);
+        targetBankDisplay = splitObj.bank;
+        targetRate = splitObj.rate;
+        targetTenure = splitObj.tenure;
+      }
+
       // Idle savings rate ~3.0%
       const idleGain = item.amount * (targetRate - 0.03) * (targetDays / 365);
       const totalEarn = item.amount * targetRate * (targetDays / 365);
 
       totalReallocatedPrincipal += item.amount;
       totalNetGain += idleGain;
-      allocateDicgc(targetBank, targetHolder, item.amount);
+      allocateDicgc(topUtkarsh.bank, targetHolder, item.amount);
 
       const daysOverdue = Math.max(1, Math.round((execDate - matDate) / 86400000));
 
@@ -1352,12 +1414,12 @@ function runOptimization() {
         maturityDate: item.maturityDate,
         currentRate: item.interestRate,
         penaltyRate: 0.0,
-        moveToBank: `${targetBank} (${targetHolder})`,
-        tenure: `666 Days`,
+        moveToBank: targetBankDisplay,
+        tenure: targetTenure,
         newRate: `${(targetRate * 100).toFixed(2)}%`,
         gainFormatted: `+${formatInr(idleGain)}`,
         subGain: `(+${formatInr(totalEarn)} gross)`,
-        justification: `Matured on ${item.maturityDate} (${daysOverdue} days overdue), so zero premature penalty applies; currently earns only idle savings interest (~3.0%). Reinvesting ${formatInr(item.amount)} into ${targetBank} at ${(targetRate * 100).toFixed(2)}% (666 days) yields +${formatInr(idleGain)} net gain over savings interest, fully protected under DICGC ₹5 Lakh limit.`
+        justification: `Matured on ${item.maturityDate} (${daysOverdue} days overdue), so zero premature penalty applies; currently earns only idle savings interest (~3.0%). Reinvesting ${formatInr(item.amount)} into top RBI banks yields +${formatInr(idleGain)} net gain over savings interest, with 100% of the balance protected under DICGC ₹5 Lakh limits.`
       });
       return;
     }
@@ -1411,14 +1473,9 @@ function runOptimization() {
     let targetCapacity = `${holderBase} Single`;
 
     if (item.amount > 500000) {
-      // Must split across top banks to eliminate DICGC breach!
-      bestBank = {
-        bank: `${topUnity.bank} ₹5L + ${topSFB.bank} ₹1L`,
-        rate: (topUnity.rate * 5 + topSFB.rate * 1) / 6,
-        tenure: `501d / 3y 1d–3y 6m`,
-        split: true
-      };
-      targetCapacity = `${holderBase} Single (DICGC Splitting)`;
+      // Dynamically allocate 100% of the principal across top RBI banks up to ₹5L each
+      bestBank = getDynamicDicgcSplit(item.amount, benchmarks, holderBase);
+      targetCapacity = "DICGC Insured Multi-Bank Allocation";
     } else if (compUpper.includes("UJJIVAN")) {
       bestBank = topSuryoday; // Diversify away from Ujjivan concentration
       targetCapacity = `${holderBase} Single`;
@@ -1445,6 +1502,10 @@ function runOptimization() {
       const rateSpread = (targetRate * 100) - item.interestRate;
       const isTypoDate = item.maturityDate.startsWith("2030") || item.maturityDate.startsWith("2031");
 
+      const splitNote = bestBank.split && bestBank.allocations
+        ? ` To guarantee 100% DICGC safety on your full ${formatInr(item.amount)} principal, the balance is split across ${bestBank.allocations.length} distinct RBI-scheduled banks up to ₹5,00,000 each: ${bestBank.allocations.map(a => `${a.bank} (${formatInr(a.amount)})`).join(' + ')}.`
+        : "";
+
       sec2BreakMove.push({
         fdNo: `FD-${String(index + 1).padStart(2, '0')}`,
         rowNumber: item.rowNumber || (index + 2),
@@ -1459,7 +1520,7 @@ function runOptimization() {
         newRate: `${(targetRate * 100).toFixed(2)}%`,
         gain: netGain,
         gainFormatted: `+${formatInr(netGain)}`,
-        justification: `Elapsed ${elapsedDays} days with ${remainingDays} days (${(remainingDays/365).toFixed(2)} yrs) remaining. Penalty (${(penaltyRate*100).toFixed(1)}%) costs ${formatInr(penaltyCost)}, swiftly recouped by the +${rateSpread.toFixed(2)}% rate upgrade to earn a net pre-tax gain of +${formatInr(netGain)} while fully respecting the ₹5,00,000 DICGC insurance ceiling.`
+        justification: `Elapsed ${elapsedDays} days with ${remainingDays} days (${(remainingDays/365).toFixed(2)} yrs) remaining. Penalty (${(penaltyRate*100).toFixed(1)}%) costs ${formatInr(penaltyCost)}, swiftly recouped by the +${rateSpread.toFixed(2)}% rate upgrade to earn a net pre-tax gain of +${formatInr(netGain)}.${splitNote}`
       });
     } else {
       sec4Retain.push({
