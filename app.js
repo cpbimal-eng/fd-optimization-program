@@ -1857,32 +1857,53 @@ function renderChecklistReport() {
   container.innerHTML = reportHtml;
 }
 
-// PDF DOWNLOAD: ONLY ONE PDF FILE NAMED "FD checklist.pdf"
+// PDF DOWNLOAD: DYNAMICALLY GENERATE FROM LIVE REPORT
 function downloadChecklistPdf() {
+  const reportElement = document.getElementById("reportContainer");
+  if (!reportElement || !reportElement.innerHTML.trim()) {
+    alert("Please run the Optimization Engine first to generate your custom FD Checklist before downloading.");
+    return;
+  }
+
   runTaskWithProgress("Exporting Executive Action Checklist", [
-    { percent: 30, detail: "Compiling 2-Page Landscape A4 Executive Report..." },
-    { percent: 75, detail: "Packaging verified 'FD checklist.pdf'..." },
+    { percent: 25, detail: "Capturing current calculated figures and tables..." },
+    { percent: 60, detail: "Rendering publication-grade Landscape A4 PDF..." },
+    { percent: 90, detail: "Packaging verified 'FD checklist.pdf'..." },
     { percent: 100, detail: "Download started!" }
   ], () => {
-    // Direct link download of the official generated FD checklist.pdf
-    const link = document.createElement("a");
-    link.href = "FD checklist.pdf";
-    link.download = "FD checklist.pdf";
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    console.log("FD checklist.pdf download triggered.");
+    if (typeof html2pdf !== "undefined") {
+      const opt = {
+        margin: [6, 6, 6, 6],
+        filename: "FD checklist.pdf",
+        image: { type: "jpeg", quality: 0.98 },
+        html2canvas: { scale: 2, useCORS: true, logging: false },
+        jsPDF: { unit: "mm", format: "a4", orientation: "landscape" }
+      };
+      html2pdf().set(opt).from(reportElement).save().catch(err => {
+        console.error("PDF generation error, falling back to print:", err);
+        window.print();
+      });
+    } else {
+      window.print();
+    }
+    console.log("Live FD checklist.pdf generation triggered.");
   });
 }
 
-// Open PDF Modal viewer
+// Open PDF Modal viewer displaying live generated report
 function openPdfModal() {
+  const reportElement = document.getElementById("reportContainer");
   const modalTarget = document.getElementById("modalReportTarget");
+  if (!reportElement || !reportElement.innerHTML.trim()) {
+    alert("Please run the Optimization Engine first to generate your custom FD Checklist before viewing.");
+    return;
+  }
+
   modalTarget.innerHTML = `
-    <div style="width: 100%; height: 100%; display: flex; flex-direction: column;">
-      <iframe src="FD checklist.pdf" style="width: 100%; height: 100%; border: none; border-radius: 4px; background: #525659;" title="FD Checklist PDF Viewer">
-        <p>Your browser does not support inline PDF viewing. <a href="FD checklist.pdf" target="_blank" download="FD checklist.pdf">Click here to download FD checklist.pdf</a></p>
-      </iframe>
+    <div style="width: 100%; height: 100%; overflow-y: auto; background: #525659; padding: 24px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center;">
+      <div style="width: 100%; max-width: 1100px; background: #FFFFFF; box-shadow: 0 8px 30px rgba(0,0,0,0.35); border-radius: 6px; overflow: hidden;">
+        ${reportElement.innerHTML}
+      </div>
     </div>
   `;
   document.getElementById("pdfModal").style.display = "flex";
