@@ -1716,6 +1716,7 @@ select::placeholder {
   color: #0369A1 !important;
   opacity: 1 !important;
   letter-spacing: 0.3px;
+  transition: all 0.15s ease;
 }
 
 .interest-input-field::placeholder {
@@ -1723,6 +1724,42 @@ select::placeholder {
   font-weight: 700 !important;
   color: #0D9488 !important;
   opacity: 1 !important;
+  transition: all 0.15s ease;
+}
+
+/* Prominent Focus & Overwrite Highlight for Amount and Interest */
+.amount-input-field:focus,
+.interest-input-field:focus {
+  background-color: #FEF9C3 !important; /* High-contrast soft yellow highlight */
+  border-color: #0284C7 !important;
+  box-shadow: 0 0 0 3.5px rgba(2, 132, 199, 0.3) !important;
+  outline: none !important;
+  color: #0F172A !important;
+  font-weight: 800 !important;
+}
+
+.amount-input-field:focus::placeholder {
+  color: #075985 !important;
+  background-color: #FDE047 !important;
+  padding: 1px 6px !important;
+  border-radius: 4px !important;
+  font-weight: 800 !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+.interest-input-field:focus::placeholder {
+  color: #115E59 !important;
+  background-color: #99F6E4 !important;
+  padding: 1px 6px !important;
+  border-radius: 4px !important;
+  font-weight: 800 !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+.amount-input-field::selection,
+.interest-input-field::selection {
+  background-color: #0284C7 !important;
+  color: #FFFFFF !important;
 }
 
 .currency-input-wrap {

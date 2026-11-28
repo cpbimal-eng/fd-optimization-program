@@ -1056,8 +1056,10 @@ function renderManualTable() {
           <input type="text" inputmode="numeric" class="data-table-input amount-input-field" 
             placeholder="e.g. 5,00,000" 
             value="${amtFormatted}" 
+            onfocus="handleInputAutoSelect(this)"
+            onpointerup="if(!this.dataset.selected){handleInputAutoSelect(this); this.dataset.selected='1';}"
             oninput="handleRowAmountInput(${index}, this)" 
-            onblur="handleRowAmountBlur(${index}, this)">
+            onblur="this.dataset.selected=''; handleRowAmountBlur(${index}, this)">
         </div>
         ${amtVal ? `<div class="indian-currency-subtext">₹ ${formatIndianLakhs(amtVal)}</div>` : ''}
       </td>
@@ -1066,7 +1068,10 @@ function renderManualTable() {
           <input type="number" step="0.01" min="0" max="25" class="data-table-input interest-input-field" 
             placeholder="e.g. 7.50" 
             value="${intVal}" 
-            oninput="updateRowField(${index}, 'interestRate', this.value === '' ? '' : (parseFloat(this.value)||0))">
+            onfocus="handleInputAutoSelect(this)"
+            onpointerup="if(!this.dataset.selected){handleInputAutoSelect(this); this.dataset.selected='1';}"
+            oninput="updateRowField(${index}, 'interestRate', this.value === '' ? '' : (parseFloat(this.value)||0))"
+            onblur="this.dataset.selected='';">
           <span class="percent-symbol-suffix">%</span>
         </div>
       </td>
@@ -1091,6 +1096,15 @@ function renderManualTable() {
 
   validateAllRequired();
 }
+
+// Auto-select text on focus so user can immediately overwrite with zero friction
+window.handleInputAutoSelect = function(el) {
+  setTimeout(() => {
+    if (document.activeElement === el) {
+      el.select();
+    }
+  }, 20);
+};
 
 // Row Amount Input Handlers (Indian Currency)
 window.handleRowAmountInput = function(idx, el) {
