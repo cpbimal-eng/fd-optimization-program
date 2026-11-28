@@ -123,6 +123,7 @@ function initApp() {
   state.portfolio = [];
   renderManualTable();
   updatePortfolioStats();
+  validateAllRequired();
 
   const attachedCard = document.getElementById("attachedFileCard");
   const dropZone = document.getElementById("dropZone");
@@ -285,6 +286,7 @@ function initEventListeners() {
       updateCategoryView();
       updateDynamicPrompt();
       validateAgeCategory();
+      validateAllRequired();
       if (state.portfolio.length > 0) {
         runTaskWithProgress("Recalibrating Category Benchmark", [
           { percent: 30, detail: `Applying ${state.fdType} rate slabs...` },
@@ -304,6 +306,7 @@ function initEventListeners() {
       updateDobMetrics();
       updateDynamicPrompt();
       validateAgeCategory();
+      validateAllRequired();
     });
   }
 
@@ -377,6 +380,7 @@ function initEventListeners() {
       if (man) man.style.display = "block";
       renderManualTable();
     }
+    validateAllRequired();
   };
 
   if (radioOptionUpload) {
@@ -437,6 +441,7 @@ function initEventListeners() {
       });
       renderManualTable();
       updatePortfolioStats();
+      validateAllRequired();
     });
   }
 
@@ -446,6 +451,7 @@ function initEventListeners() {
         state.portfolio = [];
         renderManualTable();
         updatePortfolioStats();
+        validateAllRequired();
         const resultsSection = document.getElementById("resultsSection");
         if (resultsSection) resultsSection.style.display = "none";
       }
@@ -455,8 +461,8 @@ function initEventListeners() {
   // Run Optimization with progress line
   if (btnExecuteOptimization) {
     btnExecuteOptimization.addEventListener("click", () => {
-      if (state.portfolio.length === 0) {
-        alert("Please upload a portfolio or click Option 2 to add FD details before running optimization.");
+      if (!validateAllRequired()) {
+        alert("Please complete all required fields before generating the checklist.");
         return;
       }
       runTaskWithProgress("Running Portfolio Optimization", [
@@ -746,6 +752,7 @@ function deleteAttachedFile() {
   state.portfolio = [];
   renderManualTable();
   updatePortfolioStats();
+  validateAllRequired();
 
   if (attachedCard) attachedCard.style.display = "none";
   if (dropZone) dropZone.style.display = "flex";
@@ -778,6 +785,7 @@ function handleFileUpload(file) {
           state.portfolio = parsed;
           renderManualTable();
           updatePortfolioStats();
+          validateAllRequired();
           displayAttachedFile(file.name, sizeStr, state.portfolio.length);
           runOptimization();
         });
@@ -798,6 +806,7 @@ function handleFileUpload(file) {
         ], () => {
           renderManualTable();
           updatePortfolioStats();
+          validateAllRequired();
           displayAttachedFile(file.name, sizeStr, state.portfolio.length);
           runOptimization();
         });
@@ -850,6 +859,7 @@ function handleFileUpload(file) {
           state.portfolio = parsed;
           renderManualTable();
           updatePortfolioStats();
+          validateAllRequired();
           displayAttachedFile(file.name, sizeStr, state.portfolio.length);
           runOptimization();
         });
@@ -972,7 +982,29 @@ function checkAndRunAutoSync(force = false) {
   }
 }
 
-// Render interactive manual entry table
+// Format Indian currency denomination (Lakhs & Crores)
+function formatIndianLakhs(num) {
+  const n = parseFloat(num);
+  if (isNaN(n) || n <= 0) return "0";
+  if (n >= 10000000) {
+    return `${(n / 10000000).toLocaleString('en-IN', { maximumFractionDigits: 2 })} Crore${n >= 20000000 ? 's' : ''}`;
+  } else if (n >= 100000) {
+    return `${(n / 100000).toLocaleString('en-IN', { maximumFractionDigits: 2 })} Lakh${n >= 200000 ? 's' : ''}`;
+  } else if (n >= 1000) {
+    return `${(n / 1000).toLocaleString('en-IN', { maximumFractionDigits: 2 })} Thousand`;
+  }
+  return n.toLocaleString('en-IN');
+}
+
+// Format number to Indian comma string
+function formatIndianComma(val) {
+  if (val === "" || val === null || val === undefined) return "";
+  const num = parseFloat(String(val).replace(/,/g, ""));
+  if (isNaN(num)) return "";
+  return num.toLocaleString("en-IN");
+}
+
+// Render interactive manual entry table without Deposit column
 function renderManualTable() {
   const tbody = document.getElementById("manualTableBody");
   if (!tbody) return;
@@ -981,27 +1013,78 @@ function renderManualTable() {
   state.portfolio.forEach((item, index) => {
     const tr = document.createElement("tr");
     const amtVal = (item.amount !== undefined && item.amount !== null && item.amount !== "") ? item.amount : "";
+    const amtFormatted = amtVal !== "" ? formatIndianComma(amtVal) : "";
     const intVal = (item.interestRate !== undefined && item.interestRate !== null && item.interestRate !== "") ? item.interestRate : "";
+    
+    // Check date rule: Maturity Date must be strictly greater than Start Date
+    const hasDateMismatch = Boolean(item.startDate && item.maturityDate && new Date(item.maturityDate) <= new Date(item.startDate));
+
     tr.innerHTML = `
-      <td>${index + 1}</td>
+      <td style="text-align: center; font-weight: 700; color: #64748B;">${index + 1}</td>
       <td>
         <select class="form-select-table" onchange="updateRowField(${index}, 'companyName', this.value)">
           ${getBankDropdownOptions(item.companyName)}
         </select>
       </td>
-      <td style="text-align: center;">
-        <span style="font-weight: 700; color: #1E40AF; background: #DBEAFE; padding: 4px 10px; border-radius: 4px; font-size: 8pt; display: inline-block; letter-spacing: 0.5px;">DEPOSIT</span>
+      <td>
+        <div class="currency-input-wrap">
+          <span class="currency-symbol-prefix">₹</span>
+          <input type="text" inputmode="numeric" class="data-table-input amount-input-field" 
+            placeholder="e.g. 5,00,000" 
+            value="${amtFormatted}" 
+            oninput="handleRowAmountInput(${index}, this)" 
+            onblur="handleRowAmountBlur(${index}, this)">
+        </div>
+        ${amtVal ? `<div class="indian-currency-subtext">₹ ${formatIndianLakhs(amtVal)}</div>` : ''}
       </td>
-      <td><input type="number" step="1000" placeholder="e.g. 500000" value="${amtVal}" onchange="updateRowField(${index}, 'amount', this.value === '' ? '' : (parseFloat(this.value)||0))"></td>
-      <td><input type="number" step="0.05" placeholder="e.g. 7.50" value="${intVal}" onchange="updateRowField(${index}, 'interestRate', this.value === '' ? '' : (parseFloat(this.value)||0))"></td>
-      <td><input type="date" value="${item.startDate || ''}" onchange="updateRowField(${index}, 'startDate', this.value)"></td>
-      <td><input type="date" value="${item.maturityDate || ''}" onchange="updateRowField(${index}, 'maturityDate', this.value)"></td>
-      <td><input type="text" placeholder="Holder Name" value="${escapeHtml(item.depositFirstName || '')}" onchange="updateRowField(${index}, 'depositFirstName', this.value)"></td>
-      <td style="text-align: center;"><button class="btn-del-row" onclick="deleteRow(${index})">&times;</button></td>
+      <td>
+        <div class="percent-input-wrap">
+          <input type="number" step="0.01" min="0" max="25" class="data-table-input interest-input-field" 
+            placeholder="e.g. 7.50%" 
+            value="${intVal}" 
+            oninput="updateRowField(${index}, 'interestRate', this.value === '' ? '' : (parseFloat(this.value)||0))">
+          <span class="percent-symbol-suffix">%</span>
+        </div>
+      </td>
+      <td>
+        <input type="date" class="data-table-input" value="${item.startDate || ''}" 
+          onchange="updateRowField(${index}, 'startDate', this.value)">
+      </td>
+      <td>
+        <input type="date" class="data-table-input ${hasDateMismatch ? 'input-date-error' : ''}" 
+          value="${item.maturityDate || ''}" 
+          onchange="updateRowField(${index}, 'maturityDate', this.value)">
+        ${hasDateMismatch ? `<div class="date-error-msg">⚠️ Must be &gt; Start Date</div>` : ''}
+      </td>
+      <td>
+        <input type="text" class="data-table-input" placeholder="e.g. Primary Single" value="${escapeHtml(item.depositFirstName || '')}" 
+          oninput="updateRowField(${index}, 'depositFirstName', this.value)">
+      </td>
+      <td style="text-align: center;"><button class="btn-del-row" onclick="deleteRow(${index})" title="Delete Row">&times;</button></td>
     `;
     tbody.appendChild(tr);
   });
+
+  validateAllRequired();
 }
+
+// Row Amount Input Handlers (Indian Currency)
+window.handleRowAmountInput = function(idx, el) {
+  const raw = el.value.replace(/[^0-9.]/g, "");
+  const num = raw === "" ? "" : (parseFloat(raw) || 0);
+  if (state.portfolio[idx]) {
+    state.portfolio[idx].amount = num;
+  }
+  updatePortfolioStats();
+  validateAllRequired();
+};
+
+window.handleRowAmountBlur = function(idx, el) {
+  if (state.portfolio[idx] && state.portfolio[idx].amount !== "") {
+    el.value = formatIndianComma(state.portfolio[idx].amount);
+  }
+  renderManualTable();
+};
 
 // Update single row field
 window.updateRowField = function(idx, field, val) {
@@ -1012,7 +1095,11 @@ window.updateRowField = function(idx, field, val) {
       const exec = new Date(state.executionDate || '2026-11-24');
       state.portfolio[idx].maturityStatus = (mat <= exec) ? "Matured" : "On Going";
     }
+    if (field === 'startDate' || field === 'maturityDate') {
+      renderManualTable();
+    }
     updatePortfolioStats();
+    validateAllRequired();
   }
 };
 
@@ -1021,7 +1108,115 @@ window.deleteRow = function(idx) {
   state.portfolio.splice(idx, 1);
   renderManualTable();
   updatePortfolioStats();
+  validateAllRequired();
 };
+
+// Validate all required inputs before enabling Generate button
+function validateAllRequired() {
+  const errors = [];
+  const statusBox = document.getElementById("validationStatusBox");
+  const execBtn = document.getElementById("btnExecuteOptimization");
+
+  if (!execBtn) return false;
+
+  // 1. Check Senior Citizen Date of Birth verification if applicable
+  if (state.fdType === "senior citizen FD") {
+    if (!state.dob) {
+      errors.push("Primary Investor: Date of Birth is required for Senior Citizen verification.");
+    } else {
+      const birthDate = new Date(state.dob);
+      const refDate = new Date(state.executionDate);
+      let age = refDate.getFullYear() - birthDate.getFullYear();
+      const m = refDate.getMonth() - birthDate.getMonth();
+      if (m < 0 || (m === 0 && refDate.getDate() < birthDate.getDate())) age--;
+      if (age < 60) {
+        errors.push(`Primary Investor: Age is ${age} yrs (< 60). Senior Citizen preferential rates require age ≥ 60.`);
+      }
+    }
+  }
+
+  // 2. Check Portfolio Holdings based on Ingestion Mode
+  if (state.inputMode === "upload") {
+    if (!state.portfolio || state.portfolio.length === 0) {
+      errors.push("Please attach or browse your FD portfolio file (.xlsx / .csv).");
+    }
+  } else {
+    // Manual Entry Mode
+    if (!state.portfolio || state.portfolio.length === 0) {
+      errors.push("Please add at least one Fixed Deposit row (click '➕ Add New Row').");
+    } else {
+      state.portfolio.forEach((item, idx) => {
+        const rowNum = idx + 1;
+        const missing = [];
+        if (!item.companyName || item.companyName.trim() === "") {
+          missing.push("Bank Name");
+        }
+        if (!item.amount || parseFloat(item.amount) <= 0) {
+          missing.push("Amount (₹)");
+        }
+        if (item.interestRate === undefined || item.interestRate === null || item.interestRate === "" || parseFloat(item.interestRate) <= 0) {
+          missing.push("Interest Rate (% p.a.)");
+        }
+        if (!item.startDate) {
+          missing.push("Start Date");
+        }
+        if (!item.maturityDate) {
+          missing.push("Maturity Date");
+        }
+
+        if (missing.length > 0) {
+          errors.push(`Row #${rowNum}: Missing ${missing.join(", ")}`);
+        }
+
+        // Date Rule: Maturity date must be strictly greater than start date
+        if (item.startDate && item.maturityDate) {
+          const s = new Date(item.startDate);
+          const m = new Date(item.maturityDate);
+          if (m <= s) {
+            errors.push(`Row #${rowNum}: Maturity Date (${item.maturityDate}) must be strictly after Start Date (${item.startDate}).`);
+          }
+        }
+      });
+    }
+  }
+
+  const isValid = (errors.length === 0);
+
+  if (isValid) {
+    execBtn.disabled = false;
+    execBtn.style.opacity = "1";
+    execBtn.style.cursor = "pointer";
+    execBtn.style.filter = "none";
+    if (statusBox) {
+      statusBox.innerHTML = `
+        <div style="background: #ECFDF5; border: 1.5px solid #10B981; border-radius: 8px; padding: 10px 16px; color: #065F46; font-size: 13.5px; font-weight: 700; display: flex; align-items: center; gap: 8px; box-shadow: 0 2px 6px rgba(16, 185, 129, 0.15);">
+          <span style="font-size: 16px;">✅</span>
+          <span>All required fields are completed &amp; verified! You can now run the optimization engine.</span>
+        </div>
+      `;
+    }
+  } else {
+    execBtn.disabled = true;
+    execBtn.style.opacity = "0.55";
+    execBtn.style.cursor = "not-allowed";
+    execBtn.style.filter = "grayscale(25%)";
+    if (statusBox) {
+      statusBox.innerHTML = `
+        <div style="background: #FEF2F2; border: 1.5px solid #F87171; border-radius: 8px; padding: 12px 18px; color: #991B1B; font-size: 13px; box-shadow: 0 2px 6px rgba(239, 68, 68, 0.1);">
+          <div style="font-weight: 800; font-size: 13.5px; margin-bottom: 6px; display: flex; align-items: center; gap: 6px;">
+            <span style="font-size: 16px;">⚠️</span>
+            <span>Required fields missing before generating checklist (${errors.length} item${errors.length > 1 ? 's' : ''}):</span>
+          </div>
+          <ul style="margin: 0; padding-left: 20px; font-weight: 600; line-height: 1.6;">
+            ${errors.map(err => `<li>${escapeHtml(err)}</li>`).join("")}
+          </ul>
+        </div>
+      `;
+    }
+  }
+
+  return isValid;
+}
 
 // Update portfolio summary counters
 function updatePortfolioStats() {
