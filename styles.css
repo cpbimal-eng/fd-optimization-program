@@ -250,6 +250,97 @@ body {
   transform: translateY(-1px);
 }
 
+/* Language Selector Pill in Hero & Opening Screen */
+.m3-lang-pill-select {
+  background: rgba(255, 255, 255, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  color: #FFFFFF;
+  border-radius: var(--m3-shape-pill);
+  padding: 7px 14px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  outline: none;
+  backdrop-filter: blur(8px);
+}
+
+.m3-lang-pill-select option {
+  color: #121826;
+  background: #FFFFFF;
+}
+
+.modal-head-top-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.modal-lang-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  padding: 8px 12px;
+  border-radius: var(--m3-shape-md);
+  backdrop-filter: blur(8px);
+}
+
+.modal-lang-label {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: #FFE4A0;
+}
+
+.modal-lang-select {
+  background: #FFFFFF;
+  color: #121826;
+  border: none;
+  border-radius: 10px;
+  padding: 6px 10px;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+  outline: none;
+}
+
+/* End-of-Report Save / Email / Print Bar */
+.m3-report-bottom-bar {
+  margin-top: 18px;
+  background: var(--m3-surface-container);
+  border: 1px solid var(--m3-outline-variant);
+  border-radius: var(--m3-shape-lg);
+  padding: 16px 22px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.m3-report-bottom-title {
+  font-family: "Plus Jakarta Sans", "Inter", sans-serif;
+  font-size: 15.5px;
+  font-weight: 800;
+  color: var(--m3-primary);
+}
+
+.m3-report-bottom-sub {
+  font-size: 13px;
+  color: var(--m3-on-surface-variant);
+  margin-top: 2px;
+}
+
+.m3-report-bottom-btns {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
 /* Simple Plain-English Banner at Very Top of App */
 .simple-intro-banner {
   position: relative;
@@ -1925,6 +2016,7 @@ table.rep-notes-table td.note-desc {
   .m3-results-hero-card,
   .kpi-row,
   .m3-slim-accordion,
+  .m3-report-bottom-bar,
   #allocationBreakdownCard,
   .card-header,
   .modal-header,

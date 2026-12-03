@@ -26,13 +26,26 @@
         </div>
         <div class="hero-title-group">
           <div class="brand-eyebrow-pill">B &amp; B Innovations</div>
-          <h1 class="main-title">FD Optimization Program</h1>
-          <p class="hero-subtitle">Smart Fixed Deposit Optimizer across 44 RBI-Scheduled Banks</p>
+          <h1 class="main-title" data-i18n="appTitle">FD Optimization Program</h1>
+          <p class="hero-subtitle" data-i18n="appSubtitle">Smart Fixed Deposit Optimizer across 44 RBI-Scheduled Banks</p>
         </div>
       </div>
       <div class="hero-badges">
-        <button type="button" class="badge-tag badge-action" id="btnOpenDisclaimer">⚖️ Disclaimer</button>
-        <button type="button" class="badge-tag badge-danger" id="btnWipeSession">🔒 Reset</button>
+        <select id="languageSelectHero" class="m3-lang-pill-select" aria-label="Select Language">
+          <option value="en" selected>🌐 English</option>
+          <option value="hi">🌐 हिन्दी (Hindi)</option>
+          <option value="ml">🌐 മലയാളം (Malayalam)</option>
+          <option value="ta">🌐 தமிழ் (Tamil)</option>
+          <option value="te">🌐 తెలుగు (Telugu)</option>
+          <option value="kn">🌐 ಕನ್ನಡ (Kannada)</option>
+          <option value="mr">🌐 मराठी (Marathi)</option>
+          <option value="gu">🌐 ગુજરાતી (Gujarati)</option>
+          <option value="bn">🌐 বাংলা (Bengali)</option>
+          <option value="pa">🌐 ਪੰਜਾਬੀ (Punjabi)</option>
+          <option value="or">🌐 ଓଡ଼ିଆ (Odia)</option>
+        </select>
+        <button type="button" class="badge-tag badge-action" id="btnOpenDisclaimer" data-i18n="btnDisclaimer">⚖️ Disclaimer</button>
+        <button type="button" class="badge-tag badge-danger" id="btnWipeSession" data-i18n="btnReset">🔒 Reset</button>
       </div>
     </div>
 
@@ -40,8 +53,8 @@
     <div class="simple-intro-banner" id="simpleIntroBanner">
       <div class="simple-intro-icon">💡</div>
       <div class="simple-intro-content">
-        <div class="simple-intro-heading">What This App Does (In Simple Words)</div>
-        <p class="simple-intro-text">
+        <div class="simple-intro-heading" data-i18n="simpleHeading">What This App Does (In Simple Words)</div>
+        <p class="simple-intro-text" data-i18n="simpleText">
           Earn higher interest on your Fixed Deposits with peace of mind. Upload our Excel template or enter your FDs below — this app automatically picks the safest, highest-paying Indian banks and splits large deposits within ₹5 Lakh government insurance limits.
         </p>
       </div>
@@ -67,26 +80,26 @@
   <section class="card m3-card">
     <div class="card-header">
       <div>
-        <div class="card-title">1. Investor Profile &amp; Account Preferences</div>
-        <div class="card-subtitle">Set your FD category, Single or Joint holding mode, and how many banks to split across</div>
+        <div class="card-title" data-i18n="sec1Title">1. Investor Profile &amp; Account Preferences</div>
+        <div class="card-subtitle" data-i18n="sec1Subtitle">Set your FD category, Single or Joint holding mode, and how many banks to split across</div>
       </div>
     </div>
 
     <div class="form-grid">
       <!-- Investor Category -->
       <div class="form-group">
-        <label class="form-label" for="fdCategorySelect">FD Category <span class="req">*</span></label>
+        <label class="form-label" for="fdCategorySelect"><span data-i18n="lblCategory">FD Category</span> <span class="req">*</span></label>
         <select id="fdCategorySelect" class="form-select">
-          <option value="senior citizen FD" selected>Senior Citizen FD (60+ yrs)</option>
-          <option value="local resident FD">Local Resident FD (&lt; 60 yrs)</option>
-          <option value="NRO FD">NRO FD (Non-Resident Ordinary)</option>
-          <option value="NRI FD">NRI FD (NRE Tax-Free)</option>
+          <option value="senior citizen FD" selected data-i18n="catSenior">Senior Citizen FD (60+ yrs)</option>
+          <option value="local resident FD" data-i18n="catResident">Local Resident FD (&lt; 60 yrs)</option>
+          <option value="NRO FD" data-i18n="catNro">NRO FD (Non-Resident Ordinary)</option>
+          <option value="NRI FD" data-i18n="catNri">NRI FD (NRE Tax-Free)</option>
         </select>
       </div>
 
       <!-- Date of Birth -->
       <div class="form-group" id="dobFormGroup">
-        <label class="form-label" for="customerDob">Date of Birth <span class="req" id="dobReqAsterisk">*</span></label>
+        <label class="form-label" for="customerDob"><span data-i18n="lblDob">Date of Birth</span> <span class="req" id="dobReqAsterisk">*</span></label>
         <input type="date" id="customerDob" class="form-input" value="1962-08-14">
         <div id="ageIndicator" class="age-indicator-pill">
           🎂 Age: 64 Years | Senior Citizen Eligible
@@ -95,7 +108,7 @@
 
       <!-- Primary Holder Name -->
       <div class="form-group">
-        <label class="form-label" for="customerName">Investor Name (Optional)</label>
+        <label class="form-label" for="customerName" data-i18n="lblInvestorName">Investor Name (Optional)</label>
         <input type="text" id="customerName" class="form-input" value="" placeholder="e.g. Rajesh Kumar">
       </div>
     </div>
@@ -105,35 +118,35 @@
       <div class="strategy-grid">
         <!-- RADIO BUTTONS: SINGLE OR JOINT MODE -->
         <div class="form-group">
-          <span class="form-label">Account Mode <span class="req">*</span></span>
+          <span class="form-label"><span data-i18n="lblAccountMode">Account Mode</span> <span class="req">*</span></span>
           <div class="m3-radio-segment" role="radiogroup" aria-label="Account Mode">
             <label class="m3-radio-card active" id="labelAccountSingle">
               <input type="radio" name="accountMode" id="radioAccountSingle" value="single" checked>
               <div class="m3-radio-content">
-                <div class="m3-radio-title">👤 Single Account</div>
-                <div class="m3-radio-desc">₹5L DICGC limit per bank</div>
+                <div class="m3-radio-title" data-i18n="optSingleTitle">👤 Single Account</div>
+                <div class="m3-radio-desc" data-i18n="optSingleDesc">₹5L DICGC limit per bank</div>
               </div>
             </label>
             <label class="m3-radio-card" id="labelAccountJoint">
               <input type="radio" name="accountMode" id="radioAccountJoint" value="joint">
               <div class="m3-radio-content">
-                <div class="m3-radio-title">👥 Joint Account</div>
-                <div class="m3-radio-desc">Up to ₹10L insured per bank</div>
+                <div class="m3-radio-title" data-i18n="optJointTitle">👥 Joint Account</div>
+                <div class="m3-radio-desc" data-i18n="optJointDesc">Up to ₹10L insured per bank</div>
               </div>
             </label>
           </div>
         </div>
 
-        <!-- DROPDOWN: BANK SPLIT COUNT -->
+        <!-- DROPDOWN: BANK SPLIT COUNT (MAX BENEFITS RECOMMENDED AT THE END) -->
         <div class="form-group">
-          <label class="form-label" for="bankSplitSelect">Bank Split Option <span class="req">*</span></label>
+          <label class="form-label" for="bankSplitSelect"><span data-i18n="lblSplitOption">Bank Split Option</span> <span class="req">*</span></label>
           <select id="bankSplitSelect" class="form-select m3-select-elevated">
-            <option value="1">Split with one bank</option>
-            <option value="2">Split with two banks</option>
-            <option value="3">Split with three banks</option>
-            <option value="4">Split with four banks</option>
-            <option value="5">Split with five banks</option>
-            <option value="auto" selected>Maximum benefits with any number of banks (Recommended)</option>
+            <option value="1" data-i18n="split1">Split with one bank</option>
+            <option value="2" data-i18n="split2">Split with two banks</option>
+            <option value="3" data-i18n="split3">Split with three banks</option>
+            <option value="4" data-i18n="split4">Split with four banks</option>
+            <option value="5" data-i18n="split5">Split with five banks</option>
+            <option value="auto" selected data-i18n="splitAuto">Maximum benefits with any number of banks (Recommended)</option>
           </select>
           <small class="card-subtitle" id="splitStrategyHint">Automatically splits across top-rated banks within ₹5L DICGC safety limits.</small>
         </div>
@@ -141,12 +154,12 @@
     </div>
   </section>
 
-  <!-- STEP 2: PORTFOLIO INPUT SECTION (EXCEL TEMPLATE DOWNLOAD OR DIRECT ENTRY) -->
+  <!-- STEP 2: PORTFOLIO INPUT SECTION (SMART UPLOAD OR DIRECT ENTRY) -->
   <section class="card m3-card">
     <div class="card-header">
       <div>
-        <div class="card-title">2. Your Fixed Deposits</div>
-        <div class="card-subtitle">Download our Excel template to fill and upload, or enter FD details directly below</div>
+        <div class="card-title" data-i18n="sec2Title">2. Your Fixed Deposits</div>
+        <div class="card-subtitle" data-i18n="sec2Subtitle">Upload an existing Excel file, download a template to fill, or enter FD details directly below</div>
       </div>
     </div>
 
@@ -155,15 +168,15 @@
       <label class="m3-radio-card active" id="labelOptionUpload">
         <input type="radio" name="ingestionOption" id="radioOptionUpload" value="upload" checked>
         <div class="m3-radio-content">
-          <div class="m3-radio-title">📂 Upload Excel File</div>
-          <div class="m3-radio-desc">Upload existing file or download template to fill</div>
+          <div class="m3-radio-title" data-i18n="optUploadTitle">📂 Upload Excel File</div>
+          <div class="m3-radio-desc" data-i18n="optUploadDesc">Upload existing file or download template to fill</div>
         </div>
       </label>
       <label class="m3-radio-card" id="labelOptionManual">
         <input type="radio" name="ingestionOption" id="radioOptionManual" value="manual">
         <div class="m3-radio-content">
-          <div class="m3-radio-title">✍️ Enter Directly In-App</div>
-          <div class="m3-radio-desc">Add your FDs row-by-row on screen</div>
+          <div class="m3-radio-title" data-i18n="optManualTitle">✍️ Enter Directly In-App</div>
+          <div class="m3-radio-desc" data-i18n="optManualDesc">Add your FDs row-by-row on screen</div>
         </div>
       </label>
     </div>
@@ -177,12 +190,12 @@
           <div class="attached-file-info">
             <div class="attached-file-name" id="attachedFileName">FD_Portfolio_Template.xlsx</div>
             <div class="attached-file-meta" id="attachedFileMeta">0 KB • 0 Holdings</div>
-            <div class="attached-file-badge" id="attachedFileBadge">✅ Ready</div>
+            <div class="attached-file-badge" id="attachedFileBadge" data-i18n="badgeReady">✅ Ready</div>
           </div>
         </div>
         <div class="attached-card-actions">
-          <button type="button" class="btn btn-outline" id="btnReplaceFile">📂 Upload File</button>
-          <button type="button" class="btn btn-danger-tonal" id="btnDeleteFile">🗑️ Remove</button>
+          <button type="button" class="btn btn-outline" id="btnReplaceFile" data-i18n="btnUploadFileShort">📂 Upload File</button>
+          <button type="button" class="btn btn-danger-tonal" id="btnDeleteFile" data-i18n="btnRemoveFile">🗑️ Remove</button>
         </div>
       </div>
 
@@ -190,26 +203,26 @@
       <div class="compact-upload-bar" id="dropZone">
         <input type="file" id="fileInput" accept=".xlsx, .xls, .csv, .json" style="display: none;">
         <div class="compact-upload-icon">☁️</div>
-        <div class="compact-upload-text">
+        <div class="compact-upload-text" data-i18n="dropzoneHint">
           <strong>Click "Upload Excel File" or drag &amp; drop here</strong> (.xlsx, .xls, .csv)
         </div>
-        <button type="button" class="btn btn-primary" id="btnBrowseFile">📂 Upload Excel File</button>
+        <button type="button" class="btn btn-primary" id="btnBrowseFile" data-i18n="btnUploadExcel">📂 Upload Excel File</button>
       </div>
 
-      <div class="upload-status-line" id="fileStatusText">
+      <div class="upload-status-line" id="fileStatusText" data-i18n="privacyLine">
         🔒 100% private — processed locally in your browser. Never enter real bank account numbers.
       </div>
     </div>
 
-    <!-- TAB 2: MANUAL ENTRY / EDIT ONLINE -->
+    <!-- TAB 2: MANUAL ENTRY / EDIT ONLINE (STARTS WITH ROW 1 ONLY) -->
     <div id="manualTabContent" style="display: none;">
       <div class="manual-toolbar">
-        <div class="manual-toolbar-note">
+        <div class="manual-toolbar-note" data-i18n="manualPrivacyHint">
           🔒 Keep account numbers private — enter bank, amount, rate, and dates.
         </div>
         <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-          <button type="button" class="btn btn-tonal-primary" id="btnAddRow">➕ Add New Row</button>
-          <button type="button" class="btn btn-danger-tonal" id="btnClearRows">🗑️ Clear All</button>
+          <button type="button" class="btn btn-tonal-primary" id="btnAddRow" data-i18n="btnAddRow">➕ Add New Row</button>
+          <button type="button" class="btn btn-danger-tonal" id="btnClearRows" data-i18n="btnClearRows">🗑️ Clear All</button>
         </div>
       </div>
 
@@ -218,12 +231,12 @@
           <thead>
             <tr>
               <th style="width: 40px;">#</th>
-              <th style="width: 220px;">Bank Name</th>
-              <th style="width: 175px;">Amount (₹)</th>
-              <th style="width: 110px;">Int %</th>
-              <th style="width: 130px;">Start Date</th>
-              <th style="width: 135px;">Maturity Date</th>
-              <th style="width: 130px;">Holder Name</th>
+              <th style="width: 220px;" data-i18n="thBank">Bank Name</th>
+              <th style="width: 175px;" data-i18n="thAmount">Amount (₹)</th>
+              <th style="width: 110px;" data-i18n="thInt">Int %</th>
+              <th style="width: 130px;" data-i18n="thStart">Start Date</th>
+              <th style="width: 135px;" data-i18n="thMat">Maturity Date</th>
+              <th style="width: 130px;" data-i18n="thHolder">Holder Name</th>
               <th style="width: 45px;"></th>
             </tr>
           </thead>
@@ -235,15 +248,15 @@
     <!-- Compact Portfolio Summary Strip -->
     <div class="stats-strip" id="portfolioStatsBar">
       <div class="stat-item">
-        <div class="stat-label">FDs Entered</div>
+        <div class="stat-label" data-i18n="statFds">FDs Entered</div>
         <div class="stat-val" id="statActiveDeposits">0</div>
       </div>
       <div class="stat-item">
-        <div class="stat-label">Total Principal</div>
+        <div class="stat-label" data-i18n="statPrincipal">Total Principal</div>
         <div class="stat-val" id="statTotalAmount">₹0</div>
       </div>
       <div class="stat-item">
-        <div class="stat-label">Already Matured</div>
+        <div class="stat-label" data-i18n="statMatured">Already Matured</div>
         <div class="stat-val" id="statMaturedItems" style="color: #B45309;">0</div>
       </div>
     </div>
@@ -252,7 +265,7 @@
   <!-- SUBMISSION ACTION BUTTON WITH LIVE VALIDATION -->
   <div class="submit-action-area">
     <div id="validationStatusBox" class="validation-status-wrapper"></div>
-    <button type="button" class="btn btn-expressive-cta" id="btnExecuteOptimization" disabled>
+    <button type="button" class="btn btn-expressive-cta" id="btnExecuteOptimization" disabled data-i18n="btnRunOpt">
       🚀 Run Optimization &amp; Generate FD Checklist
     </button>
   </div>
@@ -264,7 +277,7 @@
     <div class="card m3-card m3-results-hero-card">
       <div class="card-header" style="border: none; margin-bottom: 0; padding-bottom: 0;">
         <div>
-          <div class="card-title" style="font-size: 18px;">
+          <div class="card-title" style="font-size: 18px;" data-i18n="resReadyTitle">
             ✅ Optimization Results Ready
           </div>
           <div class="card-subtitle" style="margin-top: 4px;" id="resultsStrategySubtitle">
@@ -272,13 +285,13 @@
           </div>
         </div>
         <div class="results-top-actions" style="display: flex; gap: 10px; flex-wrap: wrap;">
-          <button type="button" class="btn btn-success" id="btnDownloadPdf">
+          <button type="button" class="btn btn-success" id="btnDownloadPdf" data-i18n="btnDownloadPdf">
             📥 Download FD Checklist (PDF)
           </button>
-          <button type="button" class="btn btn-tonal-primary" id="btnViewPdfModal">
+          <button type="button" class="btn btn-tonal-primary" id="btnViewPdfModal" data-i18n="btnViewPdf">
             👁️ View FD Checklist (PDF)
           </button>
-          <button type="button" class="btn btn-outline" id="btnPrintReport">
+          <button type="button" class="btn btn-outline" id="btnPrintReport" data-i18n="btnPrint">
             🖨️ Print
           </button>
         </div>
@@ -288,50 +301,63 @@
     <!-- Clean 4-Card KPI Summary Row -->
     <div class="kpi-row">
       <div class="kpi-card green">
-        <div class="kpi-title">Net Extra Gain</div>
+        <div class="kpi-title" data-i18n="kpiGainTitle">Net Extra Gain</div>
         <div class="kpi-num green" id="kpiNetGain">+₹0</div>
-        <div class="kpi-desc">After exit penalties</div>
+        <div class="kpi-desc" data-i18n="kpiGainDesc">After exit penalties</div>
       </div>
       <div class="kpi-card teal">
-        <div class="kpi-title">Capital Reallocated</div>
+        <div class="kpi-title" data-i18n="kpiCapTitle">Capital Reallocated</div>
         <div class="kpi-num" id="kpiCapitalReallocated">₹0</div>
-        <div class="kpi-desc">Moved to top RBI banks</div>
+        <div class="kpi-desc" data-i18n="kpiCapDesc">Moved to top RBI banks</div>
       </div>
       <div class="kpi-card rust">
-        <div class="kpi-title">Actionable FDs</div>
+        <div class="kpi-title" data-i18n="kpiActTitle">Actionable FDs</div>
         <div class="kpi-num" id="kpiActionCount">0</div>
         <div class="kpi-desc" id="kpiActionDesc">Matured + profitable switches</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-title">DICGC Safety</div>
+        <div class="kpi-title" data-i18n="kpiDicgcTitle">DICGC Safety</div>
         <div class="kpi-num" id="kpiDicgcStatus" style="color: #16325C;">100%</div>
         <div class="kpi-desc" id="kpiDicgcDesc">Within ₹5L bank limit</div>
       </div>
     </div>
 
-    <!-- LIVE EXECUTIVE REPORT PREVIEW -->
+    <!-- LIVE EXECUTIVE REPORT PREVIEW + END-OF-REPORT SAVE / EMAIL / PRINT BAR -->
     <div class="card m3-card">
       <div class="card-header">
         <div>
-          <div class="card-title">📄 FD Checklist Preview</div>
-          <div class="card-subtitle">Ready to view, print, or download as 'FD checklist.pdf'</div>
+          <div class="card-title" data-i18n="previewTitle">📄 FD Checklist Preview</div>
+          <div class="card-subtitle" data-i18n="previewSubtitle">Ready to view, save, email, or print as 'FD checklist.pdf'</div>
         </div>
       </div>
 
       <div id="reportContainer" class="report-preview-frame"></div>
+
+      <!-- END OF REPORT ACTION BAR: SAVE, EMAIL, OR PRINT -->
+      <div class="m3-report-bottom-bar" id="reportBottomActions">
+        <div class="m3-report-bottom-text">
+          <div class="m3-report-bottom-title" data-i18n="bottomActionsTitle">What would you like to do with your report?</div>
+          <div class="m3-report-bottom-sub" data-i18n="bottomActionsSub">Save a PDF copy, send a summary via email, or print directly</div>
+        </div>
+        <div class="m3-report-bottom-btns">
+          <button type="button" class="btn btn-success" id="btnBottomSaveReport" data-i18n="btnSaveReport">💾 Save</button>
+          <button type="button" class="btn btn-tonal-primary" id="btnBottomEmailReport" data-i18n="btnEmailReport">✉️ Email</button>
+          <button type="button" class="btn btn-outline" id="btnBottomPrintReport" data-i18n="btnPrintReport">🖨️ Print</button>
+        </div>
+      </div>
     </div>
 
   </section>
 
-  <!-- SLIM COLLAPSIBLE CALCULATION RULES AT BOTTOM (LOW VISUAL WEIGHT) -->
+  <!-- SLIM COLLAPSIBLE CALCULATION RULES AT BOTTOM -->
   <div class="m3-slim-accordion">
-    <button type="button" class="m3-slim-toggle" id="promptToggleHeader">
-      <span>⚙️ View Calculation Rules &amp; RBI Criteria</span>
+    <button type="button" class="m3-slim-toggle" id="promptToggleHeader" data-i18n="btnRulesToggle">
+      ⚙️ View Calculation Rules &amp; RBI Criteria
     </button>
     <div id="promptContainer" style="display: none; margin-top: 12px;">
       <div style="display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 8px;">
-        <button type="button" class="btn btn-outline" style="padding: 6px 14px; font-size: 12.5px;" id="btnCopyPrompt">📋 Copy Rules</button>
-        <button type="button" class="btn btn-outline" style="padding: 6px 14px; font-size: 12.5px;" id="btnDownloadPrompt">💾 Download (.md)</button>
+        <button type="button" class="btn btn-outline" style="padding: 6px 14px; font-size: 12.5px;" id="btnCopyPrompt" data-i18n="btnCopyRules">📋 Copy Rules</button>
+        <button type="button" class="btn btn-outline" style="padding: 6px 14px; font-size: 12.5px;" id="btnDownloadPrompt" data-i18n="btnDlRules">💾 Download (.md)</button>
       </div>
       <div class="prompt-box" id="dynamicPromptText"></div>
     </div>
@@ -344,8 +370,8 @@
   <div class="m3-choice-dialog">
     <div class="m3-choice-head">
       <div>
-        <div class="m3-choice-title">📂 Upload Excel File</div>
-        <div class="m3-choice-subtitle">Choose whether to upload your existing file or download a blank template first</div>
+        <div class="m3-choice-title" data-i18n="choiceModalTitle">📂 Upload Excel File</div>
+        <div class="m3-choice-subtitle" data-i18n="choiceModalSub">Choose whether to upload your existing file or download a blank template first</div>
       </div>
       <button type="button" class="btn-close-modal" id="btnCloseUploadChoice" style="color: var(--m3-on-surface-variant);">&times;</button>
     </div>
@@ -354,8 +380,8 @@
       <button type="button" class="m3-choice-option-card" id="btnChoiceUploadExisting">
         <div class="m3-choice-icon" style="background: var(--m3-primary-container); color: var(--m3-on-primary-container);">📄</div>
         <div class="m3-choice-text">
-          <div class="m3-choice-opt-title">Upload an Existing File</div>
-          <div class="m3-choice-opt-desc">Select an Excel (.xlsx / .xls) or CSV file you already have on your device</div>
+          <div class="m3-choice-opt-title" data-i18n="choiceOpt1Title">Upload an Existing File</div>
+          <div class="m3-choice-opt-desc" data-i18n="choiceOpt1Desc">Select an Excel (.xlsx / .xls) or CSV file you already have on your device</div>
         </div>
         <span class="m3-choice-arrow">→</span>
       </button>
@@ -363,21 +389,21 @@
       <button type="button" class="m3-choice-option-card" id="btnChoiceDownloadTemplate">
         <div class="m3-choice-icon" style="background: var(--m3-secondary-container); color: var(--m3-on-secondary-container);">📥</div>
         <div class="m3-choice-text">
-          <div class="m3-choice-opt-title">Download Template, Fill &amp; Then Upload</div>
-          <div class="m3-choice-opt-desc">Download our blank Excel template, enter your FD details, save it, and upload it back</div>
+          <div class="m3-choice-opt-title" data-i18n="choiceOpt2Title">Download Template, Fill &amp; Then Upload</div>
+          <div class="m3-choice-opt-desc" data-i18n="choiceOpt2Desc">Download our blank Excel template, enter your FD details, save it, and upload it back</div>
         </div>
         <span class="m3-choice-arrow">→</span>
       </button>
 
       <!-- Shown cleanly right after template is downloaded -->
       <div id="templateDownloadedStep" class="m3-template-downloaded-box" style="display: none;">
-        <div style="font-weight: 800; color: #065F46; margin-bottom: 4px;">✅ Template Downloaded (FD_Portfolio_Template.xlsx)</div>
-        <p style="font-size: 13px; color: #047857; margin-bottom: 12px;">
+        <div style="font-weight: 800; color: #065F46; margin-bottom: 4px;" data-i18n="tplDoneTitle">✅ Template Downloaded (FD_Portfolio_Template.xlsx)</div>
+        <p style="font-size: 13px; color: #047857; margin-bottom: 12px;" data-i18n="tplDoneDesc">
           Open the downloaded Excel file, fill in your FDs, save it, and click below to upload it.
         </p>
         <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-          <button type="button" class="btn btn-primary" id="btnUploadFilledTemplate">📂 Upload Filled Excel File</button>
-          <button type="button" class="btn btn-outline" id="btnUploadChoiceDone">Fill Later</button>
+          <button type="button" class="btn btn-primary" id="btnUploadFilledTemplate" data-i18n="btnUploadFilled">📂 Upload Filled Excel File</button>
+          <button type="button" class="btn btn-outline" id="btnUploadChoiceDone" data-i18n="btnFillLater">Fill Later</button>
         </div>
       </div>
     </div>
@@ -388,10 +414,10 @@
 <div class="modal-overlay" id="pdfModal">
   <div class="modal-content">
     <div class="modal-header">
-      <div class="modal-title" style="font-size: 16px; font-weight: 800;">📑 FD Checklist — PDF Preview</div>
+      <div class="modal-title" style="font-size: 16px; font-weight: 800;" data-i18n="pdfModalTitle">📑 FD Checklist — PDF Preview</div>
       <div style="display: flex; gap: 10px; align-items: center;">
-        <button type="button" class="btn btn-success" id="btnModalDownload" style="padding: 8px 16px; font-size: 13.5px;">📥 Download PDF</button>
-        <button type="button" class="btn btn-outline" id="btnModalPrint" style="padding: 8px 16px; font-size: 13.5px; color: #FFFFFF; border-color: rgba(255,255,255,0.6); background: rgba(255,255,255,0.15);">🖨️ Print</button>
+        <button type="button" class="btn btn-success" id="btnModalDownload" style="padding: 8px 16px; font-size: 13.5px;" data-i18n="btnSaveReport">📥 Download PDF</button>
+        <button type="button" class="btn btn-outline" id="btnModalPrint" style="padding: 8px 16px; font-size: 13.5px; color: #FFFFFF; border-color: rgba(255,255,255,0.6); background: rgba(255,255,255,0.15);" data-i18n="btnPrintReport">🖨️ Print</button>
         <button type="button" class="btn-close-modal" id="btnModalClose">&times;</button>
       </div>
     </div>
@@ -399,18 +425,37 @@
   </div>
 </div>
 
-<!-- MODAL: CLEAN STARTUP WELCOME & DISCLAIMER -->
+<!-- MODAL: OPENING SCREEN WITH LANGUAGE DROPDOWN, SIMPLE INTRO & DISCLAIMER -->
 <div class="disclaimer-modal-overlay" id="disclaimerModal" style="display: flex;">
   <div class="disclaimer-modal-box">
     <div class="disclaimer-modal-head">
-      <div class="disclaimer-modal-title">
-        <div class="modal-logo-badge">
-          <img src="logo.png" alt="B & B Innovations Logo" class="app-logo-img">
+      <div class="modal-head-top-row">
+        <div class="disclaimer-modal-title">
+          <div class="modal-logo-badge">
+            <img src="logo.png" alt="B & B Innovations Logo" class="app-logo-img">
+          </div>
+          <div>
+            <div class="brand-eyebrow-pill" style="margin-bottom: 4px;">B &amp; B Innovations</div>
+            <div style="font-size: 17pt; font-weight: 800; letter-spacing: -0.3px;" data-i18n="appTitle">FD Optimization Program</div>
+            <div style="font-size: 13px; font-weight: 500; color: #E2E8F0; margin-top: 2px;" data-i18n="modalSubtitle">Simple, Safe Fixed Deposit Planning</div>
+          </div>
         </div>
-        <div>
-          <div class="brand-eyebrow-pill" style="margin-bottom: 4px;">B &amp; B Innovations</div>
-          <div style="font-size: 17pt; font-weight: 800; letter-spacing: -0.3px;">FD Optimization Program</div>
-          <div style="font-size: 13px; font-weight: 500; color: #E2E8F0; margin-top: 2px;">Simple, Safe Fixed Deposit Planning</div>
+        <!-- LANGUAGE DROPDOWN ON OPENING SCREEN (DEFAULT: ENGLISH) -->
+        <div class="modal-lang-picker">
+          <label for="languageSelectModal" class="modal-lang-label" data-i18n="lblSelectLang">🌐 Language</label>
+          <select id="languageSelectModal" class="modal-lang-select">
+            <option value="en" selected>English (Default)</option>
+            <option value="hi">हिन्दी (Hindi)</option>
+            <option value="ml">മലയാളം (Malayalam)</option>
+            <option value="ta">தமிழ் (Tamil)</option>
+            <option value="te">తెలుగు (Telugu)</option>
+            <option value="kn">ಕನ್ನಡ (Kannada)</option>
+            <option value="mr">मराठी (Marathi)</option>
+            <option value="gu">ગુજરાતી (Gujarati)</option>
+            <option value="bn">বাংলা (Bengali)</option>
+            <option value="pa">ਪੰਜਾਬੀ (Punjabi)</option>
+            <option value="or">ଓଡ଼ିଆ (Odia)</option>
+          </select>
         </div>
       </div>
     </div>
@@ -418,34 +463,34 @@
     <div class="disclaimer-modal-body">
       <!-- EXTREMELY SIMPLE PLAIN-ENGLISH SUMMARY AT THE VERY START -->
       <div class="welcome-simple-card">
-        <div class="welcome-simple-badge">✨ What This App Does (In Simple Words)</div>
-        <p class="welcome-simple-headline">
+        <div class="welcome-simple-badge" data-i18n="simpleHeading">✨ What This App Does (In Simple Words)</div>
+        <p class="welcome-simple-headline" data-i18n="welcomeHeadline">
           Earn more interest on your Fixed Deposits safely — without the guesswork.
         </p>
-        <p class="welcome-simple-desc">
-          Upload our simple Excel template or enter your FDs directly. This app automatically checks 44 Indian banks, selects strong high-interest banks, tells you which FDs are worth moving, and splits large deposits into <strong>₹5 Lakh pieces</strong> so 100% of your money stays protected by government DICGC insurance.
+        <p class="welcome-simple-desc" data-i18n="simpleText">
+          Earn higher interest on your Fixed Deposits with peace of mind. Upload our Excel template or enter your FDs below — this app automatically picks the safest, highest-paying Indian banks and splits large deposits within ₹5 Lakh government insurance limits.
         </p>
       </div>
 
       <!-- CONCISE EDUCATIONAL & PRIVACY NOTICE -->
       <div class="disclaimer-box-legal" style="margin-top: 16px;">
-        <p><strong>Educational Guidance:</strong> Results are for guidance only. Always verify live rates and terms directly with your bank before breaking or opening an FD.</p>
-        <p style="margin-bottom: 0;"><strong>100% Private:</strong> Never enter real bank account numbers. All calculations run strictly inside your browser.</p>
+        <p data-i18n="legalEdu"><strong>Educational Guidance:</strong> Results are for guidance only. Always verify live rates and terms directly with your bank before breaking or opening an FD.</p>
+        <p style="margin-bottom: 0;" data-i18n="legalPrivacy"><strong>100% Private:</strong> Never enter real bank account numbers. All calculations run strictly inside your browser.</p>
       </div>
 
       <div class="disclaimer-acknowledgement">
         <label class="disclaimer-checkbox-label">
           <input type="checkbox" id="chkAcknowledgeDisclaimer">
-          <span>I understand this is for educational guidance and accept responsibility for my decisions.</span>
+          <span data-i18n="chkAcceptLabel">I understand this is for educational guidance and accept responsibility for my decisions.</span>
         </label>
       </div>
     </div>
 
     <div class="disclaimer-modal-footer">
-      <div style="font-size: 12.5px; font-weight: 600; color: #475569;">
+      <div style="font-size: 12.5px; font-weight: 600; color: #475569;" data-i18n="footerLocalNote">
         🔒 Runs 100% locally in your browser
       </div>
-      <button type="button" class="btn btn-primary" id="btnAcceptDisclaimer" disabled style="padding: 12px 26px; font-size: 14.5px; opacity: 0.5; cursor: not-allowed;">
+      <button type="button" class="btn btn-primary" id="btnAcceptDisclaimer" disabled style="padding: 12px 26px; font-size: 14.5px; opacity: 0.5; cursor: not-allowed;" data-i18n="btnCheckToStart">
         🔒 Check Box Above to Start
       </button>
     </div>
