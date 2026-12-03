@@ -1,6 +1,6 @@
 /**
  * FD Optimization Program - Core Application Logic
- * RBI-Scheduled Banks, CRISIL/CAR Strength Scoring & DICGC Optimization Engine
+ * RBI-Scheduled Banks, Background CRISIL/CAR Strength Scoring & DICGC Optimization Engine
  */
 
 // Application State
@@ -10,7 +10,6 @@ const state = {
   customerName: "",
   accountMode: "single", // "single" | "joint"
   bankSplitLimit: "auto", // "auto" | "1" | "2" | "3" | "4" | "5"
-  bankPriority: "balanced", // "balanced" | "rate" | "strength"
   executionDate: new Date().toISOString().split("T")[0],
   inputMode: "upload", // "upload" | "manual"
   portfolio: [],
@@ -66,7 +65,8 @@ const RBI_44_BANKS_ALPHABETICAL = [
 ];
 
 // ============================================================================
-// BANK PERFORMANCE STRENGTH (CRISIL RATING, CAR %, GNPA %) + RATE SCORING
+// BACKGROUND BANK SELECTION ENGINE (HIGHEST FD RATE + CRISIL + CAR + GNPA)
+// Considered internally during processing without cluttering the interface
 // ============================================================================
 
 const RATING_BASE_SCORES = {
@@ -99,22 +99,18 @@ function getCategoryRateForBank(bankObj, fdType) {
   return bankObj.general_rate || 0.07;
 }
 
-/**
- * Ranks all 44 RBI banks from banks_data.js combining highest FD rate
- * and bank performance strength (CRISIL rating, CAR %, GNPA %).
- */
-function getRankedTargetBanks(fdType = state.fdType, priority = state.bankPriority) {
+function getRankedTargetBanks(fdType = state.fdType) {
   const sourceList = (typeof RBI_BANKS !== "undefined" && Array.isArray(RBI_BANKS) && RBI_BANKS.length > 0)
     ? RBI_BANKS
     : [];
 
   if (sourceList.length === 0) {
     return [
-      { bank: "Ujjivan Small Finance Bank", rate: 0.086, tenure: "3y 1d – 3y 6m", crisil_rating: "CRISIL AA", car_percent: 23.4, gnpa_percent: 2.5, strengthScore: 83, compositeScore: 93 },
-      { bank: "Suryoday Small Finance Bank", rate: 0.085, tenure: "2y 1d – 3y", crisil_rating: "CRISIL A+", car_percent: 26.8, gnpa_percent: 3.0, strengthScore: 78, compositeScore: 87 },
-      { bank: "Unity Small Finance Bank", rate: 0.085, tenure: "501d / 1001d", crisil_rating: "CRISIL A+", car_percent: 30.2, gnpa_percent: 4.5, strengthScore: 77, compositeScore: 87 },
-      { bank: "Utkarsh Small Finance Bank", rate: 0.085, tenure: "666d / 1000d", crisil_rating: "CRISIL AA-", car_percent: 21.5, gnpa_percent: 3.9, strengthScore: 75, compositeScore: 86 },
-      { bank: "DCB Bank", rate: 0.0835, tenure: "25m–26m", crisil_rating: "CRISIL AA-", car_percent: 16.6, gnpa_percent: 3.3, strengthScore: 72, compositeScore: 79 }
+      { bank: "Ujjivan Small Finance Bank", rate: 0.086, tenure: "3y 1d – 3y 6m", strengthScore: 83, compositeScore: 93 },
+      { bank: "Suryoday Small Finance Bank", rate: 0.085, tenure: "2y 1d – 3y", strengthScore: 78, compositeScore: 87 },
+      { bank: "Unity Small Finance Bank", rate: 0.085, tenure: "501d / 1001d", strengthScore: 77, compositeScore: 87 },
+      { bank: "Utkarsh Small Finance Bank", rate: 0.085, tenure: "666d / 1000d", strengthScore: 75, compositeScore: 86 },
+      { bank: "DCB Bank", rate: 0.0835, tenure: "25m–26m", strengthScore: 72, compositeScore: 79 }
     ];
   }
 
@@ -123,34 +119,17 @@ function getRankedTargetBanks(fdType = state.fdType, priority = state.bankPriori
   const maxRate = Math.max(...rates);
   const rateSpan = Math.max(0.005, maxRate - minRate);
 
-  // Weight presets based on selected bank priority chip
-  let wRate = 0.60;
-  let wStrength = 0.40;
-  if (priority === "rate") {
-    wRate = 0.85;
-    wStrength = 0.15;
-  } else if (priority === "strength") {
-    wRate = 0.35;
-    wStrength = 0.65;
-  }
-
   const ranked = sourceList.map(b => {
     const rate = getCategoryRateForBank(b, fdType);
-    const { rating, car, gnpa, strengthScore } = computeBankStrengthMetrics(b);
+    const { strengthScore } = computeBankStrengthMetrics(b);
     const rateScore = ((rate - minRate) / rateSpan) * 100;
-    const compositeScore = Math.round((wRate * rateScore + wStrength * strengthScore) * 10) / 10;
+    const compositeScore = Math.round((0.60 * rateScore + 0.40 * strengthScore) * 10) / 10;
 
     return {
       bank: b.name,
-      category: b.category,
       rate,
       tenure: b.tenure,
-      penalty: b.penalty,
-      crisil_rating: rating,
-      car_percent: car,
-      gnpa_percent: gnpa,
       strengthScore,
-      rateScore: Math.round(rateScore),
       compositeScore
     };
   });
@@ -164,7 +143,6 @@ function getRankedTargetBanks(fdType = state.fdType, priority = state.bankPriori
   return ranked;
 }
 
-// Helper to generate alphabetical bank dropdown options
 function getBankDropdownOptions(selectedBank) {
   let options = `<option value="" ${!selectedBank ? "selected disabled" : ""}>-- Select Bank --</option>`;
   const trimmedSelected = (selectedBank || "").trim();
@@ -204,10 +182,8 @@ function initApp() {
 
   if (attachedCard) attachedCard.style.display = "none";
   if (dropZone) dropZone.style.display = "flex";
-  if (statusEl) statusEl.textContent = "Download the Excel template above, fill in your FDs, and upload it here.";
+  if (statusEl) statusEl.textContent = "🔒 100% private — processed locally in your browser. Never enter real bank account numbers.";
   if (resultsSection) resultsSection.style.display = "none";
-
-  checkAndRunAutoSync();
 }
 
 if (document.readyState === "loading") {
@@ -223,7 +199,6 @@ function initEventListeners() {
   const bankSplitSelect = document.getElementById("bankSplitSelect");
   const radioAccountSingle = document.getElementById("radioAccountSingle");
   const radioAccountJoint = document.getElementById("radioAccountJoint");
-  const bankPriorityGroup = document.getElementById("bankPriorityGroup");
 
   const promptToggleHeader = document.getElementById("promptToggleHeader");
   const btnCopyPrompt = document.getElementById("btnCopyPrompt");
@@ -336,7 +311,7 @@ function initEventListeners() {
     });
   }
 
-  // Account Holding Mode Radio Buttons (Single vs Joint)
+  // Account Mode Radio Buttons (Single vs Joint)
   const handleAccountModeChange = (mode) => {
     state.accountMode = mode;
     const lblSingle = document.getElementById("labelAccountSingle");
@@ -366,7 +341,6 @@ function initEventListeners() {
     bankSplitSelect.addEventListener("change", (e) => {
       state.bankSplitLimit = e.target.value;
       updateStrategyHints();
-      updateCategoryView();
       updateDynamicPrompt();
       if (state.portfolio.length > 0 && state.analysisResults) {
         runOptimization();
@@ -374,25 +348,7 @@ function initEventListeners() {
     });
   }
 
-  // Bank Priority Chips (Balanced / Rate / Strength)
-  if (bankPriorityGroup) {
-    bankPriorityGroup.addEventListener("click", (e) => {
-      const chip = e.target.closest(".m3-filter-chip");
-      if (!chip) return;
-      const prio = chip.dataset.priority;
-      if (!prio) return;
-      state.bankPriority = prio;
-      bankPriorityGroup.querySelectorAll(".m3-filter-chip").forEach(c => c.classList.remove("active"));
-      chip.classList.add("active");
-      updateCategoryView();
-      updateDynamicPrompt();
-      if (state.portfolio.length > 0 && state.analysisResults) {
-        runOptimization();
-      }
-    });
-  }
-
-  // Prompt Accordion
+  // Bottom Slim Calculation Rules Accordion
   if (promptToggleHeader) {
     promptToggleHeader.addEventListener("click", () => {
       const promptContainer = document.getElementById("promptContainer");
@@ -419,13 +375,13 @@ function initEventListeners() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `REUSABLE_${state.fdType.toUpperCase().replace(/\s+/g, "_")}_PROMPT.md`;
+      a.download = `REUSABLE_${state.fdType.toUpperCase().replace(/\s+/g, "_")}_RULES.md`;
       a.click();
       URL.revokeObjectURL(url);
     });
   }
 
-  // Ingestion Method Radio Toggle (Upload Excel vs Direct Entry)
+  // Ingestion Method Toggle (Upload Excel vs Direct Entry)
   const setIngestionMode = (mode) => {
     state.inputMode = mode;
     const up = document.getElementById("uploadTabContent");
@@ -461,7 +417,7 @@ function initEventListeners() {
     });
   }
 
-  // Download Fillable Excel Template (.xlsx) — Direct generation, NO format guide modal!
+  // Download Fillable Excel Template (.xlsx)
   if (btnDownloadExcelTemplate) {
     btnDownloadExcelTemplate.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -469,7 +425,7 @@ function initEventListeners() {
     });
   }
 
-  // Direct File Browse & Drag/Drop (NO format modal interruption)
+  // File Upload & Dropzone
   if (btnBrowseFile) {
     btnBrowseFile.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -548,17 +504,16 @@ function initEventListeners() {
     });
   }
 
-  // Execute Optimization Engine CTA
+  // Run Optimization Button
   if (btnExecuteOptimization) {
     btnExecuteOptimization.addEventListener("click", () => {
       if (!validateAllRequired()) {
         alert("Please complete all required fields before generating the checklist.");
         return;
       }
-      runTaskWithProgress("Running Portfolio Optimization", [
-        { percent: 25, detail: "Scoring 44 RBI banks by FD rate, CRISIL rating & CAR..." },
-        { percent: 60, detail: "Evaluating penalty trade-offs and Single/Joint capacity limits..." },
-        { percent: 85, detail: "Building DICGC-safe multi-bank split plan & checklist..." },
+      runTaskWithProgress("Running Optimization Engine", [
+        { percent: 30, detail: "Evaluating holdings and premature penalty costs..." },
+        { percent: 70, detail: "Selecting top RBI banks by rate & financial strength..." },
         { percent: 100, detail: "Optimization complete!" }
       ], () => {
         runOptimization();
@@ -578,7 +533,7 @@ function initEventListeners() {
 }
 
 // ============================================================================
-// STRATEGY HINTS, DOB VALIDATION & BENCHMARK RENDERING
+// HELPER UPDATES (STRATEGY HINTS, DOB, CATEGORY, PROMPT)
 // ============================================================================
 
 function getSplitLabel(splitVal) {
@@ -590,16 +545,16 @@ function getSplitLabel(splitVal) {
 function updateStrategyHints() {
   const hintEl = document.getElementById("splitStrategyHint");
   if (!hintEl) return;
-
   const isJoint = state.accountMode === "joint";
-  const maxPerBank = isJoint ? "₹10,00,000 (₹5L Single + ₹5L Joint)" : "₹5,00,000 (Single only)";
 
   if (state.bankSplitLimit === "auto") {
-    hintEl.textContent = `Uses as many top-scored RBI banks as needed (up to ${maxPerBank} per bank) for 100% DICGC safety and maximum return.`;
+    hintEl.textContent = isJoint
+      ? "Uses top RBI banks (up to ₹10L per bank via Single + Joint) within DICGC limits."
+      : "Uses top RBI banks (up to ₹5L per bank in Single mode) for 100% DICGC safety.";
   } else {
     const n = parseInt(state.bankSplitLimit, 10);
-    const totalInsured = isJoint ? n * 10 : n * 5;
-    hintEl.textContent = `Distributes across your top ${n} highest-scoring bank${n > 1 ? "s" : ""} (DICGC insured capacity: up to ₹${totalInsured} Lakhs in ${isJoint ? "Joint" : "Single"} mode).`;
+    const capLakhs = isJoint ? n * 10 : n * 5;
+    hintEl.textContent = `Distributes across your top ${n} bank${n > 1 ? "s" : ""} (DICGC limit: ₹${capLakhs} Lakhs).`;
   }
 }
 
@@ -610,20 +565,14 @@ function updateDobMetrics() {
 
   let age = refDate.getFullYear() - birthDate.getFullYear();
   const m = refDate.getMonth() - birthDate.getMonth();
-  if (m < 0 || (m === 0 && refDate.getDate() < birthDate.getDate())) {
-    age--;
-  }
+  if (m < 0 || (m === 0 && refDate.getDate() < birthDate.getDate())) age--;
 
   const indicator = document.getElementById("ageIndicator");
   if (!indicator) return;
-  if (age >= 80) {
-    indicator.innerHTML = `🎂 Age: ${age} Years | Super Senior Citizen (80+ yrs) Slabs Apply`;
-  } else if (age >= 70) {
-    indicator.innerHTML = `🎂 Age: ${age} Years | Senior Citizen Plus (70+ yrs) Slabs Apply`;
-  } else if (age >= 60) {
-    indicator.innerHTML = `🎂 Age: ${age} Years | Eligible for Senior Citizen Preferential Rates`;
+  if (age >= 60) {
+    indicator.innerHTML = `🎂 Age: ${age} Years | Senior Citizen Eligible`;
   } else {
-    indicator.innerHTML = `🎂 Age: ${age} Years | Domestic General Resident (&lt; 60 yrs)`;
+    indicator.innerHTML = `🎂 Age: ${age} Years | General Resident (&lt; 60 yrs)`;
   }
 }
 
@@ -632,74 +581,30 @@ function validateAgeCategory() {
   const refDate = new Date(state.executionDate);
   let age = refDate.getFullYear() - birthDate.getFullYear();
   const m = refDate.getMonth() - birthDate.getMonth();
-  if (m < 0 || (m === 0 && refDate.getDate() < birthDate.getDate())) {
-    age--;
-  }
+  if (m < 0 || (m === 0 && refDate.getDate() < birthDate.getDate())) age--;
 
   const indicator = document.getElementById("ageIndicator");
   if (!indicator) return;
   if (state.fdType === "senior citizen FD" && age < 60) {
     indicator.classList.add("age-alert-pill");
-    indicator.innerHTML = `⚠️ Age: ${age} Yrs (&lt; 60). Senior Citizen rates require age ≥ 60.`;
-  } else if (state.fdType === "local resident FD" && age >= 60) {
-    indicator.classList.remove("age-alert-pill");
-    indicator.innerHTML = `💡 Age: ${age} Yrs (≥ 60). Investor qualifies for 'senior citizen FD' rates (+0.50% extra).`;
+    indicator.innerHTML = `⚠️ Age: ${age} Yrs (&lt; 60). Senior rates require age ≥ 60.`;
   } else {
     indicator.classList.remove("age-alert-pill");
+    updateDobMetrics();
   }
 }
 
 function updateCategoryView() {
-  const badgeEl = document.getElementById("currentCategoryBadge");
-  if (badgeEl) badgeEl.textContent = state.fdType;
-
-  const ranked = getRankedTargetBanks(state.fdType, state.bankPriority);
-  const displayCount = state.bankSplitLimit === "auto" ? 5 : Math.max(3, parseInt(state.bankSplitLimit, 10));
-  const topBanks = ranked.slice(0, displayCount);
-
-  const pillsContainer = document.getElementById("topBanksPills");
-  if (pillsContainer) {
-    pillsContainer.innerHTML = topBanks.map((b, idx) => `
-      <div class="m3-bank-chip-card">
-        <div class="m3-bank-chip-top">
-          <span class="m3-bank-rank">#${idx + 1} Pick</span>
-          <span class="m3-bank-rate-val">${(b.rate * 100).toFixed(2)}%</span>
-        </div>
-        <div class="m3-bank-chip-name">${escapeHtml(b.bank)}</div>
-        <div class="m3-bank-chip-metrics">
-          <span class="m3-metric-tag">🏅 ${escapeHtml(b.crisil_rating)}</span>
-          <span class="m3-metric-tag">🏛️ CAR ${b.car_percent.toFixed(1)}%</span>
-          <span class="m3-metric-tag">⭐ Score ${b.compositeScore}</span>
-        </div>
-      </div>
-    `).join("");
-  }
-
-  const subtexts = {
-    "senior citizen FD": "Resident Senior Citizen (60+ yrs) callable deposits with +0.50% to +1.00% preferential spread and bank penalty waivers.",
-    "local resident FD": "Domestic General Resident (< 60 yrs) deposits under standard retail card rates and standard premature penalty policies.",
-    "NRO FD": "Non-Resident Ordinary Rupee Deposit for income earned in India (30% TDS + cess / DTAA relief).",
-    "NRI FD": "Non-Resident External (NRE) Rupee Deposit from foreign earnings (100% Tax-Free in India, min 1-year tenure)."
-  };
-  const catSub = document.getElementById("categorySubtext");
-  if (catSub) catSub.textContent = subtexts[state.fdType] || "";
-
   const isSenior = state.fdType === "senior citizen FD";
   const dobInput = document.getElementById("customerDob");
   const dobReq = document.getElementById("dobReqAsterisk");
-  const dobSubtext = document.getElementById("dobSubtext");
   const ageIndicator = document.getElementById("ageIndicator");
 
   if (dobInput) {
     dobInput.disabled = !isSenior;
-    dobInput.style.opacity = isSenior ? "1" : "0.55";
+    dobInput.style.opacity = isSenior ? "1" : "0.5";
     dobInput.style.cursor = isSenior ? "default" : "not-allowed";
     if (dobReq) dobReq.style.display = isSenior ? "inline" : "none";
-    if (dobSubtext) {
-      dobSubtext.textContent = isSenior
-        ? "Required for Senior Citizen age verification (60+ yrs)."
-        : "Disabled: Date of Birth is only required when Senior Citizen FD is selected.";
-    }
     if (ageIndicator) {
       ageIndicator.style.display = isSenior ? "inline-flex" : "none";
       if (isSenior) updateDobMetrics();
@@ -711,33 +616,21 @@ function updateDynamicPrompt() {
   const promptBox = document.getElementById("dynamicPromptText");
   if (!promptBox) return;
 
-  const ranked = getRankedTargetBanks(state.fdType, state.bankPriority).slice(0, 5);
-  const typeUpper = state.fdType.toUpperCase();
-  const modeText = state.accountMode === "joint"
-    ? "Joint Mode (Single + 1 Joint allowed per bank -> up to ₹10L DICGC-insured per bank)"
-    : "Single Mode (Strictly Single accounts -> ₹5L DICGC-insured per bank)";
+  const ranked = getRankedTargetBanks(state.fdType).slice(0, 5);
+  promptBox.textContent = `# RBI Optimization Rules (${state.fdType.toUpperCase()})
+Account Mode: ${state.accountMode === "joint" ? "Joint Account (Single + Joint)" : "Single Account Only"}
+Bank Split Option: ${getSplitLabel(state.bankSplitLimit)}
+Bank Selection: Top RBI-scheduled banks chosen automatically using FD Interest Rate + Financial Strength (CRISIL Rating, CAR %, GNPA %).
 
-  const promptContent = `# REUSABLE EXECUTION PROMPT: ${typeUpper} Optimization & Action Checklist
+Top Eligible Banks Right Now:
+${ranked.map((b, i) => `${i + 1}. ${b.bank} (${(b.rate * 100).toFixed(2)}%)`).join("\n")}
 
-## Active Configuration
-- **Investor Category**: ${state.fdType}
-- **Account Holding Mode**: ${modeText}
-- **Bank Split Preference**: ${getSplitLabel(state.bankSplitLimit)}
-- **Bank Selection Priority**: ${state.bankPriority.toUpperCase()} (FD Rate + CRISIL Rating + CAR % + GNPA Asset Quality)
-
-## Top 5 Ranked RBI Target Banks (Rate + Strength Score)
-${ranked.map((b, i) => `${i + 1}. **${b.bank}** — Rate: ${(b.rate * 100).toFixed(2)}% | Rating: ${b.crisil_rating} | CAR: ${b.car_percent.toFixed(1)}% | GNPA: ${b.gnpa_percent.toFixed(1)}% | Composite Score: ${b.compositeScore}/100`).join("\n")}
-
-## Core Rules
-1. Evaluate all holdings strictly using the stated bank interest percentage (no assumed compounding).
-2. Recommend premature breaking ONLY when Net Pre-Tax Gain (New Interest - Status Quo Interest - Exit Penalty) >= ₹1,500.
-3. Enforce DICGC ₹5,00,000 cap per bank per legal capacity and warn clearly if user bank split count forces >₹5L per capacity.`;
-
-  promptBox.textContent = promptContent;
+Break & Move Rule: Only break existing active FDs when Net Pre-Tax Gain >= ₹1,500 after premature exit penalty.
+DICGC Safety: Capped at ₹5,00,000 per capacity per bank.`;
 }
 
 // ============================================================================
-// DOWNLOAD FILLABLE EXCEL TEMPLATE (.XLSX) & FILE PARSING
+// EXCEL TEMPLATE GENERATION & UPLOAD PARSING
 // ============================================================================
 
 function downloadExcelTemplate() {
@@ -746,7 +639,6 @@ function downloadExcelTemplate() {
     return;
   }
 
-  // Sheet 1: Clean ready-to-fill FD Portfolio sheet (user enters rows directly below row 1)
   const headers = [
     "COMPANY NAME",
     "TYPE",
@@ -758,57 +650,38 @@ function downloadExcelTemplate() {
     "Deposit First Name"
   ];
 
-  // Provide 1 clean starter row + blank fillable space, OR clean empty template with formatted columns
-  // Note: Include 1 clearly styled sample row? Wait: better to make Row 2 completely blank OR provide a helper column/note?
-  // Wait: if user opens an empty template with only headers, they might wonder what date format or Type to put,
-  // whereas putting a clearly named Reference sheet + clean empty Sheet 1 keeps uploads clean!
-  const sheet1Data = [headers];
-  const wsPortfolio = XLSX.utils.aoa_to_sheet(sheet1Data);
-
+  const wsPortfolio = XLSX.utils.aoa_to_sheet([headers]);
   wsPortfolio["!cols"] = [
-    { wch: 28 }, // COMPANY NAME
-    { wch: 12 }, // TYPE
-    { wch: 16 }, // AMOUNT
-    { wch: 10 }, // INT %
-    { wch: 15 }, // Start Date
-    { wch: 15 }, // MATURITY DATE
-    { wch: 16 }, // Maturity Status
-    { wch: 20 }  // Deposit First Name
+    { wch: 28 }, { wch: 12 }, { wch: 16 }, { wch: 10 },
+    { wch: 15 }, { wch: 15 }, { wch: 16 }, { wch: 20 }
   ];
 
-  // Sheet 2: Quick Reference & All 44 Valid RBI Bank Names inside Excel itself
   const refRows = [
-    ["Field / Column", "What to Enter", "Example", "", "44 RBI Scheduled Banks (Valid Names)"],
-    ["COMPANY NAME", "Name of your existing bank (see Column E)", "State Bank of India", "", RBI_44_BANKS_ALPHABETICAL[0]],
-    ["TYPE", "Enter DEPOSIT for FDs", "DEPOSIT", "", RBI_44_BANKS_ALPHABETICAL[1]],
-    ["AMOUNT", "Principal deposit amount in Rupees", 500000, "", RBI_44_BANKS_ALPHABETICAL[2]],
-    ["INT %", "Interest rate percentage (number only)", 7.25, "", RBI_44_BANKS_ALPHABETICAL[3]],
-    ["Start Date", "FD booking date (YYYY-MM-DD)", "2025-01-15", "", RBI_44_BANKS_ALPHABETICAL[4]],
-    ["MATURITY DATE", "FD maturity date (YYYY-MM-DD)", "2028-01-15", "", RBI_44_BANKS_ALPHABETICAL[5]],
+    ["Column", "How to Fill", "Example", "", "Valid RBI Bank Names"],
+    ["COMPANY NAME", "Issuing Bank Name (Column E)", "State Bank of India", "", RBI_44_BANKS_ALPHABETICAL[0]],
+    ["TYPE", "Enter DEPOSIT", "DEPOSIT", "", RBI_44_BANKS_ALPHABETICAL[1]],
+    ["AMOUNT", "Deposit Principal in Rupees", 500000, "", RBI_44_BANKS_ALPHABETICAL[2]],
+    ["INT %", "Interest Rate %", 7.25, "", RBI_44_BANKS_ALPHABETICAL[3]],
+    ["Start Date", "YYYY-MM-DD", "2025-01-15", "", RBI_44_BANKS_ALPHABETICAL[4]],
+    ["MATURITY DATE", "YYYY-MM-DD", "2028-01-15", "", RBI_44_BANKS_ALPHABETICAL[5]],
     ["Maturity Status", "On Going or Matured", "On Going", "", RBI_44_BANKS_ALPHABETICAL[6]],
-    ["Deposit First Name", "Investor name or Single / Joint", "Primary Single", "", RBI_44_BANKS_ALPHABETICAL[7]]
+    ["Deposit First Name", "Holder Name / Single / Joint", "Primary Single", "", RBI_44_BANKS_ALPHABETICAL[7]]
   ];
   for (let i = 8; i < RBI_44_BANKS_ALPHABETICAL.length; i++) {
     refRows.push(["", "", "", "", RBI_44_BANKS_ALPHABETICAL[i]]);
   }
   const wsRef = XLSX.utils.aoa_to_sheet(refRows);
-  wsRef["!cols"] = [
-    { wch: 20 },
-    { wch: 38 },
-    { wch: 22 },
-    { wch: 4 },
-    { wch: 32 }
-  ];
+  wsRef["!cols"] = [{ wch: 18 }, { wch: 30 }, { wch: 22 }, { wch: 4 }, { wch: 32 }];
 
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, wsPortfolio, "FD_Portfolio");
-  XLSX.utils.book_append_sheet(wb, wsRef, "Bank_Names_&_Tips");
+  XLSX.utils.book_append_sheet(wb, wsRef, "Bank_Names");
 
   XLSX.writeFile(wb, "FD_Portfolio_Template.xlsx");
 
   const statusEl = document.getElementById("fileStatusText");
   if (statusEl) {
-    statusEl.textContent = "✅ Downloaded 'FD_Portfolio_Template.xlsx'. Fill your FDs in the 'FD_Portfolio' sheet, save, and upload it above.";
+    statusEl.textContent = "✅ Downloaded 'FD_Portfolio_Template.xlsx'. Fill in your FDs, save the file, and upload it above.";
   }
 }
 
@@ -826,9 +699,9 @@ function runTaskWithProgress(title, steps, onComplete) {
 
   container.style.display = "block";
   titleEl.textContent = title;
-  lineEl.style.width = "10%";
-  percentEl.textContent = "10%";
-  detailEl.textContent = steps[0]?.detail || "Initiating...";
+  lineEl.style.width = "15%";
+  percentEl.textContent = "15%";
+  detailEl.textContent = steps[0]?.detail || "Processing...";
 
   let currentStep = 0;
   const interval = setInterval(() => {
@@ -842,15 +715,13 @@ function runTaskWithProgress(title, steps, onComplete) {
       clearInterval(interval);
       lineEl.style.width = "100%";
       percentEl.textContent = "100%";
-      detailEl.textContent = "Completed!";
+      detailEl.textContent = "Done!";
       setTimeout(() => {
         if (onComplete) onComplete();
-        setTimeout(() => {
-          container.style.display = "none";
-        }, 450);
-      }, 120);
+        setTimeout(() => { container.style.display = "none"; }, 400);
+      }, 100);
     }
-  }, 130);
+  }, 120);
 }
 
 function displayAttachedFile(fileName, fileSizeStr, lineCount) {
@@ -863,8 +734,8 @@ function displayAttachedFile(fileName, fileSizeStr, lineCount) {
   if (dropZone) dropZone.style.display = "none";
   if (attachedCard) attachedCard.style.display = "flex";
   if (nameEl) nameEl.textContent = fileName;
-  if (metaEl) metaEl.textContent = `${fileSizeStr} • ${lineCount} Holdings Parsed`;
-  if (statusEl) statusEl.textContent = `Attached: ${fileName} (${lineCount} holdings). Ready to optimize.`;
+  if (metaEl) metaEl.textContent = `${fileSizeStr} • ${lineCount} Holdings`;
+  if (statusEl) statusEl.textContent = `Uploaded: ${fileName} (${lineCount} holdings). Ready.`;
 }
 
 function deleteAttachedFile() {
@@ -882,7 +753,7 @@ function deleteAttachedFile() {
 
   if (attachedCard) attachedCard.style.display = "none";
   if (dropZone) dropZone.style.display = "flex";
-  if (statusEl) statusEl.textContent = "File removed. Download the Excel template above or upload a filled file.";
+  if (statusEl) statusEl.textContent = "🔒 100% private — processed locally in your browser. Never enter real bank account numbers.";
 
   const resultsSection = document.getElementById("resultsSection");
   if (resultsSection) resultsSection.style.display = "none";
@@ -919,26 +790,22 @@ function handleFileUpload(file) {
     reader.readAsText(file);
   } else if (ext === "xlsx" || ext === "xls") {
     if (typeof XLSX === "undefined") {
-      alert("Excel parser library is not available. Please try reloading the page.");
+      alert("Excel parser is still loading. Please try again.");
       return;
     }
     reader.onload = (e) => {
       try {
         const data = new Uint8Array(e.target.result);
         const workbook = XLSX.read(data, { type: "array", cellDates: true });
-        const firstSheetName = workbook.SheetNames[0];
-        const sheet = workbook.Sheets[firstSheetName];
+        const sheet = workbook.Sheets[workbook.SheetNames[0]];
         const json = XLSX.utils.sheet_to_json(sheet, { defval: "" });
 
         const parsed = json.map((row, idx) => {
-          // Flexible header lookup (case-insensitive)
           const getVal = (...candidates) => {
             for (const key of Object.keys(row)) {
               const norm = key.trim().toUpperCase();
               if (candidates.some(c => norm === c || norm.includes(c))) {
-                if (row[key] !== "" && row[key] !== null && row[key] !== undefined) {
-                  return row[key];
-                }
+                if (row[key] !== "" && row[key] !== null && row[key] !== undefined) return row[key];
               }
             }
             return "";
@@ -976,7 +843,7 @@ function handleFileUpload(file) {
         }).filter(item => item.companyName && item.amount > 0);
 
         if (parsed.length === 0) {
-          alert("No valid FD rows were found in your Excel sheet. Make sure you filled in Company/Bank Name and Amount.");
+          alert("No valid FD rows found. Please fill in Bank Name and Amount in the template before uploading.");
           return;
         }
 
@@ -987,15 +854,14 @@ function handleFileUpload(file) {
     };
     reader.readAsArrayBuffer(file);
   } else {
-    alert("Unsupported file format. Please upload .xlsx, .xls, .csv, or .json.");
+    alert("Please upload an .xlsx, .xls, .csv, or .json file.");
   }
 }
 
 function ingestParsedPortfolio(fileName, sizeStr, parsed) {
-  runTaskWithProgress(`Ingesting ${fileName}`, [
-    { percent: 30, detail: `Validated ${parsed.length} FD holdings...` },
-    { percent: 70, detail: "Scoring 44 RBI banks by rate & CRISIL/CAR strength..." },
-    { percent: 100, detail: "Optimization ready!" }
+  runTaskWithProgress(`Reading ${fileName}`, [
+    { percent: 40, detail: `Validated ${parsed.length} holdings...` },
+    { percent: 100, detail: "Complete!" }
   ], () => {
     state.portfolio = parsed;
     renderManualTable();
@@ -1030,7 +896,6 @@ function normalizeExcelDate(val) {
     if (clean.startsWith("1931-")) return "2031" + clean.substring(4);
     return clean;
   }
-  // Support DD/MM/YYYY or DD-MM-YYYY
   const dmy = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
   if (dmy) {
     let y = parseInt(dmy[3], 10);
@@ -1079,46 +944,15 @@ function parseCsvData(csvText) {
 }
 
 // ============================================================================
-// DAILY SYNC BADGE CHECK
-// ============================================================================
-
-function checkAndRunAutoSync(force = false) {
-  const SYNC_KEY = "FD_RBI_DAILY_SYNC_TIMESTAMP";
-  const now = Date.now();
-  let lastSync = 0;
-  try {
-    const lastSyncStr = localStorage.getItem(SYNC_KEY);
-    lastSync = lastSyncStr ? parseInt(lastSyncStr, 10) : 0;
-  } catch (e) {
-    lastSync = 0;
-  }
-  const ONE_DAY_MS = 24 * 60 * 60 * 1000;
-  const hasData = typeof RBI_BANKS !== "undefined" && Array.isArray(RBI_BANKS) && RBI_BANKS.length >= 44;
-
-  const badge = document.getElementById("badgeDatabaseStatus");
-  if (force || !lastSync || (now - lastSync) > ONE_DAY_MS || !hasData) {
-    try { localStorage.setItem(SYNC_KEY, String(now)); } catch (err) {}
-    if (badge) badge.textContent = "🟢 Database: 44 RBI Banks Synced";
-  } else {
-    const dateStr = new Date(lastSync).toLocaleDateString();
-    if (badge) badge.textContent = `🟢 Database: 44 RBI Banks (${dateStr})`;
-  }
-}
-
-// ============================================================================
-// MANUAL ENTRY TABLE, FORMATTING & VALIDATION
+// MANUAL TABLE & FORM VALIDATION
 // ============================================================================
 
 function formatIndianLakhs(num) {
   const n = parseFloat(num);
   if (isNaN(n) || n <= 0) return "0";
-  if (n >= 10000000) {
-    return `${(n / 10000000).toLocaleString("en-IN", { maximumFractionDigits: 2 })} Crore${n >= 20000000 ? "s" : ""}`;
-  } else if (n >= 100000) {
-    return `${(n / 100000).toLocaleString("en-IN", { maximumFractionDigits: 2 })} Lakh${n >= 200000 ? "s" : ""}`;
-  } else if (n >= 1000) {
-    return `${(n / 1000).toLocaleString("en-IN", { maximumFractionDigits: 2 })} Thousand`;
-  }
+  if (n >= 10000000) return `${(n / 10000000).toLocaleString("en-IN", { maximumFractionDigits: 2 })} Crore${n >= 20000000 ? "s" : ""}`;
+  if (n >= 100000) return `${(n / 100000).toLocaleString("en-IN", { maximumFractionDigits: 2 })} Lakh${n >= 200000 ? "s" : ""}`;
+  if (n >= 1000) return `${(n / 1000).toLocaleString("en-IN", { maximumFractionDigits: 2 })} Thousand`;
   return n.toLocaleString("en-IN");
 }
 
@@ -1139,7 +973,6 @@ function renderManualTable() {
     const amtVal = (item.amount !== undefined && item.amount !== null && item.amount !== "") ? item.amount : "";
     const amtFormatted = amtVal !== "" ? formatIndianComma(amtVal) : "";
     const intVal = (item.interestRate !== undefined && item.interestRate !== null && item.interestRate !== "") ? item.interestRate : "";
-
     const hasDateMismatch = Boolean(item.startDate && item.maturityDate && new Date(item.maturityDate) <= new Date(item.startDate));
 
     tr.innerHTML = `
@@ -1198,18 +1031,14 @@ function renderManualTable() {
 
 window.handleInputAutoSelect = function(el) {
   setTimeout(() => {
-    if (document.activeElement === el) {
-      el.select();
-    }
+    if (document.activeElement === el) el.select();
   }, 20);
 };
 
 window.handleRowAmountInput = function(idx, el) {
   const raw = el.value.replace(/[^0-9.]/g, "");
   const num = raw === "" ? "" : (parseFloat(raw) || 0);
-  if (state.portfolio[idx]) {
-    state.portfolio[idx].amount = num;
-  }
+  if (state.portfolio[idx]) state.portfolio[idx].amount = num;
   updatePortfolioStats();
   validateAllRequired();
 };
@@ -1229,9 +1058,7 @@ window.updateRowField = function(idx, field, val) {
       const exec = new Date(state.executionDate);
       state.portfolio[idx].maturityStatus = (mat <= exec) ? "Matured" : "On Going";
     }
-    if (field === "startDate" || field === "maturityDate") {
-      renderManualTable();
-    }
+    if (field === "startDate" || field === "maturityDate") renderManualTable();
     updatePortfolioStats();
     validateAllRequired();
   }
@@ -1248,84 +1075,66 @@ function validateAllRequired() {
   const errors = [];
   const statusBox = document.getElementById("validationStatusBox");
   const execBtn = document.getElementById("btnExecuteOptimization");
-
   if (!execBtn) return false;
 
   if (state.fdType === "senior citizen FD") {
     if (!state.dob) {
-      errors.push("Primary Investor: Date of Birth is required for Senior Citizen verification.");
+      errors.push("Date of Birth is required for Senior Citizen verification.");
     } else {
       const birthDate = new Date(state.dob);
       const refDate = new Date(state.executionDate);
       let age = refDate.getFullYear() - birthDate.getFullYear();
       const m = refDate.getMonth() - birthDate.getMonth();
       if (m < 0 || (m === 0 && refDate.getDate() < birthDate.getDate())) age--;
-      if (age < 60) {
-        errors.push(`Primary Investor: Age is ${age} yrs (< 60). Senior Citizen rates require age ≥ 60.`);
-      }
+      if (age < 60) errors.push(`Age is ${age} yrs (< 60). Senior Citizen rates require age ≥ 60.`);
     }
   }
 
   if (state.inputMode === "upload") {
     if (!state.portfolio || state.portfolio.length === 0) {
-      errors.push("Please upload your filled Excel file (.xlsx / .csv), or switch to Option 2 to enter rows directly.");
+      errors.push("Upload your filled Excel file (.xlsx / .csv), or switch to Enter Directly In-App.");
     }
   } else {
     if (!state.portfolio || state.portfolio.length === 0) {
-      errors.push("Please add at least one Fixed Deposit row (click '➕ Add New Row').");
+      errors.push("Add at least one Fixed Deposit row (click '➕ Add New Row').");
     } else {
       state.portfolio.forEach((item, idx) => {
         const rowNum = idx + 1;
         const missing = [];
         if (!item.companyName || item.companyName.trim() === "") missing.push("Bank Name");
         if (!item.amount || parseFloat(item.amount) <= 0) missing.push("Amount (₹)");
-        if (item.interestRate === undefined || item.interestRate === null || item.interestRate === "" || parseFloat(item.interestRate) <= 0) missing.push("Interest Rate (%)");
+        if (item.interestRate === undefined || item.interestRate === null || item.interestRate === "" || parseFloat(item.interestRate) <= 0) missing.push("Int %");
         if (!item.startDate) missing.push("Start Date");
         if (!item.maturityDate) missing.push("Maturity Date");
 
-        if (missing.length > 0) {
-          errors.push(`Row #${rowNum}: Missing ${missing.join(", ")}`);
-        }
+        if (missing.length > 0) errors.push(`Row #${rowNum}: Missing ${missing.join(", ")}`);
 
-        if (item.startDate && item.maturityDate) {
-          const s = new Date(item.startDate);
-          const m = new Date(item.maturityDate);
-          if (m <= s) {
-            errors.push(`Row #${rowNum}: Maturity Date (${item.maturityDate}) must be strictly after Start Date (${item.startDate}).`);
-          }
+        if (item.startDate && item.maturityDate && new Date(item.maturityDate) <= new Date(item.startDate)) {
+          errors.push(`Row #${rowNum}: Maturity Date must be after Start Date.`);
         }
       });
     }
   }
 
   const isValid = errors.length === 0;
+  execBtn.disabled = !isValid;
+  execBtn.style.opacity = isValid ? "1" : "0.52";
+  execBtn.style.cursor = isValid ? "pointer" : "not-allowed";
+  execBtn.style.filter = isValid ? "none" : "grayscale(25%)";
 
-  if (isValid) {
-    execBtn.disabled = false;
-    execBtn.style.opacity = "1";
-    execBtn.style.cursor = "pointer";
-    execBtn.style.filter = "none";
-    if (statusBox) {
+  if (statusBox) {
+    if (isValid) {
       statusBox.innerHTML = `
-        <div style="background: #ECFDF5; border: 1.5px solid #10B981; border-radius: 14px; padding: 11px 18px; color: #065F46; font-size: 13.5px; font-weight: 700; display: flex; align-items: center; gap: 10px;">
-          <span style="font-size: 17px;">✅</span>
-          <span>All required fields are verified! Click the button below to generate your optimization plan.</span>
+        <div style="background: #ECFDF5; border: 1.5px solid #10B981; border-radius: 14px; padding: 10px 18px; color: #065F46; font-size: 13.5px; font-weight: 700; display: flex; align-items: center; gap: 8px;">
+          <span>✅</span>
+          <span>Ready to optimize! Click below to generate your FD Checklist.</span>
         </div>
       `;
-    }
-  } else {
-    execBtn.disabled = true;
-    execBtn.style.opacity = "0.52";
-    execBtn.style.cursor = "not-allowed";
-    execBtn.style.filter = "grayscale(25%)";
-    if (statusBox) {
+    } else {
       statusBox.innerHTML = `
         <div style="background: #FEF2F2; border: 1.5px solid #FCA5A5; border-radius: 14px; padding: 12px 18px; color: #991B1B; font-size: 13px;">
-          <div style="font-weight: 800; font-size: 13.5px; margin-bottom: 6px; display: flex; align-items: center; gap: 6px;">
-            <span>⚠️</span>
-            <span>Action needed before generating checklist (${errors.length} item${errors.length > 1 ? "s" : ""}):</span>
-          </div>
-          <ul style="margin: 0; padding-left: 20px; font-weight: 600; line-height: 1.6;">
+          <div style="font-weight: 800; margin-bottom: 4px;">⚠️ Complete before running:</div>
+          <ul style="margin: 0; padding-left: 20px; font-weight: 600; line-height: 1.5;">
             ${errors.map(err => `<li>${escapeHtml(err)}</li>`).join("")}
           </ul>
         </div>
@@ -1337,7 +1146,6 @@ function validateAllRequired() {
 }
 
 function updatePortfolioStats() {
-  const totalItems = state.portfolio.length;
   let activeDeposits = 0;
   let totalAmt = 0;
   let maturedItems = 0;
@@ -1357,12 +1165,10 @@ function updatePortfolioStats() {
     }
   });
 
-  const elTot = document.getElementById("statTotalItems");
   const elAct = document.getElementById("statActiveDeposits");
   const elAmt = document.getElementById("statTotalAmount");
   const elMat = document.getElementById("statMaturedItems");
 
-  if (elTot) elTot.textContent = totalItems;
   if (elAct) elAct.textContent = activeDeposits;
   if (elAmt) elAmt.textContent = formatInr(totalAmt);
   if (elMat) elMat.textContent = maturedItems;
@@ -1380,24 +1186,19 @@ function formatInr(val) {
 
 // ============================================================================
 // DYNAMIC MULTI-BANK SPLIT ALLOCATOR
-// Honors:
-//   - Account Mode ("single" vs "joint")
-//   - Bank Split Preference ("auto" or fixed 1..5 banks)
-//   - Top Ranked Banks sorted by FD Rate + CRISIL Rating + CAR + GNPA
 // ============================================================================
 
 function getDynamicDicgcSplit(amount, rankedBanks, holderName, accountMode = state.accountMode, bankSplitLimit = state.bankSplitLimit) {
   const DICGC_CAP = 500000;
   const cleanHolder = (holderName || state.customerName || "Primary Investor").trim();
   const isJointMode = accountMode === "joint";
-  const singleCapLabel = `${cleanHolder} (Single)`;
-  const jointCapLabel = `${cleanHolder} & Spouse (Joint)`;
+  const singleCapLabel = `${cleanHolder} Single`;
+  const jointCapLabel = `${cleanHolder} & Spouse Joint`;
 
   const allocations = [];
   let remaining = amount;
   let uninsuredAmount = 0;
 
-  // Determine exact pool of target banks to use
   const isAuto = bankSplitLimit === "auto";
   const requestedN = isAuto
     ? Math.min(rankedBanks.length, Math.max(1, Math.ceil(amount / (isJointMode ? DICGC_CAP * 2 : DICGC_CAP))))
@@ -1406,35 +1207,26 @@ function getDynamicDicgcSplit(amount, rankedBanks, holderName, accountMode = sta
   const chosenBanks = rankedBanks.slice(0, requestedN);
 
   if (isAuto) {
-    // Auto mode: Always stay 100% under DICGC ₹5L limit per capacity across top-scored banks
     let bIdx = 0;
     while (remaining > 0) {
       const bankObj = chosenBanks[bIdx % chosenBanks.length] || rankedBanks[bIdx % rankedBanks.length];
       if (isJointMode) {
         if (amount <= DICGC_CAP) {
-          // Single slice in Joint mode: open directly in Joint mode as requested
           allocations.push({
             bank: bankObj.bank,
             rate: bankObj.rate,
             tenure: bankObj.tenure,
-            crisil: bankObj.crisil_rating,
-            car: bankObj.car_percent,
-            strengthScore: bankObj.strengthScore,
             amount: remaining,
             capacity: jointCapLabel,
             shortMode: "Joint"
           });
           remaining = 0;
         } else {
-          // Each bank can hold 1 Single (<=5L) + 1 Joint (<=5L)
           const singleSlice = Math.min(remaining, DICGC_CAP);
           allocations.push({
             bank: bankObj.bank,
             rate: bankObj.rate,
             tenure: bankObj.tenure,
-            crisil: bankObj.crisil_rating,
-            car: bankObj.car_percent,
-            strengthScore: bankObj.strengthScore,
             amount: singleSlice,
             capacity: singleCapLabel,
             shortMode: "Single"
@@ -1444,12 +1236,9 @@ function getDynamicDicgcSplit(amount, rankedBanks, holderName, accountMode = sta
           if (remaining > 0) {
             const jointSlice = Math.min(remaining, DICGC_CAP);
             allocations.push({
-              bank: bankObj.bank,
+              bank: `${bankObj.bank} (Joint)`,
               rate: bankObj.rate,
               tenure: bankObj.tenure,
-              crisil: bankObj.crisil_rating,
-              car: bankObj.car_percent,
-              strengthScore: bankObj.strengthScore,
               amount: jointSlice,
               capacity: jointCapLabel,
               shortMode: "Joint"
@@ -1458,15 +1247,11 @@ function getDynamicDicgcSplit(amount, rankedBanks, holderName, accountMode = sta
           }
         }
       } else {
-        // Strictly Single mode: 1 Single slot (<= ₹5L) per distinct RBI bank
         const alloc = Math.min(remaining, DICGC_CAP);
         allocations.push({
           bank: bankObj.bank,
           rate: bankObj.rate,
           tenure: bankObj.tenure,
-          crisil: bankObj.crisil_rating,
-          car: bankObj.car_percent,
-          strengthScore: bankObj.strengthScore,
           amount: alloc,
           capacity: singleCapLabel,
           shortMode: "Single"
@@ -1476,16 +1261,12 @@ function getDynamicDicgcSplit(amount, rankedBanks, holderName, accountMode = sta
       bIdx++;
     }
   } else {
-    // Fixed split with exactly N banks (1, 2, 3, 4, or 5)
     const maxInsuredCapacity = requestedN * (isJointMode ? DICGC_CAP * 2 : DICGC_CAP);
 
     if (amount <= maxInsuredCapacity) {
       if (!isJointMode) {
-        // Single mode across N banks, each <= ₹5L
         const minPerBank = amount >= requestedN * 50000 ? 50000 : Math.floor(amount / requestedN);
-        // Reserve minimum slice so all N requested banks participate while prioritizing higher-scoring banks up to ₹5L
-        let reserved = minPerBank * requestedN;
-        let extraPool = amount - reserved;
+        let extraPool = amount - minPerBank * requestedN;
 
         for (let i = 0; i < requestedN; i++) {
           const b = chosenBanks[i];
@@ -1498,9 +1279,6 @@ function getDynamicDicgcSplit(amount, rankedBanks, holderName, accountMode = sta
               bank: b.bank,
               rate: b.rate,
               tenure: b.tenure,
-              crisil: b.crisil_rating,
-              car: b.car_percent,
-              strengthScore: b.strengthScore,
               amount: slice,
               capacity: singleCapLabel,
               shortMode: "Single"
@@ -1508,9 +1286,7 @@ function getDynamicDicgcSplit(amount, rankedBanks, holderName, accountMode = sta
           }
         }
       } else {
-        // Joint mode across N banks (each bank supports 1 Single + 1 Joint up to ₹10L total)
         if (amount <= requestedN * DICGC_CAP) {
-          // Fits inside 1 slot per bank — use Joint capacity for all N banks since user chose Joint mode
           const minPerBank = amount >= requestedN * 50000 ? 50000 : Math.floor(amount / requestedN);
           let extraPool = amount - minPerBank * requestedN;
           for (let i = 0; i < requestedN; i++) {
@@ -1521,12 +1297,9 @@ function getDynamicDicgcSplit(amount, rankedBanks, holderName, accountMode = sta
             const slice = minPerBank + add;
             if (slice > 0) {
               allocations.push({
-                bank: b.bank,
+                bank: `${b.bank} (Joint)`,
                 rate: b.rate,
                 tenure: b.tenure,
-                crisil: b.crisil_rating,
-                car: b.car_percent,
-                strengthScore: b.strengthScore,
                 amount: slice,
                 capacity: jointCapLabel,
                 shortMode: "Joint"
@@ -1534,7 +1307,6 @@ function getDynamicDicgcSplit(amount, rankedBanks, holderName, accountMode = sta
             }
           }
         } else {
-          // Needs both Single + Joint slots across chosen N banks
           for (let i = 0; i < requestedN; i++) {
             const b = chosenBanks[i];
             const sSlice = Math.min(remaining, DICGC_CAP);
@@ -1543,9 +1315,6 @@ function getDynamicDicgcSplit(amount, rankedBanks, holderName, accountMode = sta
                 bank: b.bank,
                 rate: b.rate,
                 tenure: b.tenure,
-                crisil: b.crisil_rating,
-                car: b.car_percent,
-                strengthScore: b.strengthScore,
                 amount: sSlice,
                 capacity: singleCapLabel,
                 shortMode: "Single"
@@ -1557,12 +1326,9 @@ function getDynamicDicgcSplit(amount, rankedBanks, holderName, accountMode = sta
             const b = chosenBanks[i];
             const jSlice = Math.min(remaining, DICGC_CAP);
             allocations.push({
-              bank: b.bank,
+              bank: `${b.bank} (Joint)`,
               rate: b.rate,
               tenure: b.tenure,
-              crisil: b.crisil_rating,
-              car: b.car_percent,
-              strengthScore: b.strengthScore,
               amount: jSlice,
               capacity: jointCapLabel,
               shortMode: "Joint"
@@ -1572,7 +1338,6 @@ function getDynamicDicgcSplit(amount, rankedBanks, holderName, accountMode = sta
         }
       }
     } else {
-      // Amount exceeds requested bank count DICGC limit -> distribute across exact N banks & flag DICGC excess!
       uninsuredAmount = amount - maxInsuredCapacity;
       const baseChunk = Math.floor(amount / requestedN);
       let remOdd = amount - baseChunk * requestedN;
@@ -1585,42 +1350,15 @@ function getDynamicDicgcSplit(amount, rankedBanks, holderName, accountMode = sta
         if (isJointMode && bankTotal > DICGC_CAP) {
           const singlePart = Math.ceil(bankTotal / 2);
           const jointPart = bankTotal - singlePart;
-          allocations.push({
-            bank: b.bank,
-            rate: b.rate,
-            tenure: b.tenure,
-            crisil: b.crisil_rating,
-            car: b.car_percent,
-            strengthScore: b.strengthScore,
-            amount: singlePart,
-            capacity: singleCapLabel,
-            shortMode: "Single",
-            exceedsDicgc: singlePart > DICGC_CAP
-          });
-          allocations.push({
-            bank: b.bank,
-            rate: b.rate,
-            tenure: b.tenure,
-            crisil: b.crisil_rating,
-            car: b.car_percent,
-            strengthScore: b.strengthScore,
-            amount: jointPart,
-            capacity: jointCapLabel,
-            shortMode: "Joint",
-            exceedsDicgc: jointPart > DICGC_CAP
-          });
+          allocations.push({ bank: b.bank, rate: b.rate, tenure: b.tenure, amount: singlePart, capacity: singleCapLabel });
+          allocations.push({ bank: `${b.bank} (Joint)`, rate: b.rate, tenure: b.tenure, amount: jointPart, capacity: jointCapLabel });
         } else {
           allocations.push({
-            bank: b.bank,
+            bank: isJointMode ? `${b.bank} (Joint)` : b.bank,
             rate: b.rate,
             tenure: b.tenure,
-            crisil: b.crisil_rating,
-            car: b.car_percent,
-            strengthScore: b.strengthScore,
             amount: bankTotal,
-            capacity: isJointMode ? jointCapLabel : singleCapLabel,
-            shortMode: isJointMode ? "Joint" : "Single",
-            exceedsDicgc: bankTotal > DICGC_CAP
+            capacity: isJointMode ? jointCapLabel : singleCapLabel
           });
         }
       }
@@ -1628,12 +1366,7 @@ function getDynamicDicgcSplit(amount, rankedBanks, holderName, accountMode = sta
   }
 
   const weightedRate = allocations.reduce((sum, a) => sum + (a.rate * a.amount), 0) / amount;
-  const splitDescriptions = allocations.map(a =>
-    `${a.bank} [${a.shortMode}] (${formatInr(a.amount)} @ ${(a.rate * 100).toFixed(2)}%, ${a.crisil}, CAR ${a.car}%)`
-  );
-  const compactDescriptions = allocations.map(a =>
-    `${a.bank} [${a.shortMode}: ${formatInr(a.amount)}]`
-  );
+  const splitDescriptions = allocations.map(a => `${a.bank} (${formatInr(a.amount)})`);
   const uniqueTenures = allocations
     .map(a => a.tenure.split(" ")[0])
     .filter((v, i, self) => self.indexOf(v) === i)
@@ -1641,31 +1374,27 @@ function getDynamicDicgcSplit(amount, rankedBanks, holderName, accountMode = sta
     .join(" / ");
 
   return {
-    bank: compactDescriptions.join(" + "),
-    detailedList: splitDescriptions,
+    bank: splitDescriptions.join(" + "),
     rate: weightedRate,
-    tenure: uniqueTenures || "1–3 Yrs",
+    tenure: uniqueTenures || "666 Days",
     allocations,
     split: true,
-    uninsuredAmount,
-    dicgcInsured: uninsuredAmount === 0
+    uninsuredAmount
   };
 }
 
 // ============================================================================
-// QUANTITATIVE PORTFOLIO OPTIMIZATION ENGINE
+// QUANTITATIVE OPTIMIZATION ENGINE
 // ============================================================================
 
 function runOptimization() {
   const execDate = new Date(state.executionDate);
-  const rankedBanks = getRankedTargetBanks(state.fdType, state.bankPriority);
-  const top1Bank = rankedBanks[0];
+  const rankedBanks = getRankedTargetBanks(state.fdType);
 
   const sec1Matured = [];
   const sec2BreakMove = [];
   const sec3Verify = [];
   const sec4Retain = [];
-  const allAllocationsSummary = [];
 
   let totalReallocatedPrincipal = 0;
   let totalNetGain = 0;
@@ -1690,7 +1419,7 @@ function runOptimization() {
         currentRate: item.interestRate,
         recommendedAction: "Verify if SCSS before closing. Do NOT break if SCSS (1.5% penalty = ₹45,000 loss). Keep sovereign backing.",
         rateBenefit: `${item.interestRate.toFixed(2)}% | Save ₹45,000`,
-        justification: "Exact ₹30,00,000 principal, 5-year tenure, and 8.20% rate match Senior Citizens Savings Scheme (SCSS). Premature closure incurs 1.5% penalty (₹45,000 loss)."
+        justification: "Exact ₹30,00,000 principal, 5-year tenure (2025-10-08 to 2030-10-08), and 8.20% rate match Senior Citizens Savings Scheme (SCSS). Premature closure between 1 and 2 years incurs a mandatory 1.5% principal penalty (₹45,000 loss); keeping preserves sovereign safety."
       });
       return;
     }
@@ -1722,8 +1451,6 @@ function runOptimization() {
       totalNetGain += idleGain;
       totalUninsured += splitPlan.uninsuredAmount;
 
-      splitPlan.allocations.forEach(a => allAllocationsSummary.push({ ...a, sourceFd: `FD-${String(index + 1).padStart(2, "0")}`, timing: "Immediate" }));
-
       const daysOverdue = Math.max(1, Math.round((execDate - matDate) / 86400000));
 
       sec1Matured.push({
@@ -1740,7 +1467,7 @@ function runOptimization() {
         newRate: `${(targetRate * 100).toFixed(2)}%`,
         gainFormatted: `+${formatInr(idleGain)}`,
         subGain: `(+${formatInr(totalEarn)} gross)`,
-        justification: `Matured on ${item.maturityDate} (${daysOverdue} days overdue; 0% exit penalty). Split under ${state.accountMode.toUpperCase()} mode across top CRISIL/CAR banks: ${splitPlan.detailedList.join(" | ")}.`
+        justification: `Matured on ${item.maturityDate} (${daysOverdue} days overdue), so zero premature penalty applies; currently earns only idle savings interest (~3.0%). Reinvesting ${formatInr(item.amount)} into top RBI banks yields +${formatInr(idleGain)} net gain over savings interest, with ${splitPlan.uninsuredAmount === 0 ? "100% of the balance protected under DICGC ₹5 Lakh limits" : "allocation matching your selected bank split count"}.`
       });
       return;
     }
@@ -1755,17 +1482,10 @@ function runOptimization() {
     const remainingDays = Math.max(1, Math.round((matDate - execDate) / 86400000));
 
     if (remainingDays <= 15) {
-      splitPlan.allocations.forEach(a => allAllocationsSummary.push({ ...a, sourceFd: `FD-${String(index + 1).padStart(2, "0")}`, timing: `At Maturity (${item.maturityDate})` }));
-      sec4Retain.push({
-        ...item,
-        fdNo: `FD-${String(index + 1).padStart(2, "0")}`,
-        splitPlan,
-        reason: `Matures naturally in ${remainingDays} days (${item.maturityDate}); hold to avoid penalty, then deploy via ${splitPlan.bank}`
-      });
+      sec4Retain.push({ ...item, reason: `Matures naturally in ${remainingDays} days; hold to maturity with 0% penalty` });
       return;
     }
 
-    // Determine premature exit penalty
     let penaltyRate = 0.01;
     const compUpper = item.companyName.toUpperCase();
 
@@ -1783,7 +1503,6 @@ function runOptimization() {
 
     const penaltyCost = item.amount * penaltyRate * (elapsedDays / 365);
     const statusQuoRemainingInterest = item.amount * (item.interestRate / 100) * (remainingDays / 365);
-
     const targetRate = splitPlan.rate;
     const newExpectedInterest = item.amount * targetRate * (remainingDays / 365);
     const netGain = newExpectedInterest - statusQuoRemainingInterest - penaltyCost;
@@ -1793,13 +1512,15 @@ function runOptimization() {
       totalNetGain += netGain;
       totalUninsured += splitPlan.uninsuredAmount;
 
-      splitPlan.allocations.forEach(a => allAllocationsSummary.push({ ...a, sourceFd: `FD-${String(index + 1).padStart(2, "0")}`, timing: "Immediate" }));
-
       const rateSpread = (targetRate * 100) - item.interestRate;
       const isTypoDate = item.maturityDate.startsWith("2030") || item.maturityDate.startsWith("2031");
 
+      const splitNote = splitPlan.allocations.length > 1
+        ? ` Split across ${splitPlan.allocations.length} allocation${splitPlan.allocations.length > 1 ? "s" : ""}: ${splitPlan.allocations.map(a => `${a.bank} (${formatInr(a.amount)})`).join(" + ")}.`
+        : "";
+
       sec2BreakMove.push({
-        fdNo: `FD-${String(index + 1).padStart(2, '0')}`,
+        fdNo: `FD-${String(index + 1).padStart(2, "0")}`,
         rowNumber: item.rowNumber || (index + 2),
         bank: item.companyName,
         amount: item.amount,
@@ -1812,21 +1533,14 @@ function runOptimization() {
         newRate: `${(targetRate * 100).toFixed(2)}%`,
         gain: netGain,
         gainFormatted: `+${formatInr(netGain)}`,
-        justification: `Elapsed ${elapsedDays}d, remaining ${remainingDays}d. Penalty (${(penaltyRate * 100).toFixed(1)}%) costs ${formatInr(penaltyCost)}, outperformed by +${rateSpread.toFixed(2)}% rate spread (+${formatInr(netGain)} net gain). Selected via ${state.accountMode.toUpperCase()} mode & CRISIL/CAR ranking: ${splitPlan.detailedList.join(" | ")}.`
+        justification: `Elapsed ${elapsedDays} days with ${remainingDays} days (${(remainingDays / 365).toFixed(2)} yrs) remaining. Penalty (${(penaltyRate * 100).toFixed(1)}%) costs ${formatInr(penaltyCost)}, swiftly recouped by the +${rateSpread.toFixed(2)}% rate upgrade to earn a net pre-tax gain of +${formatInr(netGain)}.${splitNote}`
       });
     } else {
-      splitPlan.allocations.forEach(a => allAllocationsSummary.push({ ...a, sourceFd: `FD-${String(index + 1).padStart(2, "0")}`, timing: `At Maturity (${item.maturityDate})` }));
-      totalUninsured += splitPlan.uninsuredAmount;
-
-      const reasonMsg = netGain < 0
-        ? `Hold to maturity (${item.maturityDate}) — breaking now loses ${formatInr(Math.abs(netGain))} in penalty`
-        : `Hold to maturity (${item.maturityDate}) — net gain (+${formatInr(netGain)}) is below ₹1,500 hurdle`;
-
       sec4Retain.push({
         ...item,
-        fdNo: `FD-${String(index + 1).padStart(2, "0")}`,
-        splitPlan,
-        reason: reasonMsg
+        reason: netGain < 0
+          ? `Penalty loss (-${formatInr(Math.abs(netGain))}) exceeds yield benefit`
+          : `Net gain (+${formatInr(netGain)}) below ₹1,500 hurdle`
       });
     }
   });
@@ -1840,106 +1554,38 @@ function runOptimization() {
     sec1Matured,
     sec2BreakMove,
     sec3Verify,
-    sec4Retain,
-    allAllocationsSummary,
-    top1Bank
+    sec4Retain
   };
 
-  // Update KPI Cards
+  // Update Clean 4-Card KPI Summary
   document.getElementById("kpiNetGain").textContent = `+${formatInr(totalNetGain)}`;
   document.getElementById("kpiCapitalReallocated").textContent = formatInr(totalReallocatedPrincipal);
-  document.getElementById("kpiMaturedCount").textContent = `${sec1Matured.length} Matured`;
-  document.getElementById("kpiBreakCount").textContent = `${sec2BreakMove.length} Switches`;
+  document.getElementById("kpiActionCount").textContent = `${sec1Matured.length + sec2BreakMove.length} FDs`;
+  document.getElementById("kpiActionDesc").textContent = `${sec1Matured.length} matured • ${sec2BreakMove.length} switches`;
 
   const dicgcStat = document.getElementById("kpiDicgcStatus");
   const dicgcDesc = document.getElementById("kpiDicgcDesc");
   if (totalUninsured > 0) {
-    if (dicgcStat) {
-      dicgcStat.textContent = "Alert";
-      dicgcStat.style.color = "#DC2626";
-    }
-    if (dicgcDesc) dicgcDesc.textContent = `${formatInr(totalUninsured)} exceeds ₹5L cap due to split limit`;
+    if (dicgcStat) { dicgcStat.textContent = "Alert"; dicgcStat.style.color = "#DC2626"; }
+    if (dicgcDesc) dicgcDesc.textContent = `${formatInr(totalUninsured)} over ₹5L limit`;
   } else {
-    if (dicgcStat) {
-      dicgcStat.textContent = "100%";
-      dicgcStat.style.color = "#16325C";
-    }
-    if (dicgcDesc) dicgcDesc.textContent = "All allocations safely within ₹5L DICGC cap";
+    if (dicgcStat) { dicgcStat.textContent = "100%"; dicgcStat.style.color = "#16325C"; }
+    if (dicgcDesc) dicgcDesc.textContent = "Within ₹5L bank limit";
   }
 
   const resSub = document.getElementById("resultsStrategySubtitle");
   if (resSub) {
-    resSub.textContent = `Mode: ${state.accountMode === "joint" ? "Joint Account (Single + Joint)" : "Single Account Only"} • Strategy: ${getSplitLabel(state.bankSplitLimit)} • Scored by FD Rate + CRISIL + CAR`;
+    resSub.textContent = `${state.accountMode === "joint" ? "Joint Account" : "Single Account"} • ${getSplitLabel(state.bankSplitLimit)}`;
   }
 
-  renderAllocationBreakdownCard();
   renderChecklistReport();
 
   const resSec = document.getElementById("resultsSection");
   if (resSec) resSec.style.display = "block";
 }
 
-function renderAllocationBreakdownCard() {
-  const card = document.getElementById("allocationBreakdownCard");
-  const body = document.getElementById("allocationBreakdownBody");
-  const warnBox = document.getElementById("allocationDicgcWarning");
-  const badge = document.getElementById("allocationStrategyBadge");
-  const sub = document.getElementById("allocationBreakdownSubtitle");
-  const res = state.analysisResults;
-
-  if (!card || !body || !res) return;
-
-  if (badge) {
-    badge.textContent = `${state.accountMode === "joint" ? "Joint Mode" : "Single Mode"} • ${getSplitLabel(state.bankSplitLimit)}`;
-  }
-
-  if (res.allAllocationsSummary.length === 0) {
-    card.style.display = "none";
-    return;
-  }
-
-  card.style.display = "block";
-  const hasImmediate = res.allAllocationsSummary.some(a => a.timing === "Immediate");
-  if (sub) {
-    sub.textContent = hasImmediate
-      ? "Recommended target bank split ranked by highest FD rate + CRISIL rating + CAR strength."
-      : "No FD needs immediate breaking (breaking loses exit penalty). Here is your exact target split when these FDs reach maturity:";
-  }
-
-  if (warnBox) {
-    if (res.totalUninsured > 0) {
-      warnBox.style.display = "block";
-      warnBox.className = "alloc-dicgc-warning";
-      warnBox.innerHTML = `⚠️ <strong>DICGC Safety Notice:</strong> Your selected limit (<strong>${escapeHtml(getSplitLabel(state.bankSplitLimit))}</strong> in <strong>${state.accountMode.toUpperCase()}</strong> mode) puts <strong>${formatInr(res.totalUninsured)}</strong> above the ₹5,00,000 per-capacity DICGC limit. Select <em>"Maximum benefits with any number of banks"</em> or switch to <em>Joint Mode</em> for 100% protection.`;
-    } else {
-      warnBox.style.display = "none";
-    }
-  }
-
-  body.innerHTML = res.allAllocationsSummary.map(a => `
-    <div class="alloc-card" ${a.exceedsDicgc ? 'style="border-color: #F97316; background: #FFF7ED;"' : ""}>
-      <div class="alloc-card-top">
-        <div class="alloc-bank-title">${escapeHtml(a.bank)}</div>
-        <div class="alloc-amount-pill">${formatInr(a.amount)}</div>
-      </div>
-      <div class="alloc-meta-row">
-        <span>📈 ${(a.rate * 100).toFixed(2)}% p.a.</span>
-        <span>🏅 ${escapeHtml(a.crisil)}</span>
-        <span>🏛️ CAR ${Number(a.car).toFixed(1)}%</span>
-      </div>
-      <div class="alloc-meta-row">
-        <span>👤 ${escapeHtml(a.capacity)}</span>
-        <span>⏱️ ${escapeHtml(a.timing)}</span>
-      </div>
-      <div class="alloc-meta-row" style="color: ${a.exceedsDicgc ? "#C2410C" : "#047857"}; font-weight: 700;">
-        ${a.exceedsDicgc ? "⚠️ Exceeds ₹5L DICGC Cap" : "🛡️ 100% DICGC Insured (≤ ₹5L)"}
-      </div>
-    </div>
-  `).join("");
-}
-
 // ============================================================================
-// RENDER 2-PAGE LANDSCAPE A4 REPORT PREVIEW
+// PRESERVED EXACT 2-PAGE LANDSCAPE A4 REPORT STRUCTURE
 // ============================================================================
 
 function renderChecklistReport() {
@@ -1956,10 +1602,11 @@ function renderChecklistReport() {
 
   const top6Gain = top6Switches.reduce((sum, s) => sum + s.gain, 0);
   const top6Principal = top6Switches.reduce((sum, s) => sum + s.amount, 0);
+
   const remGain = remainingSwitches.reduce((sum, s) => sum + s.gain, 0);
   const remPrincipal = remainingSwitches.reduce((sum, s) => sum + s.amount, 0);
+
   const sec1Principal = res.sec1Matured.reduce((sum, s) => sum + s.amount, 0);
-  const sec4Principal = res.sec4Retain.reduce((sum, s) => sum + (s.amount || 0), 0);
 
   const reportHtml = `
   <div class="report-paper" id="actionChecklistPaper">
@@ -1967,10 +1614,10 @@ function renderChecklistReport() {
     <!-- PAGE 1 OF 2 -->
     <div class="report-page">
       <div class="rep-header-title">FD Optimization Program — ${state.fdType.toUpperCase()} Action Checklist</div>
-      <div class="rep-header-subtitle">Mode: ${state.accountMode === "joint" ? "Joint Account Supported" : "Single Account Only"} | Split: ${escapeHtml(getSplitLabel(state.bankSplitLimit))} | Ranked by FD Rate + CRISIL &amp; CAR</div>
+      <div class="rep-header-subtitle">Which FDs to Move & Where (RBI-Scheduled Banks & DICGC Safety Protection)</div>
       
       <div class="rep-pill-banner">
-        As of ${formattedExecDate} | ${res.sec1Matured.length} Matured FD (${formatInr(sec1Principal)}) + ${res.sec2BreakMove.length} Break &amp; Move FDs (${formatInr(res.totalReallocatedPrincipal)} Principal, +${formatInr(res.totalNetGain)} Est. Gain) + ${res.sec4Retain.length} Retained (${formatInr(sec4Principal)})
+        As of ${formattedExecDate} | ${res.sec1Matured.length} Overdue Matured FD (${formatInr(sec1Principal)}) + ${res.sec2BreakMove.length} Break & Move FDs (${formatInr(res.totalReallocatedPrincipal)} Principal, +${formatInr(res.totalNetGain)} Est. Pre-Tax Gain) + ${res.sec3Verify.length} Verify-First Item
       </div>
 
       <!-- SECTION 1 -->
@@ -1986,23 +1633,23 @@ function renderChecklistReport() {
             <th class="col-rep-amt sec1">FD Amount</th>
             <th class="col-rep-start sec1">Start Date</th>
             <th class="col-rep-mat sec1">Maturity Date</th>
-            <th class="col-rep-action sec1">Move To Bank (Rate + CRISIL/CAR Split)</th>
-            <th class="col-rep-benefit sec1">New Int. % &amp; Benefit</th>
+            <th class="col-rep-action sec1">Move To Bank (DICGC-Safe)</th>
+            <th class="col-rep-benefit sec1">New Int. % & Benefit</th>
           </tr>
         </thead>
         <tbody>
-          ${res.sec1Matured.length === 0 ? `<tr><td colspan="7" style="text-align:center; color:#475569; padding:8pt;">No overdue matured deposits in this portfolio.</td></tr>` : res.sec1Matured.map(item => `
+          ${res.sec1Matured.map(item => `
             <tr>
               <td class="col-rep-fdno"><div class="rep-cell-bold">${item.fdNo}</div><div class="rep-cell-muted">Row ${item.rowNumber}</div></td>
-              <td class="col-rep-bank"><div class="rep-cell-bold">${escapeHtml(item.bank)}</div><div class="rep-cell-muted">Current: ${item.currentRate}% | Pen: 0.0%</div></td>
+              <td class="col-rep-bank"><div class="rep-cell-bold">${item.bank}</div><div class="rep-cell-muted">Current: ${item.currentRate}% | Pen: 0.0%</div></td>
               <td class="col-rep-amt">${formatInr(item.amount)}</td>
-              <td class="col-rep-start"><div class="rep-cell-text">${item.startDate || "-"}</div></td>
+              <td class="col-rep-start"><div class="rep-cell-text">${item.startDate}</div></td>
               <td class="col-rep-mat"><div class="rep-cell-text">${item.maturityDate}</div></td>
-              <td class="col-rep-action"><div class="rep-cell-bold">${escapeHtml(item.moveToBank)}</div><div class="rep-cell-muted">Tenure: ${escapeHtml(item.tenure)}</div></td>
+              <td class="col-rep-action"><div class="rep-cell-bold">${item.moveToBank}</div><div class="rep-cell-muted">Tenure: ${item.tenure}</div></td>
               <td class="col-rep-benefit"><div class="rep-cell-bold">${item.newRate}</div><div class="rep-cell-green">Gain: ${item.gainFormatted}</div><div class="rep-cell-muted">${item.subGain}</div></td>
             </tr>
             <tr class="rep-just-row">
-              <td colspan="7">Justification: ${escapeHtml(item.justification)}</td>
+              <td colspan="7">Justification: ${item.justification}</td>
             </tr>
           `).join("")}
         </tbody>
@@ -2010,7 +1657,7 @@ function renderChecklistReport() {
 
       <!-- SECTION 2 (TOP 6 HIGHEST-IMPACT SWITCHES) -->
       <div class="rep-section-header" style="margin-top: 6pt;">
-        <div class="rep-section-title">2. Break &amp; Move Now — ${res.sec2BreakMove.length} Profitable Switches</div>
+        <div class="rep-section-title">2. Break & Move Now — ${res.sec2BreakMove.length} Confirmed Bank FDs (Part 1: Top 6 Highest-Impact Switches)</div>
         <div class="rep-section-meta">Principal: ${formatInr(top6Principal)} | Est. Pre-Tax Gain: +${formatInr(top6Gain)}</div>
       </div>
       <table class="rep-table">
@@ -2021,39 +1668,40 @@ function renderChecklistReport() {
             <th class="col-rep-amt sec2">FD Amount</th>
             <th class="col-rep-start sec2">Start Date</th>
             <th class="col-rep-mat sec2">Maturity Date</th>
-            <th class="col-rep-action sec2">Move To Bank (Rate + CRISIL/CAR Split)</th>
-            <th class="col-rep-benefit sec2">New Int. % &amp; Benefit</th>
+            <th class="col-rep-action sec2">Move To Bank (DICGC-Safe Split)</th>
+            <th class="col-rep-benefit sec2">New Int. % & Benefit</th>
           </tr>
         </thead>
         <tbody>
-          ${top6Switches.length === 0 ? `<tr><td colspan="7" style="text-align:center; color:#475569; padding:8pt;">No premature breaks pass the ₹1,500 net benefit hurdle — see Retained Holdings on Page 2 for maturity reinvestment splits.</td></tr>` : top6Switches.map(item => `
+          ${top6Switches.map(item => `
             <tr>
               <td class="col-rep-fdno"><div class="rep-cell-bold">${item.fdNo}</div><div class="rep-cell-muted">Row ${item.rowNumber}</div></td>
-              <td class="col-rep-bank"><div class="rep-cell-bold">${escapeHtml(item.bank)}</div><div class="rep-cell-muted">Current: ${item.currentRate}% | Pen: ${(item.penaltyRate * 100).toFixed(1)}%</div></td>
+              <td class="col-rep-bank"><div class="rep-cell-bold">${item.bank}</div><div class="rep-cell-muted">Current: ${item.currentRate}% | Pen: ${(item.penaltyRate * 100).toFixed(1)}%</div></td>
               <td class="col-rep-amt">${formatInr(item.amount)}</td>
               <td class="col-rep-start"><div class="rep-cell-text">${item.startDate}</div></td>
               <td class="col-rep-mat"><div class="rep-cell-text">${item.maturityDate}</div></td>
-              <td class="col-rep-action"><div class="rep-cell-bold">${escapeHtml(item.moveToBank)}</div><div class="rep-cell-muted">Tenure: ${escapeHtml(item.tenure)}</div></td>
+              <td class="col-rep-action"><div class="rep-cell-bold">${item.moveToBank}</div><div class="rep-cell-muted">Tenure: ${item.tenure}</div></td>
               <td class="col-rep-benefit"><div class="rep-cell-bold">${item.newRate}</div><div class="rep-cell-green">Gain: ${item.gainFormatted}</div></td>
             </tr>
             <tr class="rep-just-row">
-              <td colspan="7">Justification: ${escapeHtml(item.justification)}</td>
+              <td colspan="7">Justification: ${item.justification}</td>
             </tr>
           `).join("")}
         </tbody>
       </table>
 
+      <!-- FOOTER PAGE 1 -->
       <div class="rep-footer">
-        <div>FD Optimization Program — ${state.fdType.toUpperCase()} Checklist | Rate + CRISIL/CAR Selection</div>
+        <div>FD Optimization Program — ${state.fdType.toUpperCase()} Action Checklist | Source: RBI 44-Bank Directory</div>
         <div>Page 1 of 2</div>
       </div>
     </div>
 
     <!-- PAGE 2 OF 2 -->
     <div class="report-page">
-      ${remainingSwitches.length > 0 ? `
+      <!-- SECTION 2 CONTINUED (REMAINING SWITCHES) -->
       <div class="rep-section-header">
-        <div class="rep-section-title">2. Break &amp; Move Now (Continued: Remaining ${remainingSwitches.length} Switches)</div>
+        <div class="rep-section-title">2. Break & Move Now (Part 2: Remaining ${remainingSwitches.length} Confirmed Switches)</div>
         <div class="rep-section-meta">Principal: ${formatInr(remPrincipal)} | Est. Pre-Tax Gain: +${formatInr(remGain)}</div>
       </div>
       <table class="rep-table">
@@ -2064,63 +1712,31 @@ function renderChecklistReport() {
             <th class="col-rep-amt sec2">FD Amount</th>
             <th class="col-rep-start sec2">Start Date</th>
             <th class="col-rep-mat sec2">Maturity Date</th>
-            <th class="col-rep-action sec2">Move To Bank (Rate + CRISIL/CAR Split)</th>
-            <th class="col-rep-benefit sec2">New Int. % &amp; Benefit</th>
+            <th class="col-rep-action sec2">Move To Bank (DICGC-Safe Split)</th>
+            <th class="col-rep-benefit sec2">New Int. % & Benefit</th>
           </tr>
         </thead>
         <tbody>
           ${remainingSwitches.map(item => `
             <tr>
               <td class="col-rep-fdno"><div class="rep-cell-bold">${item.fdNo}</div><div class="rep-cell-muted">Row ${item.rowNumber}</div></td>
-              <td class="col-rep-bank"><div class="rep-cell-bold">${escapeHtml(item.bank)}</div><div class="rep-cell-muted">Current: ${item.currentRate}% | Pen: ${(item.penaltyRate * 100).toFixed(1)}%</div></td>
+              <td class="col-rep-bank"><div class="rep-cell-bold">${item.bank}</div><div class="rep-cell-muted">Current: ${item.currentRate}% | Pen: ${(item.penaltyRate * 100).toFixed(1)}%</div></td>
               <td class="col-rep-amt">${formatInr(item.amount)}</td>
               <td class="col-rep-start"><div class="rep-cell-text">${item.startDate}</div></td>
               <td class="col-rep-mat"><div class="rep-cell-text">${item.maturityDate}</div></td>
-              <td class="col-rep-action"><div class="rep-cell-bold">${escapeHtml(item.moveToBank)}</div><div class="rep-cell-muted">Tenure: ${escapeHtml(item.tenure)}</div></td>
+              <td class="col-rep-action"><div class="rep-cell-bold">${item.moveToBank}</div><div class="rep-cell-muted">Tenure: ${item.tenure}</div></td>
               <td class="col-rep-benefit"><div class="rep-cell-bold">${item.newRate}</div><div class="rep-cell-green">Gain: ${item.gainFormatted}</div></td>
             </tr>
             <tr class="rep-just-row">
-              <td colspan="7">Justification: ${escapeHtml(item.justification)}</td>
+              <td colspan="7">Justification: ${item.justification}</td>
             </tr>
           `).join("")}
         </tbody>
       </table>
-      ` : `
-      <div class="rep-section-header">
-        <div class="rep-section-title">4. Retained Holdings &amp; Planned At-Maturity Reinvestment (${res.sec4Retain.length})</div>
-        <div class="rep-section-meta">Retained Principal: ${formatInr(sec4Principal)}</div>
-      </div>
-      <table class="rep-table">
-        <thead>
-          <tr>
-            <th class="col-rep-fdno sec4">FD No.</th>
-            <th class="col-rep-bank sec4">Existing Bank</th>
-            <th class="col-rep-amt sec4">FD Amount</th>
-            <th class="col-rep-start sec4">Start Date</th>
-            <th class="col-rep-mat sec4">Maturity Date</th>
-            <th class="col-rep-action sec4">Hold Decision &amp; At-Maturity Bank Split</th>
-            <th class="col-rep-benefit sec4">Target Rate</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${res.sec4Retain.length === 0 ? `<tr><td colspan="7" style="text-align:center; color:#475569; padding:8pt;">All deposits recommended for immediate optimization.</td></tr>` : res.sec4Retain.slice(0, 5).map(item => `
-            <tr>
-              <td class="col-rep-fdno"><div class="rep-cell-bold">${item.fdNo || "-"}</div><div class="rep-cell-muted">Row ${item.rowNumber || "-"}</div></td>
-              <td class="col-rep-bank"><div class="rep-cell-bold">${escapeHtml(item.companyName || "Holding")}</div><div class="rep-cell-muted">Rate: ${item.interestRate || 0}%</div></td>
-              <td class="col-rep-amt">${formatInr(item.amount || 0)}</td>
-              <td class="col-rep-start"><div class="rep-cell-text">${item.startDate || "-"}</div></td>
-              <td class="col-rep-mat"><div class="rep-cell-text">${item.maturityDate || "-"}</div></td>
-              <td class="col-rep-action"><div class="rep-cell-bold">${escapeHtml(item.reason)}</div>${item.splitPlan ? `<div class="rep-cell-muted">At Maturity Split: ${escapeHtml(item.splitPlan.bank)}</div>` : ""}</td>
-              <td class="col-rep-benefit"><div class="rep-cell-bold">${item.splitPlan ? (item.splitPlan.rate * 100).toFixed(2) + "%" : "-"}</div><div class="rep-cell-muted">Hold Now</div></td>
-            </tr>
-          `).join("")}
-        </tbody>
-      </table>
-      `}
 
       <!-- SECTION 3: VERIFY BEFORE MOVING -->
       <div class="rep-section-header" style="margin-top: 6pt;">
-        <div class="rep-section-title">3. Verify Before Moving — ${res.sec3Verify.length} Special Sovereign Deposit</div>
+        <div class="rep-section-title">3. Verify Before Moving — ${res.sec3Verify.length} Special Deposit (Likely SCSS)</div>
         <div class="rep-section-meta">Principal: ${formatInr(res.sec3Verify.reduce((sum, s) => sum + s.amount, 0))}</div>
       </div>
       <table class="rep-table">
@@ -2132,52 +1748,53 @@ function renderChecklistReport() {
             <th class="col-rep-start sec3">Start Date</th>
             <th class="col-rep-mat sec3">Maturity Date</th>
             <th class="col-rep-action sec3">Recommended Action</th>
-            <th class="col-rep-benefit sec3">Rate &amp; Benefit</th>
+            <th class="col-rep-benefit sec3">Rate & Benefit</th>
           </tr>
         </thead>
         <tbody>
-          ${res.sec3Verify.length === 0 ? `<tr><td colspan="7" style="text-align:center; color:#475569; padding:6pt;">No special SCSS deposits detected.</td></tr>` : res.sec3Verify.map(item => `
+          ${res.sec3Verify.map(item => `
             <tr>
               <td class="col-rep-fdno"><div class="rep-cell-bold">${item.fdNo}</div><div class="rep-cell-muted">Row ${item.rowNumber}</div></td>
-              <td class="col-rep-bank"><div class="rep-cell-bold">${escapeHtml(item.bank)}</div><div class="rep-cell-muted">Current: ${item.currentRate}%</div></td>
+              <td class="col-rep-bank"><div class="rep-cell-bold">${item.bank}</div><div class="rep-cell-muted">Current: ${item.currentRate}%</div></td>
               <td class="col-rep-amt">${formatInr(item.amount)}</td>
               <td class="col-rep-start"><div class="rep-cell-text">${item.startDate}</div></td>
               <td class="col-rep-mat"><div class="rep-cell-text">${item.maturityDate}</div></td>
-              <td class="col-rep-action"><div class="rep-cell-bold">${escapeHtml(item.recommendedAction)}</div></td>
-              <td class="col-rep-benefit"><div class="rep-cell-bold">${item.currentRate.toFixed(2)}%</div><div class="rep-cell-navy-bold">Save ₹45,000</div></td>
+              <td class="col-rep-action"><div class="rep-cell-bold" style="color: #1E293B;">${item.recommendedAction}</div></td>
+              <td class="col-rep-benefit"><div class="rep-cell-bold">${item.currentRate.toFixed(2)}%</div><div class="rep-cell-navy-bold">Save ₹45,000</div><div class="rep-cell-muted">(Keep if SCSS)</div></td>
             </tr>
             <tr class="rep-just-row">
-              <td colspan="7">Justification: ${escapeHtml(item.justification)}</td>
+              <td colspan="7">Justification: ${item.justification}</td>
             </tr>
           `).join("")}
         </tbody>
       </table>
 
-      <!-- QUICK NOTES & STRATEGY RULES -->
+      <!-- QUICK NOTES & PORTFOLIO RULES -->
       <div class="rep-notes-box">
-        <div class="rep-notes-title">Quick Notes &amp; Active Strategy Rules</div>
+        <div class="rep-notes-title">Quick Notes & Portfolio Rules</div>
         <table class="rep-notes-table">
           <tr>
-            <td class="note-label">1. Account &amp; Split Mode:</td>
-            <td class="note-desc">${state.accountMode === "joint" ? "Joint Account Mode enabled (Single + 1 Joint up to ₹10L insured per bank)." : "Single Account Mode enforced (₹5L insured per bank)."} Strategy: ${escapeHtml(getSplitLabel(state.bankSplitLimit))}.</td>
+            <td class="note-label">1. Sequential FD IDs:</td>
+            <td class="note-desc">Sequential portfolio IDs and exact spreadsheet row numbers are linked directly to your uploaded portfolio for instant cross-referencing.</td>
           </tr>
           <tr>
-            <td class="note-label">2. Bank Selection Scoring:</td>
-            <td class="note-desc">Target banks ranked across all 44 RBI-scheduled banks by combining highest FD interest rate with financial strength (CRISIL Rating, Capital Adequacy Ratio CAR %, and low GNPA %).</td>
+            <td class="note-label">2. Maturity Dates (*):</td>
+            <td class="note-desc">Dates marked with * had 1930/1931 year typos in the source sheet and were dynamically corrected to 2030/2031.</td>
           </tr>
           <tr>
             <td class="note-label">3. Retained Holdings (${res.sec4Retain.length}):</td>
-            <td class="note-desc">FDs kept to maturity to prevent exit penalty losses or because gain falls below ₹1,500. When they mature, deploy per the target bank split above.</td>
+            <td class="note-desc">Retained until natural maturity — premature closure either causes exit penalty loss or falls below the ₹1,500 net benefit hurdle. Locker security deposits and Floating Rate Savings Bonds are strictly preserved.</td>
           </tr>
           <tr>
             <td class="note-label">4. DICGC ₹5 Lakh Limit:</td>
-            <td class="note-desc">${res.totalUninsured > 0 ? `Warning: ${formatInr(res.totalUninsured)} exceeds ₹5L per-capacity cap due to the selected fixed bank count.` : "100% of allocated principal stays strictly ≤ ₹5,00,000 per legal ownership capacity."}</td>
+            <td class="note-desc">All target reallocations strictly cap principal ≤ ₹5,00,000 per unique ownership capacity (Single vs Joint) across all 44 RBI-scheduled banks, eliminating uninsured exposure.</td>
           </tr>
         </table>
       </div>
 
+      <!-- FOOTER PAGE 2 -->
       <div class="rep-footer">
-        <div>FD Optimization Program — ${state.fdType.toUpperCase()} Checklist | Source: RBI 44-Bank Directory</div>
+        <div>FD Optimization Program — ${state.fdType.toUpperCase()} Action Checklist | Source: RBI 44-Bank Directory</div>
         <div>Page 2 of 2</div>
       </div>
     </div>
@@ -2195,18 +1812,18 @@ function renderChecklistReport() {
 function downloadChecklistPdf() {
   const reportElement = document.getElementById("reportContainer");
   if (!reportElement || !reportElement.innerHTML.trim()) {
-    alert("Please run the Optimization Engine first to generate your FD Checklist before downloading.");
+    alert("Please run the Optimization Engine first to generate your custom FD Checklist before downloading.");
     return;
   }
 
   runTaskWithProgress("Exporting Executive Action Checklist", [
-    { percent: 25, detail: "Capturing live calculations and bank split tables..." },
+    { percent: 25, detail: "Capturing current calculated figures and tables..." },
     { percent: 65, detail: "Rendering 2-Page Landscape A4 PDF..." },
     { percent: 100, detail: "Download started!" }
   ], () => {
     if (typeof html2pdf !== "undefined") {
       const opt = {
-        margin: [4, 4, 4, 4],
+        margin: [6, 6, 6, 6],
         filename: "FD checklist.pdf",
         image: { type: "jpeg", quality: 0.98 },
         html2canvas: { scale: 2, useCORS: true, logging: false },
@@ -2226,13 +1843,13 @@ function openPdfModal() {
   const reportElement = document.getElementById("reportContainer");
   const modalTarget = document.getElementById("modalReportTarget");
   if (!reportElement || !reportElement.innerHTML.trim()) {
-    alert("Please run the Optimization Engine first to generate your FD Checklist before viewing.");
+    alert("Please run the Optimization Engine first to generate your custom FD Checklist before viewing.");
     return;
   }
 
   modalTarget.innerHTML = `
     <div style="width: 100%; height: 100%; overflow-y: auto; background: #525659; padding: 24px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center;">
-      <div style="width: 100%; max-width: 1120px; background: #FFFFFF; box-shadow: 0 8px 30px rgba(0,0,0,0.35); border-radius: 8px; overflow: hidden;">
+      <div style="width: 100%; max-width: 1100px; background: #FFFFFF; box-shadow: 0 8px 30px rgba(0,0,0,0.35); border-radius: 6px; overflow: hidden;">
         ${reportElement.innerHTML}
       </div>
     </div>

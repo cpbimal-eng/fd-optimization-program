@@ -1132,6 +1132,29 @@ body {
   margin-top: 4px;
 }
 
+/* Compact Slim Bottom Accordion */
+.m3-slim-accordion {
+  margin-top: 24px;
+  text-align: center;
+}
+
+.m3-slim-toggle {
+  background: transparent;
+  border: 1px solid var(--m3-outline-variant);
+  color: var(--m3-on-surface-variant);
+  padding: 8px 18px;
+  border-radius: var(--m3-shape-pill);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s var(--m3-spring);
+}
+
+.m3-slim-toggle:hover {
+  background: var(--m3-surface-container);
+  color: var(--m3-primary);
+}
+
 /* Prompt Accordion Box */
 .prompt-box {
   background: var(--m3-surface-container-low);
@@ -1766,6 +1789,7 @@ table.rep-notes-table td.note-desc {
   .submit-action-area,
   .m3-results-hero-card,
   .kpi-row,
+  .m3-slim-accordion,
   #allocationBreakdownCard,
   .card-header,
   .modal-header,

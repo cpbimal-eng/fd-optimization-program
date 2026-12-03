@@ -26,14 +26,12 @@
         </div>
         <div class="hero-title-group">
           <h1 class="main-title">FD Optimization Program</h1>
-          <p class="hero-subtitle">Smart Fixed Deposit Optimizer powered by 44 RBI-Scheduled Banks, Credit Strength (CRISIL &amp; CAR), and DICGC ₹5 Lakh Insurance</p>
+          <p class="hero-subtitle">Smart Fixed Deposit Optimizer across 44 RBI-Scheduled Banks</p>
         </div>
       </div>
       <div class="hero-badges">
-        <span class="badge-tag" id="badgeDatabaseStatus">🟢 Database: 44 RBI Banks</span>
-        <span class="badge-tag">🛡️ DICGC ₹5L Cap</span>
         <button type="button" class="badge-tag badge-action" id="btnOpenDisclaimer">⚖️ Disclaimer</button>
-        <button type="button" class="badge-tag badge-danger" id="btnWipeSession">🔒 Reset Session</button>
+        <button type="button" class="badge-tag badge-danger" id="btnWipeSession">🔒 Reset</button>
       </div>
     </div>
 
@@ -43,7 +41,7 @@
       <div class="simple-intro-content">
         <div class="simple-intro-heading">What This App Does (In Simple Words)</div>
         <p class="simple-intro-text">
-          Earn higher interest on your Fixed Deposits with peace of mind. Add your FDs or upload our Excel template — this app compares all 44 Indian banks by <strong>FD interest rate</strong> and <strong>bank safety (CRISIL rating &amp; CAR)</strong>, tells you which deposits to move, and splits your money safely under ₹5 Lakh government insurance limits.
+          Earn higher interest on your Fixed Deposits with peace of mind. Upload our Excel template or enter your FDs below — this app automatically picks the safest, highest-paying Indian banks and splits large deposits within ₹5 Lakh government insurance limits.
         </p>
       </div>
     </div>
@@ -61,68 +59,65 @@
     <div class="progress-track-bg">
       <div id="globalProgressBarLine" class="progress-bar-moving-line" style="width: 0%;"></div>
     </div>
-    <div id="globalProgressDetail" class="progress-sub-detail">Evaluating rates and CRISIL/CAR strength across 44 RBI-scheduled banks...</div>
+    <div id="globalProgressDetail" class="progress-sub-detail">Evaluating best RBI banks...</div>
   </div>
 
-  <!-- CARD 1: CUSTOMER PROFILE, ACCOUNT MODE & BANK SPLIT STRATEGY -->
+  <!-- STEP 1: INVESTOR DETAILS, ACCOUNT MODE & BANK SPLIT -->
   <section class="card m3-card">
     <div class="card-header">
       <div>
-        <div class="card-title">👤 Customer Profile, Account Mode &amp; Split Strategy</div>
-        <div class="card-subtitle">Choose your investor type, preferred account holding mode (Single or Joint), and how many banks to split across</div>
+        <div class="card-title">1. Investor Profile &amp; Account Preferences</div>
+        <div class="card-subtitle">Set your FD category, Single or Joint holding mode, and how many banks to split across</div>
       </div>
     </div>
 
     <div class="form-grid">
       <!-- Investor Category -->
       <div class="form-group">
-        <label class="form-label" for="fdCategorySelect">FD Category / Investor Type <span class="req">*</span></label>
+        <label class="form-label" for="fdCategorySelect">FD Category <span class="req">*</span></label>
         <select id="fdCategorySelect" class="form-select">
-          <option value="senior citizen FD" selected>senior citizen FD (Resident 60+ yrs, +0.50% to +1.00% Spread)</option>
-          <option value="local resident FD">local resident FD (Domestic General Resident &lt; 60 yrs)</option>
-          <option value="NRO FD">NRO FD (Non-Resident Ordinary Rupee Deposit, 30% TDS)</option>
-          <option value="NRI FD">NRI FD (Non-Resident External NRE Deposit, 100% Tax-Free)</option>
+          <option value="senior citizen FD" selected>Senior Citizen FD (60+ yrs)</option>
+          <option value="local resident FD">Local Resident FD (&lt; 60 yrs)</option>
+          <option value="NRO FD">NRO FD (Non-Resident Ordinary)</option>
+          <option value="NRI FD">NRI FD (NRE Tax-Free)</option>
         </select>
-        <small class="card-subtitle" id="categorySubtext">Governs rate spreads, premature penalty waivers, and DICGC rules.</small>
       </div>
 
       <!-- Date of Birth -->
       <div class="form-group" id="dobFormGroup">
-        <label class="form-label" for="customerDob">Customer Date of Birth (DOB) <span class="req" id="dobReqAsterisk">*</span></label>
+        <label class="form-label" for="customerDob">Date of Birth <span class="req" id="dobReqAsterisk">*</span></label>
         <input type="date" id="customerDob" class="form-input" value="1962-08-14">
-        <small class="card-subtitle" id="dobSubtext">Required for Senior Citizen age verification (60+ yrs).</small>
         <div id="ageIndicator" class="age-indicator-pill">
-          🎂 Age: 64 Years | Eligible for Senior Citizen Benefits
+          🎂 Age: 64 Years | Senior Citizen Eligible
         </div>
       </div>
 
       <!-- Primary Holder Name -->
       <div class="form-group">
-        <label class="form-label" for="customerName">Primary Investor / Holder Name</label>
+        <label class="form-label" for="customerName">Investor Name (Optional)</label>
         <input type="text" id="customerName" class="form-input" value="" placeholder="e.g. Rajesh Kumar">
-        <small class="card-subtitle">Used for naming Single vs Joint FD certificates &amp; checklist reports.</small>
       </div>
     </div>
 
-    <!-- MATERIAL 3 TONAL STRATEGY PANEL: ACCOUNT MODE + SPLIT DROPDOWN + BANK SCORING PRIORITY -->
+    <!-- CLEAN STRATEGY ROW: SINGLE/JOINT RADIO + BANK SPLIT DROPDOWN -->
     <div class="m3-strategy-panel">
       <div class="strategy-grid">
         <!-- RADIO BUTTONS: SINGLE OR JOINT MODE -->
         <div class="form-group">
-          <span class="form-label">Account Holding Mode (Radio Option) <span class="req">*</span></span>
-          <div class="m3-radio-segment" role="radiogroup" aria-label="Account Holding Mode">
+          <span class="form-label">Account Mode <span class="req">*</span></span>
+          <div class="m3-radio-segment" role="radiogroup" aria-label="Account Mode">
             <label class="m3-radio-card active" id="labelAccountSingle">
               <input type="radio" name="accountMode" id="radioAccountSingle" value="single" checked>
               <div class="m3-radio-content">
                 <div class="m3-radio-title">👤 Single Account</div>
-                <div class="m3-radio-desc">Strictly Single holder • ₹5L DICGC limit per bank</div>
+                <div class="m3-radio-desc">₹5L DICGC limit per bank</div>
               </div>
             </label>
             <label class="m3-radio-card" id="labelAccountJoint">
               <input type="radio" name="accountMode" id="radioAccountJoint" value="joint">
               <div class="m3-radio-content">
                 <div class="m3-radio-title">👥 Joint Account</div>
-                <div class="m3-radio-desc">Single + 1 Joint per bank • Up to ₹10L insured per bank</div>
+                <div class="m3-radio-desc">Up to ₹10L insured per bank</div>
               </div>
             </label>
           </div>
@@ -130,157 +125,96 @@
 
         <!-- DROPDOWN: BANK SPLIT COUNT -->
         <div class="form-group">
-          <label class="form-label" for="bankSplitSelect">Bank Split Preference <span class="req">*</span></label>
+          <label class="form-label" for="bankSplitSelect">Bank Split Option <span class="req">*</span></label>
           <select id="bankSplitSelect" class="form-select m3-select-elevated">
-            <option value="auto" selected>✨ Maximum benefits with any number of banks (Recommended)</option>
-            <option value="1">1️⃣ Split with one bank</option>
-            <option value="2">2️⃣ Split with two banks</option>
-            <option value="3">3️⃣ Split with three banks</option>
-            <option value="4">4️⃣ Split with four banks</option>
-            <option value="5">5️⃣ Split with five banks</option>
+            <option value="auto" selected>Maximum benefits with any number of banks</option>
+            <option value="1">Split with one bank</option>
+            <option value="2">Split with two banks</option>
+            <option value="3">Split with three banks</option>
+            <option value="4">Split with four banks</option>
+            <option value="5">Split with five banks</option>
           </select>
-          <small class="card-subtitle" id="splitStrategyHint">Automatically splits across top-rated banks so every account stays within DICGC ₹5L cap.</small>
+          <small class="card-subtitle" id="splitStrategyHint">Automatically splits across top-rated banks within ₹5L DICGC safety limits.</small>
         </div>
-      </div>
-
-      <!-- BANK SELECTION PRIORITY FILTER CHIPS (RATE + CRISIL + CAR) -->
-      <div class="m3-chip-row">
-        <span class="m3-chip-row-label">🏆 Bank Selection Method:</span>
-        <div class="m3-chips-group" id="bankPriorityGroup">
-          <button type="button" class="m3-filter-chip active" data-priority="balanced">⚖️ Balanced: Highest FD Rate + CRISIL/CAR Strength</button>
-          <button type="button" class="m3-filter-chip" data-priority="rate">📈 Highest FD Rate Focus</button>
-          <button type="button" class="m3-filter-chip" data-priority="strength">🛡️ Maximum Bank Strength (CRISIL AAA/AA+ &amp; CAR)</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- TOP TARGET RBI BENCHMARKS BAR (SHOWING FD RATE + CRISIL + CAR + SCORE) -->
-    <div id="benchmarkBar" class="m3-benchmark-bar">
-      <div class="m3-benchmark-header">
-        <span>🎯 Top Selected RBI Banks for <span id="currentCategoryBadge" class="m3-category-accent">senior citizen FD</span></span>
-        <span class="m3-benchmark-subtag">Ranked by FD Rate + CRISIL Credit Rating + CAR % + Low GNPA</span>
-      </div>
-      <div id="topBanksPills" class="m3-bank-pills-grid">
-        <!-- Populated dynamically by JS -->
       </div>
     </div>
   </section>
 
-  <!-- CARD 2: DYNAMIC ADAPTED PROMPT & RBI RULES ACCORDION -->
-  <section class="card m3-card m3-accordion-card">
-    <div class="card-header" style="cursor: pointer; border-bottom: none; margin-bottom: 0; padding-bottom: 0;" id="promptToggleHeader">
-      <div>
-        <div class="card-title">
-          <span>📋 Dynamic RBI Execution Prompt &amp; Regulatory Framework</span>
-          <span class="m3-tonal-badge">Auto-Adapts to Strategy</span>
-        </div>
-        <div class="card-subtitle">Click to expand/collapse live calculation rules, CRISIL/CAR weights, and 44 RBI bank parameters</div>
-      </div>
-    </div>
-
-    <div id="promptContainer" style="display: none; margin-top: 16px; border-top: 1px solid var(--m3-outline-variant); padding-top: 16px;">
-      <div style="display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 10px;">
-        <button type="button" class="btn btn-outline" style="padding: 8px 16px; font-size: 13px;" id="btnCopyPrompt">📋 Copy Prompt</button>
-        <button type="button" class="btn btn-outline" style="padding: 8px 16px; font-size: 13px;" id="btnDownloadPrompt">💾 Download Prompt (.md)</button>
-      </div>
-      <div class="prompt-box" id="dynamicPromptText"></div>
-    </div>
-  </section>
-
-  <!-- CARD 3: PORTFOLIO INPUT SECTION (EXCEL TEMPLATE DOWNLOAD OR DIRECT ENTRY) -->
+  <!-- STEP 2: PORTFOLIO INPUT SECTION (EXCEL TEMPLATE DOWNLOAD OR DIRECT ENTRY) -->
   <section class="card m3-card">
     <div class="card-header">
       <div>
-        <div class="card-title">📁 FD Portfolio Ingestion</div>
-        <div class="card-subtitle">Download our fillable Excel template to fill and upload, or enter your FDs directly in-app</div>
+        <div class="card-title">2. Your Fixed Deposits</div>
+        <div class="card-subtitle">Download our Excel template to fill and upload, or enter FD details directly below</div>
       </div>
     </div>
 
-    <!-- M3 EXPRESSIVE SEGMENTED INGESTION SWITCHER -->
-    <div class="m3-segmented-container">
-      <div class="m3-segmented-label">Select How to Enter Your FDs:</div>
-      <div class="m3-radio-segment">
-        <label class="m3-radio-card active" id="labelOptionUpload">
-          <input type="radio" name="ingestionOption" id="radioOptionUpload" value="upload" checked>
-          <div class="m3-radio-content">
-            <div class="m3-radio-title">📂 Option 1: Fill Excel Template &amp; Upload (.xlsx)</div>
-            <div class="m3-radio-desc">Download the ready-to-fill Excel file, type your FDs, and upload</div>
-          </div>
-        </label>
-        <label class="m3-radio-card" id="labelOptionManual">
-          <input type="radio" name="ingestionOption" id="radioOptionManual" value="manual">
-          <div class="m3-radio-content">
-            <div class="m3-radio-title">✍️ Option 2: Direct Entry In-App</div>
-            <div class="m3-radio-desc">Type bank, ₹ amount, rate, and dates directly in the interactive table</div>
-          </div>
-        </label>
-      </div>
-    </div>
-
-    <!-- TAB 1: EXCEL TEMPLATE DOWNLOAD & UPLOAD (NO FORMAT TABLE SHOWN) -->
-    <div id="uploadTabContent">
-      <!-- Privacy Reminder Banner -->
-      <div class="privacy-notice-box">
-        <span style="font-size: 16pt; flex-shrink: 0;">🔒</span>
-        <div>
-          <strong>Privacy First:</strong> Do not put your actual account numbers. Only bank name, principal amount, interest rate, start date, and maturity date are needed. Everything runs locally in your browser.
+    <!-- M3 SEGMENTED INGESTION SWITCHER -->
+    <div class="m3-radio-segment" style="margin-bottom: 18px;">
+      <label class="m3-radio-card active" id="labelOptionUpload">
+        <input type="radio" name="ingestionOption" id="radioOptionUpload" value="upload" checked>
+        <div class="m3-radio-content">
+          <div class="m3-radio-title">📂 Upload Excel File</div>
+          <div class="m3-radio-desc">Download template, fill your FDs, and upload</div>
         </div>
-      </div>
+      </label>
+      <label class="m3-radio-card" id="labelOptionManual">
+        <input type="radio" name="ingestionOption" id="radioOptionManual" value="manual">
+        <div class="m3-radio-content">
+          <div class="m3-radio-title">✍️ Enter Directly In-App</div>
+          <div class="m3-radio-desc">Add your FDs row-by-row on screen</div>
+        </div>
+      </label>
+    </div>
 
-      <!-- Step 1: Download Fillable Excel Template CTA -->
+    <!-- TAB 1: EXCEL TEMPLATE DOWNLOAD & UPLOAD (ZERO FORMAT TABLES SHOWN) -->
+    <div id="uploadTabContent">
       <div class="m3-template-callout">
         <div class="m3-template-info">
-          <div class="m3-template-title">📊 Step 1: Download Blank Excel Template</div>
-          <div class="m3-template-desc">Download our pre-formatted Excel workbook, enter your FD details inside Excel, save it, and upload it in Step 2 below.</div>
+          <div class="m3-template-title">Step 1: Download Blank Excel Template</div>
+          <div class="m3-template-desc">Fill in your FD details in Excel (no real account numbers needed), save, and upload below.</div>
         </div>
         <button type="button" class="btn btn-tonal-secondary" id="btnDownloadExcelTemplate">
           📥 Download Excel Template (.xlsx)
         </button>
       </div>
 
-      <!-- Attached File Indicator Card (Shown when file is uploaded) -->
+      <!-- Attached File Indicator Card -->
       <div id="attachedFileCard" class="attached-card" style="display: none;">
         <div class="attached-card-left">
           <div class="attached-file-icon">📊</div>
           <div class="attached-file-info">
             <div class="attached-file-name" id="attachedFileName">FD_Portfolio_Template.xlsx</div>
-            <div class="attached-file-meta" id="attachedFileMeta">0 KB • 0 Holdings Parsed</div>
-            <div class="attached-file-badge" id="attachedFileBadge">✅ Successfully Attached &amp; Validated</div>
+            <div class="attached-file-meta" id="attachedFileMeta">0 KB • 0 Holdings</div>
+            <div class="attached-file-badge" id="attachedFileBadge">✅ Ready</div>
           </div>
         </div>
         <div class="attached-card-actions">
           <button type="button" class="btn btn-outline" id="btnReplaceFile">🔄 Replace File</button>
-          <button type="button" class="btn btn-danger-tonal" id="btnDeleteFile">🗑️ Remove File</button>
+          <button type="button" class="btn btn-danger-tonal" id="btnDeleteFile">🗑️ Remove</button>
         </div>
       </div>
 
-      <!-- Step 2: Upload Filled Excel / CSV Drop Zone (Direct Browse, NO Format Modal) -->
+      <!-- Step 2: Upload Drop Zone -->
       <div class="compact-upload-bar" id="dropZone">
         <input type="file" id="fileInput" accept=".xlsx, .xls, .csv, .json" style="display: none;">
         <div class="compact-upload-icon">☁️</div>
         <div class="compact-upload-text">
-          <strong>Step 2: Drag &amp; drop your filled Excel file here</strong>, or click Browse to upload (.xlsx, .xls, .csv)
+          <strong>Step 2: Drag &amp; drop your filled Excel file here</strong>, or click Browse (.xlsx, .xls, .csv)
         </div>
-        <button type="button" class="btn btn-primary" id="btnBrowseFile">📂 Browse Filled Excel</button>
+        <button type="button" class="btn btn-primary" id="btnBrowseFile">📂 Browse File</button>
       </div>
 
       <div class="upload-status-line" id="fileStatusText">
-        Download the Excel template above, fill in your FDs, and upload it here.
+        🔒 100% private — processed locally in your browser. Never enter real bank account numbers.
       </div>
     </div>
 
     <!-- TAB 2: MANUAL ENTRY / EDIT ONLINE -->
     <div id="manualTabContent" style="display: none;">
-      <div class="privacy-notice-box">
-        <span style="font-size: 16pt; flex-shrink: 0;">🔒</span>
-        <div>
-          <strong>Privacy First:</strong> Do not put your actual account numbers. Select each bank and enter amount, interest rate, start date, and maturity date. Your entries stay in temporary local memory only.
-        </div>
-      </div>
-
       <div class="manual-toolbar">
         <div class="manual-toolbar-note">
-          Add or edit Fixed Deposits row-by-row. <em>Calculations use the stated bank interest rate directly.</em>
+          🔒 Keep account numbers private — enter bank, amount, rate, and dates.
         </div>
         <div style="display: flex; gap: 10px; flex-wrap: wrap;">
           <button type="button" class="btn btn-tonal-primary" id="btnAddRow">➕ Add New Row</button>
@@ -293,38 +227,32 @@
           <thead>
             <tr>
               <th style="width: 40px;">#</th>
-              <th style="width: 220px;">Company / Bank Name</th>
-              <th style="width: 175px;">Amount (₹ Indian Format)</th>
-              <th style="width: 110px;">Int % (p.a.)</th>
+              <th style="width: 220px;">Bank Name</th>
+              <th style="width: 175px;">Amount (₹)</th>
+              <th style="width: 110px;">Int %</th>
               <th style="width: 130px;">Start Date</th>
               <th style="width: 135px;">Maturity Date</th>
               <th style="width: 130px;">Holder Name</th>
-              <th style="width: 45px;">Action</th>
+              <th style="width: 45px;"></th>
             </tr>
           </thead>
-          <tbody id="manualTableBody">
-            <!-- Dynamically populated rows -->
-          </tbody>
+          <tbody id="manualTableBody"></tbody>
         </table>
       </div>
     </div>
 
-    <!-- Live Portfolio Metrics Bar -->
+    <!-- Compact Portfolio Summary Strip -->
     <div class="stats-strip" id="portfolioStatsBar">
       <div class="stat-item">
-        <div class="stat-label">Total Line Items</div>
-        <div class="stat-val" id="statTotalItems">0</div>
-      </div>
-      <div class="stat-item">
-        <div class="stat-label">Callable FDs to Evaluate</div>
+        <div class="stat-label">FDs Entered</div>
         <div class="stat-val" id="statActiveDeposits">0</div>
       </div>
       <div class="stat-item">
-        <div class="stat-label">Total Invested Principal</div>
+        <div class="stat-label">Total Principal</div>
         <div class="stat-val" id="statTotalAmount">₹0</div>
       </div>
       <div class="stat-item">
-        <div class="stat-label">Overdue / Matured FDs</div>
+        <div class="stat-label">Already Matured</div>
         <div class="stat-val" id="statMaturedItems" style="color: #B45309;">0</div>
       </div>
     </div>
@@ -334,7 +262,7 @@
   <div class="submit-action-area">
     <div id="validationStatusBox" class="validation-status-wrapper"></div>
     <button type="button" class="btn btn-expressive-cta" id="btnExecuteOptimization" disabled>
-      🚀 Run FD Optimization Engine &amp; Generate FD Checklist
+      🚀 Run Optimization &amp; Generate FD Checklist
     </button>
   </div>
 
@@ -345,11 +273,11 @@
     <div class="card m3-card m3-results-hero-card">
       <div class="card-header" style="border: none; margin-bottom: 0; padding-bottom: 0;">
         <div>
-          <div class="card-title" style="font-size: 19px;">
-            ✅ Optimization Analysis Complete — Action Plan Ready
+          <div class="card-title" style="font-size: 18px;">
+            ✅ Optimization Results Ready
           </div>
           <div class="card-subtitle" style="margin-top: 4px;" id="resultsStrategySubtitle">
-            Evaluated across 44 RBI-scheduled banks using FD Yield + CRISIL Rating + CAR Strength + DICGC ₹5L caps.
+            Tailored for your account preferences and bank safety rules.
           </div>
         </div>
         <div class="results-top-actions" style="display: flex; gap: 10px; flex-wrap: wrap;">
@@ -366,64 +294,57 @@
       </div>
     </div>
 
-    <!-- KPI Summary Row -->
+    <!-- Clean 4-Card KPI Summary Row -->
     <div class="kpi-row">
       <div class="kpi-card green">
-        <div class="kpi-title">Net Pre-Tax Gain</div>
+        <div class="kpi-title">Net Extra Gain</div>
         <div class="kpi-num green" id="kpiNetGain">+₹0</div>
-        <div class="kpi-desc">After deducting all bank exit penalties</div>
+        <div class="kpi-desc">After exit penalties</div>
       </div>
       <div class="kpi-card teal">
         <div class="kpi-title">Capital Reallocated</div>
         <div class="kpi-num" id="kpiCapitalReallocated">₹0</div>
-        <div class="kpi-desc">Deployed into top-rated RBI-safe banks</div>
+        <div class="kpi-desc">Moved to top RBI banks</div>
       </div>
       <div class="kpi-card rust">
-        <div class="kpi-title">Matured Deposits Action</div>
-        <div class="kpi-num" id="kpiMaturedCount">0</div>
-        <div class="kpi-desc">Overdue FDs earning idle savings rate</div>
-      </div>
-      <div class="kpi-card burgundy">
-        <div class="kpi-title">Break &amp; Move Switches</div>
-        <div class="kpi-num" id="kpiBreakCount">0</div>
-        <div class="kpi-desc">Passing the ₹1,500 net benefit hurdle</div>
+        <div class="kpi-title">Actionable FDs</div>
+        <div class="kpi-num" id="kpiActionCount">0</div>
+        <div class="kpi-desc" id="kpiActionDesc">Matured + profitable switches</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-title">DICGC Protection</div>
+        <div class="kpi-title">DICGC Safety</div>
         <div class="kpi-num" id="kpiDicgcStatus" style="color: #16325C;">100%</div>
-        <div class="kpi-desc" id="kpiDicgcDesc">All deposits split within ₹5L limit</div>
+        <div class="kpi-desc" id="kpiDicgcDesc">Within ₹5L bank limit</div>
       </div>
-    </div>
-
-    <!-- RECOMMENDED BANK ALLOCATION & STRENGTH MATRIX -->
-    <div class="card m3-card" id="allocationBreakdownCard" style="display: none;">
-      <div class="card-header">
-        <div>
-          <div class="card-title">🏦 Recommended Target Bank Split &amp; Credit Strength Breakdown</div>
-          <div class="card-subtitle" id="allocationBreakdownSubtitle">Banks selected by combining highest FD rate with CRISIL Rating, Capital Adequacy Ratio (CAR), and asset quality</div>
-        </div>
-        <span class="m3-tonal-badge" id="allocationStrategyBadge">Single Mode • Auto Split</span>
-      </div>
-      <div id="allocationDicgcWarning" style="display: none;"></div>
-      <div id="allocationBreakdownBody" class="allocation-grid-wrap"></div>
     </div>
 
     <!-- LIVE EXECUTIVE REPORT PREVIEW -->
     <div class="card m3-card">
       <div class="card-header">
         <div>
-          <div class="card-title">📄 FD Checklist: Executive Action Report Preview</div>
-          <div class="card-subtitle">Publication-grade 2-Page Landscape A4 format prepared for export as 'FD checklist.pdf'</div>
+          <div class="card-title">📄 FD Checklist Preview</div>
+          <div class="card-subtitle">Ready to view, print, or download as 'FD checklist.pdf'</div>
         </div>
       </div>
 
-      <!-- Preview container rendering the exact 2-page report -->
-      <div id="reportContainer" class="report-preview-frame">
-        <!-- Injected via JavaScript -->
-      </div>
+      <div id="reportContainer" class="report-preview-frame"></div>
     </div>
 
   </section>
+
+  <!-- SLIM COLLAPSIBLE CALCULATION RULES AT BOTTOM (LOW VISUAL WEIGHT) -->
+  <div class="m3-slim-accordion">
+    <button type="button" class="m3-slim-toggle" id="promptToggleHeader">
+      <span>⚙️ View Calculation Rules &amp; RBI Criteria</span>
+    </button>
+    <div id="promptContainer" style="display: none; margin-top: 12px;">
+      <div style="display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 8px;">
+        <button type="button" class="btn btn-outline" style="padding: 6px 14px; font-size: 12.5px;" id="btnCopyPrompt">📋 Copy Rules</button>
+        <button type="button" class="btn btn-outline" style="padding: 6px 14px; font-size: 12.5px;" id="btnDownloadPrompt">💾 Download (.md)</button>
+      </div>
+      <div class="prompt-box" id="dynamicPromptText"></div>
+    </div>
+  </div>
 
 </div>
 
@@ -433,18 +354,16 @@
     <div class="modal-header">
       <div class="modal-title" style="font-size: 16px; font-weight: 800;">📑 FD Checklist — PDF Preview</div>
       <div style="display: flex; gap: 10px; align-items: center;">
-        <button type="button" class="btn btn-success" id="btnModalDownload" style="padding: 8px 16px; font-size: 13.5px;">📥 Download FD Checklist (PDF)</button>
+        <button type="button" class="btn btn-success" id="btnModalDownload" style="padding: 8px 16px; font-size: 13.5px;">📥 Download PDF</button>
         <button type="button" class="btn btn-outline" id="btnModalPrint" style="padding: 8px 16px; font-size: 13.5px; color: #FFFFFF; border-color: rgba(255,255,255,0.6); background: rgba(255,255,255,0.15);">🖨️ Print</button>
         <button type="button" class="btn-close-modal" id="btnModalClose">&times;</button>
       </div>
     </div>
-    <div class="modal-body" id="modalReportTarget">
-      <!-- Cloned report content rendered here -->
-    </div>
+    <div class="modal-body" id="modalReportTarget"></div>
   </div>
 </div>
 
-<!-- MODAL: STARTUP WELCOME, SIMPLE EXPLANATION & MANDATORY DISCLAIMER -->
+<!-- MODAL: CLEAN STARTUP WELCOME & DISCLAIMER -->
 <div class="disclaimer-modal-overlay" id="disclaimerModal" style="display: flex;">
   <div class="disclaimer-modal-box">
     <div class="disclaimer-modal-head">
@@ -452,7 +371,7 @@
         <span style="font-size: 22pt;">🏛️</span>
         <div>
           <div style="font-size: 17pt; font-weight: 800; letter-spacing: -0.3px;">FD Optimization Program</div>
-          <div style="font-size: 13.5px; font-weight: 500; color: #E2E8F0; margin-top: 2px;">Smart, Safe Fixed Deposit Planning Across 44 RBI Banks</div>
+          <div style="font-size: 13px; font-weight: 500; color: #E2E8F0; margin-top: 2px;">Simple, Safe Fixed Deposit Planning</div>
         </div>
       </div>
     </div>
@@ -462,67 +381,30 @@
       <div class="welcome-simple-card">
         <div class="welcome-simple-badge">✨ What This App Does (In Simple Words)</div>
         <p class="welcome-simple-headline">
-          Put your Fixed Deposits in the safest, highest-paying Indian banks — automatically.
+          Earn more interest on your Fixed Deposits safely — without the guesswork.
         </p>
         <p class="welcome-simple-desc">
-          Simply download our Excel template, fill in your FDs (or type them directly), and choose Single or Joint mode. This app checks all 44 Indian banks by <strong>FD interest rate</strong> and <strong>financial strength (CRISIL rating &amp; CAR)</strong>, shows whether moving an FD earns extra profit after penalty, and splits large deposits into <strong>₹5 Lakh pieces</strong> so 100% of your money stays protected by government DICGC insurance.
+          Upload our simple Excel template or enter your FDs directly. This app automatically checks 44 Indian banks, selects strong high-interest banks, tells you which FDs are worth moving, and splits large deposits into <strong>₹5 Lakh pieces</strong> so 100% of your money stays protected by government DICGC insurance.
         </p>
       </div>
 
-      <!-- PART 1: HOW IT HELPS YOU -->
-      <div class="edu-section-title" style="margin-top: 16px;">📘 Key Features at a Glance</div>
-      <div class="edu-grid">
-        <div class="edu-card">
-          <div class="edu-card-icon">🏆</div>
-          <div class="edu-card-content">
-            <strong>Best Rate + Strongest Banks</strong>
-            <p>Selects banks using both top FD interest rates and financial safety metrics (CRISIL rating, CAR %, low NPAs).</p>
-          </div>
-        </div>
-        <div class="edu-card">
-          <div class="edu-card-icon">👥</div>
-          <div class="edu-card-content">
-            <strong>Single / Joint &amp; Custom Bank Split</strong>
-            <p>Choose Single or Joint holding mode and split across 1 to 5 banks — or let the app pick the best split.</p>
-          </div>
-        </div>
-        <div class="edu-card">
-          <div class="edu-card-icon">🛡️</div>
-          <div class="edu-card-content">
-            <strong>100% DICGC ₹5 Lakh Safety</strong>
-            <p>Ensures principal per bank capacity stays within the ₹5 Lakh statutory deposit insurance limit.</p>
-          </div>
-        </div>
-        <div class="edu-card">
-          <div class="edu-card-icon">📑</div>
-          <div class="edu-card-content">
-            <strong>Downloadable Excel &amp; PDF Checklist</strong>
-            <p>Download an Excel template to fill your FDs, and export a 2-page PDF action checklist with exact numbers.</p>
-          </div>
-        </div>
+      <!-- CONCISE EDUCATIONAL & PRIVACY NOTICE -->
+      <div class="disclaimer-box-legal" style="margin-top: 16px;">
+        <p><strong>Educational Guidance:</strong> Results are for guidance only. Always verify live rates and terms directly with your bank before breaking or opening an FD.</p>
+        <p style="margin-bottom: 0;"><strong>100% Private:</strong> Never enter real bank account numbers. All calculations run strictly inside your browser.</p>
       </div>
 
-      <!-- PART 2: MANDATORY LEGAL & EDUCATIONAL DISCLAIMER -->
-      <div class="edu-section-title" style="margin-top: 18px; color: #B91C1C;">⚖️ Educational &amp; Privacy Notice</div>
-      <div class="disclaimer-box-legal">
-        <p><strong>Educational Guidance Only:</strong> This tool provides calculations for educational guidance. Please verify live rates, premature penalties, and bank terms directly with your bank before breaking or opening any deposit.</p>
-        <p style="background: #ECFDF5; border-left: 3px solid #059669; padding: 10px 14px; border-radius: 0 8px 8px 0; color: #065F46;"><strong>100% Private Local Processing:</strong> Never enter your real bank account numbers. All data stays strictly in temporary browser memory and never leaves your device.</p>
-        <p class="disclaimer-liability-clause"><strong>No Liability:</strong> All calculations use the stated bank interest rate directly without compounding schedules. By proceeding, you take full responsibility for your financial decisions.</p>
-      </div>
-
-      <!-- PART 3: MANDATORY ACCEPTANCE CHECKBOX -->
       <div class="disclaimer-acknowledgement">
         <label class="disclaimer-checkbox-label">
           <input type="checkbox" id="chkAcknowledgeDisclaimer">
-          <span>I understand how this app works and accept full responsibility for my financial decisions.</span>
+          <span>I understand this is for educational guidance and accept responsibility for my decisions.</span>
         </label>
       </div>
     </div>
 
     <div class="disclaimer-modal-footer">
-      <div style="font-size: 13px; font-weight: 600; color: #334155; display: flex; align-items: center; gap: 6px;">
-        <span>🔒</span>
-        <span>100% Client-Side • Zero Account Numbers Required</span>
+      <div style="font-size: 12.5px; font-weight: 600; color: #475569;">
+        🔒 Runs 100% locally in your browser
       </div>
       <button type="button" class="btn btn-primary" id="btnAcceptDisclaimer" disabled style="padding: 12px 26px; font-size: 14.5px; opacity: 0.5; cursor: not-allowed;">
         🔒 Check Box Above to Start
