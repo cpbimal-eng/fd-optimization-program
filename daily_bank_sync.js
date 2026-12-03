@@ -5,7 +5,7 @@
  * 3-Tier Fetch & Extraction Pipeline:
  *   Tier 1: Direct HTTP fetch with standard browser headers
  *   Tier 2: Playwright headless Chromium rendering for JS-driven bank pages
- *   Tier 3: Gemini 2.5 Flash + Google Search grounding fallback for blocked/moved URLs
+ *   Tier 3: Gemini Flash + Google Search grounding fallback for blocked/moved URLs
  */
 const fs = require("fs");
 const path = require("path");
@@ -15,6 +15,14 @@ const REQUEST_TIMEOUT_MS = 18000;
 const PLAYWRIGHT_TIMEOUT_MS = 22000;
 const CONCURRENCY = 4;
 const SEARCH_DELAY_MS = 2500;
+
+const PREFERRED_MODELS = [
+  "gemini-3.5-flash",
+  "gemini-3-flash",
+  "gemini-3.5-flash-lite",
+  "gemini-2.5-flash",
+  "gemini-2.5-flash-lite"
+];
 
 const BROWSER_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
@@ -35,10 +43,16 @@ function stripHtml(html) {
 }
 
 function isChallengeOrErrorPage(text) {
-  const head = String(text || "").slice(0, 2000);
-  return /perfdrive|radware|botmanager|attention required|verify you are human|just a moment|cloudflare|access denied|request blocked|403 forbidden|404 not found|page not found|enable javascript/i.test(
-    head
-  );
+  const full = String(text || "");
+  const head = full.slice(0, 2000);
+  if (/perfdrive|radware|botmanager|verify you are human|just a moment|checking your browser/i.test(head)) {
+    return true;
+  }
+  const hasFdKeyword = /fixed deposit|term deposit|interest rate|senior citizen|deposit scheme/i.test(full);
+  if (full.length < 2500 && !hasFdKeyword) {
+    return /access denied|request blocked|403 forbidden|404 not found|page not found|enable javascript/i.test(head);
+  }
+  return false;
 }
 
 function hasRateSignal(text) {
@@ -85,12 +99,12 @@ async function fetchPageText(url) {
   }
 }
 
-let playwrightModule = null;
 let browserPromise = null;
 
 async function getPlaywrightBrowser() {
   if (browserPromise) return browserPromise;
   browserPromise = (async () => {
+    let playwrightModule;
     try {
       playwrightModule = require("playwright");
     } catch {
@@ -138,7 +152,8 @@ async function fetchWithPlaywright(url) {
     if (status >= 400) {
       return { ok: false, status, text: "", finalUrl: page.url() };
     }
-    await page.waitForTimeout(2200);
+    await page.waitForLoadState("networkidle", { timeout: 5000 }).catch(() => {});
+    await page.waitForTimeout(1500);
     const bodyText = await page.evaluate(() => (document.body ? document.body.innerText : ""));
     const text = String(bodyText || "").replace(/\s+/g, " ").trim().slice(0, 18000);
     if (!isUsableRateText(text)) {
@@ -152,6 +167,46 @@ async function fetchWithPlaywright(url) {
       await context.close().catch(() => {});
     }
   }
+}
+
+let discoveredModelsPromise = null;
+
+async function getCandidateModels(apiKey) {
+  if (!apiKey) return [];
+  if (discoveredModelsPromise) return discoveredModelsPromise;
+
+  discoveredModelsPromise = (async () => {
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`
+      );
+      if (res.ok) {
+        const data = await res.json();
+        const available = (data.models || [])
+          .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes("generateContent"))
+          .map(m => String(m.name || "").replace(/^models\//, ""));
+
+        const ordered = [];
+        for (const pref of PREFERRED_MODELS) {
+          if (available.includes(pref)) ordered.push(pref);
+        }
+        for (const id of available) {
+          if (/^gemini-.*flash/i.test(id) && !/image|audio|tts|thinking|exp/i.test(id) && !ordered.includes(id)) {
+            ordered.push(id);
+          }
+        }
+        if (ordered.length > 0) {
+          console.log(`Resolved Gemini Flash models: ${ordered.slice(0, 4).join(", ")}`);
+          return ordered.slice(0, 4);
+        }
+      }
+    } catch (err) {
+      console.warn("Model discovery failed, using defaults:", err.message);
+    }
+    return PREFERRED_MODELS;
+  })();
+
+  return discoveredModelsPromise;
 }
 
 function isValidRate(r) {
@@ -178,29 +233,39 @@ function parseJsonResponse(raw) {
 }
 
 async function callGemini(apiKey, body, retries = 3) {
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
-  for (let attempt = 0; attempt <= retries; attempt++) {
-    const res = await fetch(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body)
-    });
-    if (res.ok) {
-      const payload = await res.json();
-      const parts = payload?.candidates?.[0]?.content?.parts || [];
-      const text = parts.map(p => p.text || "").join("\n").trim();
-      return parseJsonResponse(text);
+  const models = await getCandidateModels(apiKey);
+  let lastError = "No Gemini models available";
+
+  for (const model of models) {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+      if (res.ok) {
+        const payload = await res.json();
+        const parts = payload?.candidates?.[0]?.content?.parts || [];
+        const text = parts.map(p => p.text || "").join("\n").trim();
+        return parseJsonResponse(text);
+      }
+      if (res.status === 404) {
+        lastError = `HTTP 404 on ${model}`;
+        break; // Try next available Flash model
+      }
+      if ((res.status === 429 || res.status === 503) && attempt < retries) {
+        const retryAfterSec = parseInt(res.headers.get("retry-after") || "0", 10);
+        const waitMs = Math.max(retryAfterSec * 1000, 5000 * Math.pow(2, attempt));
+        await sleep(waitMs);
+        continue;
+      }
+      const errText = await res.text().catch(() => "");
+      throw new Error(`Gemini HTTP ${res.status} (${model}): ${errText.replace(/\s+/g, " ").slice(0, 120)}`);
     }
-    if ((res.status === 429 || res.status === 503) && attempt < retries) {
-      const retryAfterSec = parseInt(res.headers.get("retry-after") || "0", 10);
-      const waitMs = Math.max(retryAfterSec * 1000, 5000 * Math.pow(2, attempt));
-      await sleep(waitMs);
-      continue;
-    }
-    const errText = await res.text().catch(() => "");
-    throw new Error(`Gemini HTTP ${res.status}: ${errText.slice(0, 160)}`);
   }
-  return null;
+
+  throw new Error(lastError);
 }
 
 function buildBankBaseline(bank) {
@@ -300,6 +365,10 @@ function formatPct(rate) {
   return typeof rate === "number" ? `${(rate * 100).toFixed(2)}%` : "—";
 }
 
+function sanitizeCell(val) {
+  return String(val || "").replace(/\s+/g, " ").replace(/\|/g, "/").trim();
+}
+
 async function processDirectAndBrowser(bank, nowIso, apiKey) {
   let ratePage = await fetchPageText(bank.rate_url);
   let method = ratePage.ok && isUsableRateText(ratePage.text) ? "Direct HTML" : "Unreachable";
@@ -344,7 +413,7 @@ async function processDirectAndBrowser(bank, nowIso, apiKey) {
         const parsed = await extractWithGemini(bank, ratePage.text, penaltyPage.text || "", apiKey);
         applyParsedData(bank, parsed, summary);
       } catch (err) {
-        summary.aiError = err.message;
+        summary.aiError = sanitizeCell(err.message);
       }
     }
   }
@@ -360,6 +429,7 @@ async function main() {
 
   const nowIso = new Date().toISOString();
   const apiKey = process.env.GEMINI_API_KEY || "";
+  if (apiKey) await getCandidateModels(apiKey);
   const results = [];
 
   try {
@@ -388,7 +458,7 @@ async function main() {
           item.candidates = `${formatPct(item.bankRef.senior_rate)} / ${formatPct(item.bankRef.general_rate)}`;
         }
       } catch (err) {
-        item.aiError = err.message;
+        item.aiError = sanitizeCell(err.message);
       }
     }
   }
@@ -417,7 +487,7 @@ async function main() {
       "| --- | --- | --- | --- | --- | --- | --- |",
       ...results.map(
         r =>
-          `| ${r.name} | ${r.method} | ${r.rateStatus}${r.aiError ? ` (${r.aiError.slice(0, 40)})` : ""} | ${r.updated ? "Yes" : "No"} | ${formatPct(r.bankRef.senior_rate)} | ${formatPct(r.bankRef.general_rate)} | ${r.bankRef.penalty || "—"} |`
+          `| ${sanitizeCell(r.name)} | ${r.method} | ${sanitizeCell(r.rateStatus)}${r.aiError ? ` (${sanitizeCell(r.aiError).slice(0, 60)})` : ""} | ${r.updated ? "Yes" : "No"} | ${formatPct(r.bankRef.senior_rate)} | ${formatPct(r.bankRef.general_rate)} | ${sanitizeCell(r.bankRef.penalty || "—")} |`
       )
     ];
     fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n") + "\n", "utf8");
