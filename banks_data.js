@@ -1,4 +1,4 @@
-﻿const RBI_BANKS = [
+const RBI_BANKS = [
     {
         "name": "Ujjivan Small Finance Bank",
         "category": "Small Finance Bank",
@@ -37,7 +37,7 @@
         "nri_rate": 0.079,
         "tenure": "501 Days / 1001 Days",
         "tenure_url": "https://theunitybank.com/interest-rate.html",
-        "last_verified": "2026-12-03T06:00:00.000Z"
+        "last_verified": "2026-12-03T17:06:20.209Z"
     },
     {
         "name": "Utkarsh Small Finance Bank",
@@ -57,7 +57,7 @@
         "nri_rate": 0.079,
         "tenure": "666 Days / 1000 Days",
         "tenure_url": "https://www.utkarsh.bank/interest-rates",
-        "last_verified": "2026-12-03T06:00:00.000Z"
+        "last_verified": "2026-12-03T17:06:20.209Z"
     },
     {
         "name": "Suryoday Small Finance Bank",
@@ -65,7 +65,7 @@
         "dicgc": "Yes (Up to ₹5 Lakh)",
         "crisil_rating": "CRISIL A+",
         "car_percent": 26.8,
-        "gnpa_percent": 3.0,
+        "gnpa_percent": 3,
         "rate_url": "https://www.suryodaybank.com/interest-rates",
         "notes": "Verified 8.50% p.a. for Senior Citizens on 2 Years 1 Day to 3 Years retail deposits. High 26.8% CAR cushion.",
         "penalty": "1.00%",
@@ -137,7 +137,7 @@
         "nri_rate": 0.0765,
         "tenure": "2 Years to < 3 Years",
         "tenure_url": "https://www.esafbank.com/interest-rates/",
-        "last_verified": "2026-12-03T06:00:00.000Z"
+        "last_verified": "2026-12-03T17:06:20.209Z"
     },
     {
         "name": "Jana Small Finance Bank",
@@ -217,7 +217,7 @@
         "nri_rate": 0.074,
         "tenure": "500 Days",
         "tenure_url": "https://bandhanbank.com/rates-charges",
-        "last_verified": "2026-12-03T06:00:00.000Z"
+        "last_verified": "2026-12-03T17:06:20.209Z"
     },
     {
         "name": "IndusInd Bank",
@@ -237,7 +237,7 @@
         "nri_rate": 0.074,
         "tenure": "1 Year to 2 Years",
         "tenure_url": "https://www.indusind.com/in/en/personal/rates.html",
-        "last_verified": "2026-12-03T06:00:00.000Z"
+        "last_verified": "2026-12-03T17:06:20.209Z"
     },
     {
         "name": "North East Small Finance Bank",
@@ -337,7 +337,7 @@
         "nri_rate": 0.0715,
         "tenure": "400 Days",
         "tenure_url": "https://www.federalbank.co.in/deposit-rate",
-        "last_verified": "2026-12-03T06:00:00.000Z"
+        "last_verified": "2026-12-03T17:06:20.209Z"
     },
     {
         "name": "IDFC FIRST Bank",
@@ -357,7 +357,7 @@
         "nri_rate": 0.0715,
         "tenure": "500 Days",
         "tenure_url": "https://www.idfcfirstbank.com/interest-rate",
-        "last_verified": "2026-12-03T06:00:00.000Z"
+        "last_verified": "2026-12-03T17:06:20.209Z"
     },
     {
         "name": "Karur Vysya Bank",
@@ -417,7 +417,7 @@
         "nri_rate": 0.071,
         "tenure": "555 Days",
         "tenure_url": "https://www.dhanbank.com/interest-rates/",
-        "last_verified": "2026-12-03T06:00:00.000Z"
+        "last_verified": "2026-12-03T17:06:20.209Z"
     },
     {
         "name": "Karnataka Bank",
@@ -517,7 +517,7 @@
         "nri_rate": 0.071,
         "tenure": "444 Days",
         "tenure_url": "https://www.idbibank.in/interest-rates.asp",
-        "last_verified": "2026-12-03T06:00:00.000Z"
+        "last_verified": "2026-12-03T17:06:20.209Z"
     },
     {
         "name": "Kotak Mahindra Bank",
@@ -537,7 +537,7 @@
         "nri_rate": 0.071,
         "tenure": "390 Days to < 23 Months",
         "tenure_url": "https://www.kotak.com/en/personal-banking/deposits/fixed-deposit/fixed-deposit-interest-rate.html",
-        "last_verified": "2026-12-03T06:00:00.000Z"
+        "last_verified": "2026-12-03T17:06:20.209Z"
     },
     {
         "name": "South Indian Bank",
@@ -577,7 +577,7 @@
         "nri_rate": 0.071,
         "tenure": "15 Months to < 17 Months",
         "tenure_url": "https://www.axisbank.com/retail/fixed-deposit-rates",
-        "last_verified": "2026-12-03T06:00:00.000Z"
+        "last_verified": "2026-12-03T17:06:20.209Z"
     },
     {
         "name": "Bank of Baroda",
@@ -637,7 +637,7 @@
         "nri_rate": 0.071,
         "tenure": "400 Days",
         "tenure_url": "https://www.pnbindia.in/interest-rates.html",
-        "last_verified": "2026-12-03T06:00:00.000Z"
+        "last_verified": "2026-12-03T17:06:20.209Z"
     },
     {
         "name": "Bank of India",
@@ -677,7 +677,7 @@
         "nri_rate": 0.071,
         "tenure": "444 Days",
         "tenure_url": "https://canarabank.com/interest-rates",
-        "last_verified": "2026-12-03T06:00:00.000Z"
+        "last_verified": "2026-12-03T17:06:20.209Z"
     },
     {
         "name": "Central Bank of India",
@@ -717,7 +717,7 @@
         "nri_rate": 0.071,
         "tenure": "15 Months to < 18 Months",
         "tenure_url": "https://www.icicibank.com/personal-banking/deposits/fixed-deposit/fd-interest-rates",
-        "last_verified": "2026-12-03T06:00:00.000Z"
+        "last_verified": "2026-12-03T17:06:20.209Z"
     },
     {
         "name": "Indian Bank",
@@ -737,7 +737,7 @@
         "nri_rate": 0.071,
         "tenure": "400 Days (Ind Super)",
         "tenure_url": "https://www.indianbank.in/departments/deposit-rates/",
-        "last_verified": "2026-12-03T06:00:00.000Z"
+        "last_verified": "2026-12-03T17:06:20.209Z"
     },
     {
         "name": "Nainital Bank",
@@ -757,7 +757,7 @@
         "nri_rate": 0.071,
         "tenure": "400 Days",
         "tenure_url": "https://www.nainitalbank.co.in/english/interest_rate.aspx",
-        "last_verified": "2026-12-03T06:00:00.000Z"
+        "last_verified": "2026-12-03T17:06:20.209Z"
     },
     {
         "name": "Punjab & Sind Bank",
@@ -797,14 +797,14 @@
         "nri_rate": 0.071,
         "tenure": "400 Days (Amrit Kalash)",
         "tenure_url": "https://sbi.co.in/web/interest-rates/deposit-rates/retail-domestic-term-deposits",
-        "last_verified": "2026-12-03T06:00:00.000Z"
+        "last_verified": "2026-12-03T17:06:20.209Z"
     },
     {
         "name": "Union Bank of India",
         "category": "Public Sector Bank",
         "dicgc": "Yes (Up to ₹5 Lakh)",
         "crisil_rating": "CRISIL AAA",
-        "car_percent": 17.0,
+        "car_percent": 17,
         "gnpa_percent": 4.4,
         "rate_url": "https://www.unionbankofindia.co.in/english/interest-rates.aspx",
         "notes": "Verified 7.25% p.a. for Senior Citizens on 399 Days deposits. CRISIL AAA PSU safety.",
@@ -844,7 +844,7 @@
         "category": "Public Sector Bank",
         "dicgc": "Yes (Up to ₹5 Lakh)",
         "crisil_rating": "CRISIL AA",
-        "car_percent": 17.0,
+        "car_percent": 17,
         "gnpa_percent": 3.2,
         "rate_url": "https://www.ucobank.com/english/interest-rate-deposit.aspx",
         "notes": "Verified 7.15% p.a. for Senior Citizens on 444 Days callable retail deposits.",
