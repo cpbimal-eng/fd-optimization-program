@@ -3531,21 +3531,13 @@ function getLocalizedItemJustification(type, item) {
   return t("justScssBody");
 }
 
-function buildReportRowWeight(item) {
-  const bankLen = (item.moveToBank || "").length;
-  const allocCount = (item.allocations || []).length;
-  if (allocCount >= 4 || bankLen > 120) return 1.45;
-  if (allocCount >= 2 || bankLen > 65) return 1.22;
-  return 1.0;
-}
-
 function renderChecklistReport() {
   const container = document.getElementById("reportContainer");
   const res = state.analysisResults;
   if (!res || !container) return;
 
   const localeMap = {
-    en: "en-IN", hi: "hi-IN", ml: "ml-IN", ta: "ta-IN", te: "te-IN",
+    en: "en-IN", hi: "hi-IN", ml: "ml-IN", ta: "ta-IN", te: "ta-IN",
     kn: "kn-IN", mr: "mr-IN", gu: "gu-IN", bn: "bn-IN", pa: "pa-IN", or: "or-IN"
   };
   const dateLocale = localeMap[state.language] || "en-GB";
@@ -3576,8 +3568,8 @@ function renderChecklistReport() {
             <th class="col-rep-benefit sec1">${escapeHtml(t("thRepBenefit"))}</th>
           </tr>
         </thead>
-        <tbody>
-          ${items.map(item => `
+        ${items.map(item => `
+          <tbody class="rep-row-group">
             <tr>
               <td class="col-rep-fdno"><div class="rep-cell-bold">${escapeHtml(item.fdNo)}</div><div class="rep-cell-muted">${escapeHtml(fmt("lblRow", { row: item.rowNumber }))}</div></td>
               <td class="col-rep-bank"><div class="rep-cell-bold">${escapeHtml(item.bank)}</div><div class="rep-cell-muted">${escapeHtml(fmt("lblCurrent", { rate: item.currentRate }))} | ${escapeHtml(fmt("lblPen", { pen: "0.0" }))}</div></td>
@@ -3590,8 +3582,8 @@ function renderChecklistReport() {
             <tr class="rep-just-row">
               <td colspan="7"><strong>${escapeHtml(t("lblJustification"))}</strong> ${escapeHtml(getLocalizedItemJustification("sec1", item))}</td>
             </tr>
-          `).join("")}
-        </tbody>
+          </tbody>
+        `).join("")}
       </table>
     `;
   };
@@ -3617,8 +3609,8 @@ function renderChecklistReport() {
             <th class="col-rep-benefit sec2">${escapeHtml(t("thRepBenefit"))}</th>
           </tr>
         </thead>
-        <tbody>
-          ${items.map(item => `
+        ${items.map(item => `
+          <tbody class="rep-row-group">
             <tr>
               <td class="col-rep-fdno"><div class="rep-cell-bold">${escapeHtml(item.fdNo)}</div><div class="rep-cell-muted">${escapeHtml(fmt("lblRow", { row: item.rowNumber }))}</div></td>
               <td class="col-rep-bank"><div class="rep-cell-bold">${escapeHtml(item.bank)}</div><div class="rep-cell-muted">${escapeHtml(fmt("lblCurrent", { rate: item.currentRate }))} | ${escapeHtml(fmt("lblPen", { pen: (item.penaltyRate * 100).toFixed(1) }))}</div></td>
@@ -3631,8 +3623,8 @@ function renderChecklistReport() {
             <tr class="rep-just-row">
               <td colspan="7"><strong>${escapeHtml(t("lblJustification"))}</strong> ${escapeHtml(getLocalizedItemJustification("sec2", item))}</td>
             </tr>
-          `).join("")}
-        </tbody>
+          </tbody>
+        `).join("")}
       </table>
     `;
   };
@@ -3656,8 +3648,8 @@ function renderChecklistReport() {
             <th class="col-rep-benefit sec3">${escapeHtml(t("thRepRateBenefit"))}</th>
           </tr>
         </thead>
-        <tbody>
-          ${items.map(item => `
+        ${items.map(item => `
+          <tbody class="rep-row-group">
             <tr>
               <td class="col-rep-fdno"><div class="rep-cell-bold">${escapeHtml(item.fdNo)}</div><div class="rep-cell-muted">${escapeHtml(fmt("lblRow", { row: item.rowNumber }))}</div></td>
               <td class="col-rep-bank"><div class="rep-cell-bold">${escapeHtml(item.bank)}</div><div class="rep-cell-muted">${escapeHtml(fmt("lblCurrent", { rate: item.currentRate }))}</div></td>
@@ -3670,8 +3662,8 @@ function renderChecklistReport() {
             <tr class="rep-just-row">
               <td colspan="7"><strong>${escapeHtml(t("lblJustification"))}</strong> ${escapeHtml(getLocalizedItemJustification("sec3", item))}</td>
             </tr>
-          `).join("")}
-        </tbody>
+          </tbody>
+        `).join("")}
       </table>
     `;
   };
@@ -3700,32 +3692,9 @@ function renderChecklistReport() {
     </div>
   `;
 
-  // Dynamic weight-based A4 Landscape pagination so zero rows collide with footers or clip
-  const pages = [];
-  let remainingSec2 = [...res.sec2BreakMove];
-
-  // Page 1 header + Section 1
-  let p1Budget = 4.9; // Leaves clear room for Landscape A4 header + banner + footer
-  let p1Sec1Weight = res.sec1Matured.length > 0
-    ? 0.55 + res.sec1Matured.reduce((sum, it) => sum + buildReportRowWeight(it), 0)
-    : 0;
-  let p1Remaining = Math.max(0, p1Budget - p1Sec1Weight);
-
-  const p1Sec2 = [];
-  if (remainingSec2.length > 0 && p1Remaining >= 1.2) {
-    let used = 0.45;
-    while (remainingSec2.length > 0) {
-      const w = buildReportRowWeight(remainingSec2[0]);
-      if (used + w <= p1Remaining || p1Sec2.length === 0) {
-        used += w;
-        p1Sec2.push(remainingSec2.shift());
-      } else {
-        break;
-      }
-    }
-  }
-
-  let p1Body = `
+  // Continuous flow without forced page gaps: all sections render sequentially
+  const sec2Title = fmt("repSec2SingleTitle", { total: res.sec2BreakMove.length });
+  const bodyHtml = `
     <div class="rep-header-title">${escapeHtml(fmt("repTitle", { category: localizedCat }))}</div>
     <div class="rep-header-subtitle">${escapeHtml(t("repSubtitle"))}</div>
     <div class="rep-pill-banner">
@@ -3740,72 +3709,24 @@ function renderChecklistReport() {
       }))}
     </div>
     ${renderSec1Block(res.sec1Matured)}
+    ${renderSec2Block(res.sec2BreakMove, sec2Title, res.sec1Matured.length > 0 ? "6pt" : "2pt")}
+    ${renderSec3Block(res.sec3Verify)}
+    ${notesHtml}
   `;
 
-  if (p1Sec2.length > 0) {
-    const p1Title = remainingSec2.length > 0
-      ? fmt("repSec2PartTitle", { total: res.sec2BreakMove.length, part: 1 })
-      : fmt("repSec2SingleTitle", { total: res.sec2BreakMove.length });
-    p1Body += renderSec2Block(p1Sec2, p1Title, res.sec1Matured.length > 0 ? "6pt" : "2pt");
-  }
-
-  // Track whether Sec 3 + Quick Notes fit cleanly on Page 1 if no Page 2 rows exist
-  const tailWeight = (res.sec3Verify.length > 0 ? 1.55 : 0) + 1.8;
-  const p1UsedTotal = p1Sec1Weight + (p1Sec2.length > 0 ? 0.45 + p1Sec2.reduce((s, it) => s + buildReportRowWeight(it), 0) : 0);
-  let placedTail = false;
-
-  if (remainingSec2.length === 0 && (p1UsedTotal + tailWeight <= p1Budget + 0.4)) {
-    p1Body += renderSec3Block(res.sec3Verify) + notesHtml;
-    placedTail = true;
-  }
-  pages.push(p1Body);
-
-  // Continuation pages for remaining Sec 2 switches + Sec 3 + Quick Notes
-  let partNum = p1Sec2.length > 0 ? 2 : 1;
-  while (remainingSec2.length > 0) {
-    const chunk = [];
-    const pageBudget = 5.4;
-    let used = 0.45;
-    while (remainingSec2.length > 0) {
-      const w = buildReportRowWeight(remainingSec2[0]);
-      if (used + w <= pageBudget || chunk.length === 0) {
-        used += w;
-        chunk.push(remainingSec2.shift());
-      } else {
-        break;
-      }
-    }
-    const sec2Title = fmt("repSec2ContTitle", { part: partNum, count: chunk.length });
-    let pageBody = renderSec2Block(chunk, sec2Title, "0pt");
-    partNum++;
-
-    if (remainingSec2.length === 0 && (used + tailWeight <= pageBudget + 0.3)) {
-      pageBody += renderSec3Block(res.sec3Verify) + notesHtml;
-      placedTail = true;
-    }
-    pages.push(pageBody);
-  }
-
-  if (!placedTail) {
-    pages.push(`${renderSec3Block(res.sec3Verify)}${notesHtml}`);
-  }
-
-  const totalPages = pages.length;
   const footerLeft = fmt("repFooterSource", { category: localizedCat });
 
   const reportHtml = `
     <div class="report-paper" id="actionChecklistPaper">
-      ${pages.map((bodyHtml, idx) => `
-        <div class="report-page">
-          <div class="rep-page-body">
-            ${bodyHtml}
-          </div>
-          <div class="rep-footer">
-            <div>${escapeHtml(footerLeft)}</div>
-            <div>${escapeHtml(fmt("repPageOf", { current: idx + 1, total: totalPages }))}</div>
-          </div>
+      <div class="report-page">
+        <div class="rep-page-body">
+          ${bodyHtml}
         </div>
-      `).join("")}
+        <div class="rep-footer">
+          <div>${escapeHtml(footerLeft)}</div>
+          <div>${escapeHtml(formattedExecDate)}</div>
+        </div>
+      </div>
     </div>
   `;
 
@@ -3823,9 +3744,11 @@ function downloadChecklistPdf() {
     return;
   }
 
+  const pdfSource = document.getElementById("actionChecklistPaper") || reportElement;
+
   runTaskWithProgress("Exporting Executive Action Checklist", [
     { percent: 25, detail: "Capturing current calculated figures and tables..." },
-    { percent: 65, detail: "Rendering 2-Page Landscape A4 PDF..." },
+    { percent: 65, detail: "Rendering Landscape A4 PDF..." },
     { percent: 100, detail: "Download started!" }
   ], () => {
     if (typeof html2pdf !== "undefined") {
@@ -3835,9 +3758,9 @@ function downloadChecklistPdf() {
         image: { type: "jpeg", quality: 0.98 },
         html2canvas: { scale: 2, useCORS: true, logging: false },
         jsPDF: { unit: "mm", format: "a4", orientation: "landscape" },
-        pagebreak: { mode: ["css", "legacy"] }
+        pagebreak: { mode: ["css", "legacy"], avoid: [".rep-row-group", ".rep-notes-box", ".rep-section-header"] }
       };
-      html2pdf().set(opt).from(reportElement).save().catch(err => {
+      html2pdf().set(opt).from(pdfSource).save().catch(err => {
         console.error("PDF generation error, falling back to print:", err);
         window.print();
       });
@@ -3856,8 +3779,8 @@ function openPdfModal() {
   }
 
   modalTarget.innerHTML = `
-    <div style="width: 100%; height: 100%; overflow-y: auto; background: #525659; padding: 24px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center;">
-      <div style="width: 100%; max-width: 1100px; background: #FFFFFF; box-shadow: 0 8px 30px rgba(0,0,0,0.35); border-radius: 6px; overflow: hidden;">
+    <div style="width: 100%; height: 100%; overflow: auto; background: #525659; padding: 24px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center;">
+      <div style="width: 285mm; background: #FFFFFF; box-shadow: 0 8px 30px rgba(0,0,0,0.35); border-radius: 6px; overflow: visible;">
         ${reportElement.innerHTML}
       </div>
     </div>
