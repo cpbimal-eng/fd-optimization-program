@@ -2429,6 +2429,27 @@ function initEventListeners() {
   if (btnModalClose) btnModalClose.addEventListener("click", () => closePdfModal());
   if (btnPrintReport) btnPrintReport.addEventListener("click", () => printReport());
   if (btnModalPrint) btnModalPrint.addEventListener("click", () => printReport());
+
+  const btnCloseEmailModal = document.getElementById("btnCloseEmailModal");
+  const btnCancelEmailModal = document.getElementById("btnCancelEmailModal");
+  const emailReportModal = document.getElementById("emailReportModal");
+  const emailReportForm = document.getElementById("emailReportForm");
+  if (btnCloseEmailModal) btnCloseEmailModal.addEventListener("click", () => closeEmailModal());
+  if (btnCancelEmailModal) btnCancelEmailModal.addEventListener("click", () => closeEmailModal());
+  if (emailReportModal) {
+    emailReportModal.addEventListener("click", (e) => {
+      if (e.target === emailReportModal) closeEmailModal();
+    });
+  }
+  if (emailReportForm) {
+    emailReportForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const input = document.getElementById("emailRecipientInput");
+      if (input && input.reportValidity()) {
+        sendEmailWithPdf(input.value.trim());
+      }
+    });
+  }
 }
 
 // ============================================================================
@@ -3737,14 +3758,34 @@ function renderChecklistReport() {
 // PDF EXPORT, MODAL PREVIEW & PRINT
 // ============================================================================
 
-function downloadChecklistPdf() {
+function getChecklistPdfSourceAndOptions() {
   const reportElement = document.getElementById("reportContainer");
-  if (!reportElement || !reportElement.innerHTML.trim()) {
+  if (!reportElement || !reportElement.innerHTML.trim()) return null;
+  const pdfSource = document.getElementById("actionChecklistPaper") || reportElement;
+  const opt = {
+    margin: [6, 6, 6, 6],
+    filename: "FD checklist.pdf",
+    image: { type: "jpeg", quality: 0.98 },
+    html2canvas: {
+      scale: 2,
+      useCORS: true,
+      logging: false,
+      scrollX: 0,
+      scrollY: 0,
+      windowWidth: pdfSource.scrollWidth || 1077
+    },
+    jsPDF: { unit: "mm", format: "a4", orientation: "landscape" },
+    pagebreak: { mode: ["css", "legacy"], avoid: [".rep-row-group", ".rep-notes-box", ".rep-section-header"] }
+  };
+  return { reportElement, pdfSource, opt };
+}
+
+function downloadChecklistPdf() {
+  const cfg = getChecklistPdfSourceAndOptions();
+  if (!cfg) {
     alert("Please run the Optimization Engine first to generate your custom FD Checklist before downloading.");
     return;
   }
-
-  const pdfSource = document.getElementById("actionChecklistPaper") || reportElement;
 
   runTaskWithProgress("Exporting Executive Action Checklist", [
     { percent: 25, detail: "Capturing current calculated figures and tables..." },
@@ -3752,15 +3793,7 @@ function downloadChecklistPdf() {
     { percent: 100, detail: "Download started!" }
   ], () => {
     if (typeof html2pdf !== "undefined") {
-      const opt = {
-        margin: [6, 6, 6, 6],
-        filename: "FD checklist.pdf",
-        image: { type: "jpeg", quality: 0.98 },
-        html2canvas: { scale: 2, useCORS: true, logging: false },
-        jsPDF: { unit: "mm", format: "a4", orientation: "landscape" },
-        pagebreak: { mode: ["css", "legacy"], avoid: [".rep-row-group", ".rep-notes-box", ".rep-section-header"] }
-      };
-      html2pdf().set(opt).from(pdfSource).save().catch(err => {
+      html2pdf().set(cfg.opt).from(cfg.pdfSource).save().catch(err => {
         console.error("PDF generation error, falling back to print:", err);
         window.print();
       });
@@ -3801,6 +3834,11 @@ function printReport() {
   window.print();
 }
 
+function closeEmailModal() {
+  const modal = document.getElementById("emailReportModal");
+  if (modal) modal.style.display = "none";
+}
+
 function emailReport() {
   const res = state.analysisResults;
   if (!res) {
@@ -3808,48 +3846,108 @@ function emailReport() {
     return;
   }
 
-  const localizedCat = getCategoryLabel(state.fdType);
-  const modeLabel = state.accountMode === "joint" ? t("optJointTitle") : t("optSingleTitle");
+  const modal = document.getElementById("emailReportModal");
+  const input = document.getElementById("emailRecipientInput");
+  const statusEl = document.getElementById("emailModalStatus");
+  if (!modal || !input) return;
 
-  const lines = [
-    fmt("repTitle", { category: localizedCat }),
-    fmt("emailAccountLine", { mode: modeLabel, split: getSplitLabel(state.bankSplitLimit) }),
-    fmt("emailNetGain", { gain: formatInr(res.totalNetGain) }),
-    fmt("emailTotalCap", { amt: formatInr(res.totalReallocatedPrincipal) }),
-    ""
-  ];
+  if (statusEl) {
+    statusEl.style.display = "none";
+    statusEl.textContent = "";
+  }
+  modal.style.display = "flex";
+  setTimeout(() => input.focus(), 50);
+}
 
-  if (res.sec1Matured.length > 0) {
-    lines.push(fmt("repSec1Title", { count: res.sec1Matured.length }));
-    res.sec1Matured.forEach(item => {
-      const targetStr = formatLocalizedAllocations(item.allocations, item.moveToBank);
-      lines.push(`- ${item.fdNo}: ${item.bank} (${formatInr(item.amount)}) -> ${targetStr} (${item.newRate}, ${item.gainFormatted})`);
-    });
-    lines.push("");
+async function sendEmailWithPdf(recipientEmail) {
+  const res = state.analysisResults;
+  const cfg = getChecklistPdfSourceAndOptions();
+  if (!res || !cfg) {
+    alert("Please run the Optimization Engine first before emailing your report.");
+    return;
   }
 
-  if (res.sec2BreakMove.length > 0) {
-    lines.push(fmt("repSec2SingleTitle", { total: res.sec2BreakMove.length }));
-    res.sec2BreakMove.forEach(item => {
-      const targetStr = formatLocalizedAllocations(item.allocations, item.moveToBank);
-      lines.push(`- ${item.fdNo}: ${item.bank} (${formatInr(item.amount)}) -> ${targetStr} (${item.newRate}, ${item.gainFormatted})`);
-    });
-    lines.push("");
+  const sendBtn = document.getElementById("btnSendEmailReport");
+  const statusEl = document.getElementById("emailModalStatus");
+  const setStatus = (msg, isError = false) => {
+    if (!statusEl) return;
+    statusEl.style.display = "block";
+    statusEl.style.background = isError ? "#FEF2F2" : "#EFF6FF";
+    statusEl.style.color = isError ? "#991B1B" : "#1E3A8A";
+    statusEl.style.borderColor = isError ? "#FECACA" : "#BFDBFE";
+    statusEl.textContent = msg;
+  };
+
+  if (sendBtn) {
+    sendBtn.disabled = true;
+    sendBtn.textContent = "Preparing PDF...";
   }
+  setStatus("Generating FD checklist.pdf...");
 
-  if (res.sec4Retain.length > 0) {
-    lines.push(fmt("emailRetained", { count: res.sec4Retain.length }));
+  try {
+    const localizedCat = getCategoryLabel(state.fdType);
+    const reportTitle = fmt("repTitle", { category: localizedCat });
+    const modeLabel = state.accountMode === "joint" ? t("optJointTitle") : t("optSingleTitle");
+    const summaryText = [
+      reportTitle,
+      fmt("emailAccountLine", { mode: modeLabel, split: getSplitLabel(state.bankSplitLimit) }),
+      fmt("emailNetGain", { gain: formatInr(res.totalNetGain) }),
+      fmt("emailTotalCap", { amt: formatInr(res.totalReallocatedPrincipal) }),
+      "",
+      "Please find the attached FD checklist.pdf report.",
+      t("emailGeneratedBy")
+    ].join("\n");
+
+    let pdfBlob = null;
+    if (typeof html2pdf !== "undefined") {
+      pdfBlob = await html2pdf().set(cfg.opt).from(cfg.pdfSource).outputPdf("blob");
+    }
+
+    if (pdfBlob && navigator.canShare) {
+      const pdfFile = new File([pdfBlob], "FD checklist.pdf", { type: "application/pdf" });
+      if (navigator.canShare({ files: [pdfFile] })) {
+        try {
+          await navigator.share({
+            files: [pdfFile],
+            title: reportTitle,
+            text: `Recipient: ${recipientEmail}\n\n${summaryText}`
+          });
+          setStatus(`Share dialog opened with FD checklist.pdf attached for ${recipientEmail}.`);
+          return;
+        } catch (shareErr) {
+          if (shareErr && shareErr.name === "AbortError") {
+            setStatus("Share cancelled.");
+            return;
+          }
+        }
+      }
+    }
+
+    if (pdfBlob) {
+      const blobUrl = URL.createObjectURL(pdfBlob);
+      const dl = document.createElement("a");
+      dl.href = blobUrl;
+      dl.download = "FD checklist.pdf";
+      document.body.appendChild(dl);
+      dl.click();
+      document.body.removeChild(dl);
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+    }
+
+    const mailLink = document.createElement("a");
+    mailLink.href = `mailto:${encodeURIComponent(recipientEmail)}?subject=${encodeURIComponent(reportTitle)}&body=${encodeURIComponent(summaryText)}`;
+    document.body.appendChild(mailLink);
+    mailLink.click();
+    document.body.removeChild(mailLink);
+
+    setStatus(`FD checklist.pdf has been downloaded and your email draft to ${recipientEmail} has been opened. Note: static web pages cannot auto-attach files via mailto:, so attach the downloaded FD checklist.pdf before sending.`);
+  } catch (err) {
+    console.error("Email PDF error:", err);
+    setStatus("Could not generate PDF for email: " + (err && err.message ? err.message : "Unknown error"), true);
+  } finally {
+    if (sendBtn) {
+      sendBtn.disabled = false;
+      sendBtn.textContent = "Send";
+    }
   }
-
-  lines.push("");
-  lines.push(t("emailGeneratedBy"));
-
-  const subject = encodeURIComponent(fmt("repTitle", { category: localizedCat }));
-  const body = encodeURIComponent(lines.join("\n"));
-
-  const a = document.createElement("a");
-  a.href = `mailto:?subject=${subject}&body=${body}`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
 }

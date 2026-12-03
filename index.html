@@ -425,6 +425,27 @@
   </div>
 </div>
 
+<!-- MODAL: EMAIL REPORT (RECIPIENT EMAIL ONLY) -->
+<div class="modal-overlay" id="emailReportModal">
+  <div class="m3-choice-dialog" style="max-width: 440px;">
+    <div class="m3-choice-head">
+      <div>
+        <div class="m3-choice-title">✉️ Email FD Checklist (PDF)</div>
+        <div class="m3-choice-subtitle">Enter the email address to send FD checklist.pdf</div>
+      </div>
+      <button type="button" class="btn-close-modal" id="btnCloseEmailModal" style="color: var(--m3-on-surface-variant);">&times;</button>
+    </div>
+    <form class="m3-choice-body" id="emailReportForm">
+      <input type="email" id="emailRecipientInput" class="form-control" placeholder="name@example.com" required autocomplete="email" aria-label="Email address" style="width: 100%; padding: 12px 14px; font-size: 15px;">
+      <div id="emailModalStatus" style="display: none; font-size: 13px; line-height: 1.45; padding: 10px 12px; border-radius: 10px; background: #EFF6FF; color: #1E3A8A; border: 1px solid #BFDBFE;"></div>
+      <div style="display: flex; justify-content: flex-end; gap: 10px;">
+        <button type="button" class="btn btn-outline" id="btnCancelEmailModal">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="btnSendEmailReport">Send</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <!-- MODAL: OPENING SCREEN WITH LANGUAGE DROPDOWN, SIMPLE INTRO & DISCLAIMER -->
 <div class="disclaimer-modal-overlay" id="disclaimerModal" style="display: flex;">
   <div class="disclaimer-modal-box">
