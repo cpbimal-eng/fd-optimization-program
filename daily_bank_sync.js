@@ -1,13 +1,27 @@
 /**
  * Daily RBI 44-Bank Rate & Penalty Verification / Sync Script
  * Executed at 2:00 AM IST (20:30 UTC) via .github/workflows/daily_rate_sync.yml
+ *
+ * 3-Tier Fetch & Extraction Pipeline:
+ *   Tier 1: Direct HTTP fetch with standard browser headers
+ *   Tier 2: Playwright headless Chromium rendering for JS-driven bank pages
+ *   Tier 3: Gemini 2.5 Flash + Google Search grounding fallback for blocked/moved URLs
  */
 const fs = require("fs");
 const path = require("path");
 
 const BANKS_PATH = path.join(__dirname, "banks_data.js");
-const REQUEST_TIMEOUT_MS = 15000;
-const CONCURRENCY = 5;
+const REQUEST_TIMEOUT_MS = 18000;
+const PLAYWRIGHT_TIMEOUT_MS = 22000;
+const CONCURRENCY = 4;
+const SEARCH_DELAY_MS = 2500;
+
+const BROWSER_UA =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+function sleep(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
 
 function stripHtml(html) {
   return String(html || "")
@@ -20,6 +34,26 @@ function stripHtml(html) {
     .trim();
 }
 
+function isChallengeOrErrorPage(text) {
+  const head = String(text || "").slice(0, 2000);
+  return /perfdrive|radware|botmanager|attention required|verify you are human|just a moment|cloudflare|access denied|request blocked|403 forbidden|404 not found|page not found|enable javascript/i.test(
+    head
+  );
+}
+
+function hasRateSignal(text) {
+  return /\b([3-9]\.\d{1,2}|10\.\d{1,2})\s*%/.test(String(text || ""));
+}
+
+function isUsableRateText(text) {
+  return (
+    typeof text === "string" &&
+    text.length >= 300 &&
+    !isChallengeOrErrorPage(text) &&
+    hasRateSignal(text)
+  );
+}
+
 async function fetchPageText(url) {
   if (!url) return { ok: false, status: 0, text: "" };
   const ctrl = new AbortController();
@@ -27,14 +61,23 @@ async function fetchPageText(url) {
   try {
     const res = await fetch(url, {
       signal: ctrl.signal,
+      redirect: "follow",
       headers: {
-        "User-Agent": "Mozilla/5.0 (compatible; RBI-FD-Optimizer-Sync/1.0)",
-        "Accept": "text/html,application/xhtml+xml"
+        "User-Agent": BROWSER_UA,
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "en-IN,en;q=0.9",
+        "Upgrade-Insecure-Requests": "1"
       }
     });
     if (!res.ok) return { ok: false, status: res.status, text: "" };
     const html = await res.text();
-    return { ok: true, status: res.status, text: stripHtml(html).slice(0, 18000) };
+    const text = stripHtml(html).slice(0, 18000);
+    return {
+      ok: true,
+      status: res.status,
+      finalUrl: res.url || url,
+      text
+    };
   } catch (err) {
     return { ok: false, status: 0, text: "", error: err.message };
   } finally {
@@ -42,101 +85,267 @@ async function fetchPageText(url) {
   }
 }
 
+let playwrightModule = null;
+let browserPromise = null;
+
+async function getPlaywrightBrowser() {
+  if (browserPromise) return browserPromise;
+  browserPromise = (async () => {
+    try {
+      playwrightModule = require("playwright");
+    } catch {
+      return null;
+    }
+    try {
+      return await playwrightModule.chromium.launch({ headless: true });
+    } catch (err) {
+      console.warn("Playwright Chromium launch skipped:", err.message);
+      return null;
+    }
+  })();
+  return browserPromise;
+}
+
+async function closePlaywrightBrowser() {
+  if (!browserPromise) return;
+  try {
+    const browser = await browserPromise;
+    if (browser) await browser.close();
+  } catch {
+    // Ignore close errors on shutdown
+  }
+  browserPromise = null;
+}
+
+async function fetchWithPlaywright(url) {
+  if (!url) return { ok: false, status: 0, text: "", error: "no url" };
+  const browser = await getPlaywrightBrowser();
+  if (!browser) return { ok: false, status: 0, text: "", error: "playwright unavailable" };
+
+  let context;
+  try {
+    context = await browser.newContext({
+      userAgent: BROWSER_UA,
+      locale: "en-IN",
+      viewport: { width: 1280, height: 800 }
+    });
+    const page = await context.newPage();
+    const response = await page.goto(url, {
+      waitUntil: "domcontentloaded",
+      timeout: PLAYWRIGHT_TIMEOUT_MS
+    });
+    const status = response ? response.status() : 0;
+    if (status >= 400) {
+      return { ok: false, status, text: "", finalUrl: page.url() };
+    }
+    await page.waitForTimeout(2200);
+    const bodyText = await page.evaluate(() => (document.body ? document.body.innerText : ""));
+    const text = String(bodyText || "").replace(/\s+/g, " ").trim().slice(0, 18000);
+    if (!isUsableRateText(text)) {
+      return { ok: false, status, text: "", finalUrl: page.url(), error: "challenge or no rates" };
+    }
+    return { ok: true, status: status || 200, text, finalUrl: page.url() };
+  } catch (err) {
+    return { ok: false, status: 0, text: "", error: err.message };
+  } finally {
+    if (context) {
+      await context.close().catch(() => {});
+    }
+  }
+}
+
 function isValidRate(r) {
   return typeof r === "number" && Number.isFinite(r) && r >= 0.03 && r <= 0.11;
+}
+
+function parseJsonResponse(raw) {
+  if (!raw) return null;
+  const cleaned = String(raw)
+    .replace(/```json\s*/gi, "")
+    .replace(/```\s*/g, "")
+    .trim();
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    const match = cleaned.match(/\{[\s\S]*\}/);
+    if (!match) return null;
+    try {
+      return JSON.parse(match[0]);
+    } catch {
+      return null;
+    }
+  }
+}
+
+async function callGemini(apiKey, body, retries = 3) {
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    });
+    if (res.ok) {
+      const payload = await res.json();
+      const parts = payload?.candidates?.[0]?.content?.parts || [];
+      const text = parts.map(p => p.text || "").join("\n").trim();
+      return parseJsonResponse(text);
+    }
+    if ((res.status === 429 || res.status === 503) && attempt < retries) {
+      const retryAfterSec = parseInt(res.headers.get("retry-after") || "0", 10);
+      const waitMs = Math.max(retryAfterSec * 1000, 5000 * Math.pow(2, attempt));
+      await sleep(waitMs);
+      continue;
+    }
+    const errText = await res.text().catch(() => "");
+    throw new Error(`Gemini HTTP ${res.status}: ${errText.slice(0, 160)}`);
+  }
+  return null;
+}
+
+function buildBankBaseline(bank) {
+  return JSON.stringify({
+    senior_rate: bank.senior_rate,
+    general_rate: bank.general_rate,
+    nro_rate: bank.nro_rate,
+    nri_rate: bank.nri_rate,
+    penalty: bank.penalty,
+    conditions: bank.conditions,
+    tenure: bank.tenure
+  });
 }
 
 async function extractWithGemini(bank, rateText, penaltyText, apiKey) {
   const prompt = [
     `You are verifying Indian RBI retail Fixed Deposit (< Rs 3 Crore, callable) rates and premature withdrawal penalty for "${bank.name}".`,
     `Current stored record:`,
-    JSON.stringify({
-      senior_rate: bank.senior_rate,
-      general_rate: bank.general_rate,
-      nro_rate: bank.nro_rate,
-      nri_rate: bank.nri_rate,
-      penalty: bank.penalty,
-      conditions: bank.conditions,
-      tenure: bank.tenure
-    }),
+    buildBankBaseline(bank),
     `Fetched rate page text:\n${rateText.slice(0, 9000)}`,
     `Fetched penalty/terms page text:\n${penaltyText.slice(0, 5000)}`,
     `Return JSON with keys: confirmed (boolean, true only if page clearly states retail FD rates), senior_rate (decimal e.g. 0.086 or null), general_rate (decimal or null), nro_rate (decimal or null), nri_rate (decimal or null), penalty (short string e.g. "1.00%" or null), tenure (short string or null), conditions (short string or null). Never guess or use >=3 Cr bulk or super-senior 80+ rates.`
   ].join("\n\n");
 
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { responseMimeType: "application/json", temperature: 0 }
-      })
+  return callGemini(apiKey, {
+    contents: [{ parts: [{ text: prompt }] }],
+    generationConfig: { responseMimeType: "application/json", temperature: 0 }
+  });
+}
+
+async function searchWithGemini(bank, apiKey) {
+  const prompt = [
+    `Use Google Search to find the latest official Indian retail Fixed Deposit (< Rs 3 Crore, callable) interest rates and premature withdrawal penalty for "${bank.name}".`,
+    `Check the bank's official website (including .bank.in domains) and recent Indian FD rate tables.`,
+    `Current stored baseline (update only if current official figures clearly differ):`,
+    buildBankBaseline(bank),
+    `Respond with ONLY a raw JSON object (no prose or markdown) with keys:`,
+    `confirmed (boolean, true if verified current retail FD rates were found via search),`,
+    `senior_rate (decimal e.g. 0.085 for 8.50%, or null),`,
+    `general_rate (decimal e.g. 0.08 for 8.00%, or null),`,
+    `nro_rate (decimal or null),`,
+    `nri_rate (decimal or null),`,
+    `penalty (short string e.g. "1.00%" or "0.50%" or null),`,
+    `tenure (short string for peak retail rate tenure, or null),`,
+    `conditions (short premature withdrawal rule summary <= 240 chars, or null).`,
+    `Never use bulk (>= 3 Cr), non-callable, or super-senior (80+) rates.`
+  ].join("\n");
+
+  return callGemini(apiKey, {
+    contents: [{ parts: [{ text: prompt }] }],
+    tools: [{ google_search: {} }],
+    generationConfig: { temperature: 0 }
+  });
+}
+
+function applyParsedData(bank, parsed, summary) {
+  if (!parsed || !parsed.confirmed) return false;
+
+  const nextSenior = isValidRate(parsed.senior_rate) ? parsed.senior_rate : bank.senior_rate;
+  const nextGeneral = isValidRate(parsed.general_rate) ? parsed.general_rate : bank.general_rate;
+
+  if (nextGeneral <= nextSenior + 0.0001) {
+    if (nextSenior !== bank.senior_rate || nextGeneral !== bank.general_rate) {
+      summary.updated = true;
     }
-  );
-  if (!res.ok) return null;
-  const payload = await res.json();
-  const raw = payload?.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (!raw) return null;
-  return JSON.parse(raw);
+    bank.senior_rate = Number(nextSenior.toFixed(4));
+    bank.general_rate = Number(nextGeneral.toFixed(4));
+    if (isValidRate(parsed.nro_rate) && parsed.nro_rate <= bank.senior_rate + 0.0001) {
+      bank.nro_rate = Number(parsed.nro_rate.toFixed(4));
+    }
+    if (isValidRate(parsed.nri_rate) && parsed.nri_rate <= bank.senior_rate + 0.0001) {
+      bank.nri_rate = Number(parsed.nri_rate.toFixed(4));
+    }
+  }
+
+  if (typeof parsed.penalty === "string" && parsed.penalty.trim() && parsed.penalty.length <= 40) {
+    if (parsed.penalty.trim() !== bank.penalty) summary.updated = true;
+    bank.penalty = parsed.penalty.trim();
+  }
+  if (typeof parsed.tenure === "string" && parsed.tenure.trim() && parsed.tenure.length <= 80) {
+    bank.tenure = parsed.tenure.trim();
+  }
+  if (typeof parsed.conditions === "string" && parsed.conditions.trim() && parsed.conditions.length <= 320) {
+    bank.conditions = parsed.conditions.trim();
+  }
+  return true;
 }
 
 function summarizeCandidates(text) {
-  const rateMatches = [...text.matchAll(/\b([4-9]\.\d{1,2}|10\.\d{1,2})\s*%/g)].map(m => m[1] + "%");
+  const rateMatches = [...String(text || "").matchAll(/\b([4-9]\.\d{1,2}|10\.\d{1,2})\s*%/g)].map(
+    m => m[1] + "%"
+  );
   return [...new Set(rateMatches)].slice(0, 6).join(", ");
 }
 
-async function processBank(bank, nowIso, apiKey) {
-  const ratePage = await fetchPageText(bank.rate_url);
-  const penaltyPage = bank.penalty_url && bank.penalty_url !== bank.rate_url
-    ? await fetchPageText(bank.penalty_url)
-    : ratePage;
+function formatPct(rate) {
+  return typeof rate === "number" ? `${(rate * 100).toFixed(2)}%` : "—";
+}
+
+async function processDirectAndBrowser(bank, nowIso, apiKey) {
+  let ratePage = await fetchPageText(bank.rate_url);
+  let method = ratePage.ok && isUsableRateText(ratePage.text) ? "Direct HTML" : "Unreachable";
+
+  if (method === "Unreachable") {
+    const pwPage = await fetchWithPlaywright(bank.rate_url);
+    if (pwPage.ok && isUsableRateText(pwPage.text)) {
+      ratePage = pwPage;
+      method = "Playwright JS";
+    } else if (!ratePage.ok && pwPage.status) {
+      ratePage.status = pwPage.status;
+    }
+  }
+
+  let penaltyPage = ratePage;
+  if (bank.penalty_url && bank.penalty_url !== bank.rate_url) {
+    const directPenalty = await fetchPageText(bank.penalty_url);
+    if (directPenalty.ok && !isChallengeOrErrorPage(directPenalty.text) && directPenalty.text.length >= 200) {
+      penaltyPage = directPenalty;
+    } else if (method === "Playwright JS") {
+      const pwPenalty = await fetchWithPlaywright(bank.penalty_url);
+      if (pwPenalty.ok && pwPenalty.text.length >= 200) {
+        penaltyPage = pwPenalty;
+      }
+    }
+  }
 
   const summary = {
     name: bank.name,
+    method,
     rateStatus: ratePage.ok ? `HTTP ${ratePage.status}` : `Unreachable (${ratePage.status || ratePage.error || "blocked"})`,
     penaltyStatus: penaltyPage.ok ? `HTTP ${penaltyPage.status}` : `Unreachable (${penaltyPage.status || penaltyPage.error || "blocked"})`,
     updated: false,
-    candidates: ratePage.ok ? summarizeCandidates(ratePage.text) : ""
+    candidates: method !== "Unreachable" ? summarizeCandidates(ratePage.text) : "",
+    bankRef: bank
   };
 
-  if (ratePage.ok) {
+  if (method !== "Unreachable") {
     bank.last_verified = nowIso;
-  }
-
-  if (apiKey && ratePage.ok && ratePage.text.length > 200) {
-    try {
-      const parsed = await extractWithGemini(bank, ratePage.text, penaltyPage.text || "", apiKey);
-      if (parsed && parsed.confirmed) {
-        const nextSenior = isValidRate(parsed.senior_rate) ? parsed.senior_rate : bank.senior_rate;
-        const nextGeneral = isValidRate(parsed.general_rate) ? parsed.general_rate : bank.general_rate;
-        if (nextGeneral <= nextSenior + 0.0001) {
-          if (nextSenior !== bank.senior_rate || nextGeneral !== bank.general_rate) {
-            summary.updated = true;
-          }
-          bank.senior_rate = Number(nextSenior.toFixed(4));
-          bank.general_rate = Number(nextGeneral.toFixed(4));
-          if (isValidRate(parsed.nro_rate) && parsed.nro_rate <= bank.senior_rate + 0.0001) {
-            bank.nro_rate = Number(parsed.nro_rate.toFixed(4));
-          }
-          if (isValidRate(parsed.nri_rate) && parsed.nri_rate <= bank.senior_rate + 0.0001) {
-            bank.nri_rate = Number(parsed.nri_rate.toFixed(4));
-          }
-        }
-        if (typeof parsed.penalty === "string" && parsed.penalty.trim() && parsed.penalty.length <= 40) {
-          if (parsed.penalty.trim() !== bank.penalty) summary.updated = true;
-          bank.penalty = parsed.penalty.trim();
-        }
-        if (typeof parsed.tenure === "string" && parsed.tenure.trim() && parsed.tenure.length <= 80) {
-          bank.tenure = parsed.tenure.trim();
-        }
-        if (typeof parsed.conditions === "string" && parsed.conditions.trim() && parsed.conditions.length <= 320) {
-          bank.conditions = parsed.conditions.trim();
-        }
+    if (apiKey) {
+      try {
+        const parsed = await extractWithGemini(bank, ratePage.text, penaltyPage.text || "", apiKey);
+        applyParsedData(bank, parsed, summary);
+      } catch (err) {
+        summary.aiError = err.message;
       }
-    } catch (err) {
-      summary.aiError = err.message;
     }
   }
 
@@ -153,29 +362,63 @@ async function main() {
   const apiKey = process.env.GEMINI_API_KEY || "";
   const results = [];
 
-  for (let i = 0; i < banks.length; i += CONCURRENCY) {
-    const batch = banks.slice(i, i + CONCURRENCY);
-    const batchResults = await Promise.all(batch.map(b => processBank(b, nowIso, apiKey)));
-    results.push(...batchResults);
+  try {
+    for (let i = 0; i < banks.length; i += CONCURRENCY) {
+      const batch = banks.slice(i, i + CONCURRENCY);
+      const batchResults = await Promise.all(
+        batch.map(b => processDirectAndBrowser(b, nowIso, apiKey))
+      );
+      results.push(...batchResults);
+    }
+  } finally {
+    await closePlaywrightBrowser();
+  }
+
+  // Tier 3: Gemini Google Search grounding fallback for all banks unreachable via Tier 1 & Tier 2
+  const fallbackTargets = results.filter(r => r.method === "Unreachable");
+  if (apiKey && fallbackTargets.length > 0) {
+    for (let i = 0; i < fallbackTargets.length; i++) {
+      const item = fallbackTargets[i];
+      if (i > 0) await sleep(SEARCH_DELAY_MS);
+      try {
+        const parsed = await searchWithGemini(item.bankRef, apiKey);
+        if (applyParsedData(item.bankRef, parsed, item)) {
+          item.bankRef.last_verified = nowIso;
+          item.method = "Gemini Search";
+          item.candidates = `${formatPct(item.bankRef.senior_rate)} / ${formatPct(item.bankRef.general_rate)}`;
+        }
+      } catch (err) {
+        item.aiError = err.message;
+      }
+    }
   }
 
   const output = `const RBI_BANKS = ${JSON.stringify(banks, null, 4)};\nif (typeof module !== 'undefined') module.exports = RBI_BANKS;\n`;
   fs.writeFileSync(BANKS_PATH, output, "utf8");
 
-  const reachableCount = results.filter(r => r.rateStatus.startsWith("HTTP 2")).length;
+  const directCount = results.filter(r => r.method === "Direct HTML").length;
+  const playwrightCount = results.filter(r => r.method === "Playwright JS").length;
+  const searchCount = results.filter(r => r.method === "Gemini Search").length;
+  const capturedCount = directCount + playwrightCount + searchCount;
   const updatedCount = results.filter(r => r.updated).length;
-  console.log(`Synced ${banks.length} banks at ${nowIso}: ${reachableCount} rate URLs reachable, ${updatedCount} rate/penalty updates applied (AI extraction: ${apiKey ? "enabled" : "disabled"}).`);
+
+  console.log(
+    `Synced ${banks.length} banks at ${nowIso}: ${capturedCount}/${banks.length} captured (${directCount} direct, ${playwrightCount} Playwright, ${searchCount} Gemini Search), ${updatedCount} rate/penalty updates applied.`
+  );
 
   if (process.env.GITHUB_STEP_SUMMARY) {
     const lines = [
       `## Daily RBI 44-Bank Rate & Penalty Sync (${nowIso})`,
-      `- **Mode:** ${apiKey ? "Live fetch + Gemini structured extraction" : "Live URL verification + candidate scan (set \`GEMINI_API_KEY\` secret for automated rate/penalty extraction)"}`,
-      `- **Reachable rate URLs:** ${reachableCount}/${banks.length}`,
+      `- **Captured:** ${capturedCount}/${banks.length} banks (${directCount} Direct HTML, ${playwrightCount} Playwright JS, ${searchCount} Gemini Search)`,
       `- **Updated rates/penalties:** ${updatedCount}`,
+      `- **AI extraction & grounding:** ${apiKey ? "enabled" : "disabled"}`,
       "",
-      "| Bank | Rate URL | Penalty URL | Updated | Observed % |",
-      "| --- | --- | --- | --- | --- |",
-      ...results.map(r => `| ${r.name} | ${r.rateStatus} | ${r.penaltyStatus} | ${r.updated ? "Yes" : "No"} | ${r.candidates || "—"} |`)
+      "| Bank | Source Tier | Fetch Status | Updated | Senior | General | Penalty |",
+      "| --- | --- | --- | --- | --- | --- | --- |",
+      ...results.map(
+        r =>
+          `| ${r.name} | ${r.method} | ${r.rateStatus}${r.aiError ? ` (${r.aiError.slice(0, 40)})` : ""} | ${r.updated ? "Yes" : "No"} | ${formatPct(r.bankRef.senior_rate)} | ${formatPct(r.bankRef.general_rate)} | ${r.bankRef.penalty || "—"} |`
+      )
     ];
     fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n") + "\n", "utf8");
   }

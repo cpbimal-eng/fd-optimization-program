@@ -23,9 +23,17 @@ jobs:
         with:
           node-version: 20
 
+      - name: 🌐 Setup Headless Chromium (Playwright)
+        run: |
+          mkdir -p /tmp/pw
+          npm install --prefix /tmp/pw --no-save playwright
+          PLAYWRIGHT_BROWSERS_PATH=/tmp/pw-browsers /tmp/pw/node_modules/.bin/playwright install chromium --with-deps
+
       - name: 🔄 Verify & Sync 44 RBI Banks (Rates & Penalties)
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          NODE_PATH: /tmp/pw/node_modules
+          PLAYWRIGHT_BROWSERS_PATH: /tmp/pw-browsers
         run: node daily_bank_sync.js
 
       - name: 🚀 Commit Updated Bank Data & Rebuild GitHub Pages
