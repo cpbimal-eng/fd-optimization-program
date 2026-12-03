@@ -1185,181 +1185,154 @@ function formatInr(val) {
 }
 
 // ============================================================================
-// DYNAMIC MULTI-BANK SPLIT ALLOCATOR
+// DYNAMIC PORTFOLIO-AWARE MULTI-BANK SPLIT ALLOCATOR
 // ============================================================================
 
-function getDynamicDicgcSplit(amount, rankedBanks, holderName, accountMode = state.accountMode, bankSplitLimit = state.bankSplitLimit) {
+function getOrderedCapacitySlots(rankedBanks, accountMode) {
+  const slots = [];
+  if (accountMode === "joint") {
+    // Round 1: Spread across distinct top banks in Joint capacity first (never stacking in one bank prematurely)
+    rankedBanks.forEach(b => slots.push({ bankObj: b, mode: "Joint", labelBank: `${b.bank} (Joint)` }));
+    // Round 2: Pair top banks with 1 Single capacity slot (at most 1 Joint + 1 Single per bank)
+    rankedBanks.slice(0, 8).forEach(b => slots.push({ bankObj: b, mode: "Single", labelBank: b.bank }));
+  } else {
+    // Single mode: Strictly 1 Single slot per distinct RBI bank across all 44 banks
+    rankedBanks.forEach(b => slots.push({ bankObj: b, mode: "Single", labelBank: b.bank }));
+  }
+  return slots;
+}
+
+function getDynamicDicgcSplit(
+  amount,
+  rankedBanks,
+  holderName,
+  accountMode = state.accountMode,
+  bankSplitLimit = state.bankSplitLimit,
+  dicgcUsed = null,
+  commitAllocation = false
+) {
   const DICGC_CAP = 500000;
   const cleanHolder = (holderName || state.customerName || "Primary Investor").trim();
   const isJointMode = accountMode === "joint";
   const singleCapLabel = `${cleanHolder} Single`;
   const jointCapLabel = `${cleanHolder} & Spouse Joint`;
+  const usedTracker = dicgcUsed || {};
+
+  const getAvail = (bankName, mode) => {
+    const key = `${bankName}::${mode}`;
+    return Math.max(0, DICGC_CAP - (usedTracker[key] || 0));
+  };
+
+  const addUsed = (bankName, mode, val) => {
+    if (!commitAllocation) return;
+    const key = `${bankName}::${mode}`;
+    usedTracker[key] = (usedTracker[key] || 0) + val;
+  };
 
   const allocations = [];
   let remaining = amount;
   let uninsuredAmount = 0;
 
-  const isAuto = bankSplitLimit === "auto";
-  const requestedN = isAuto
-    ? Math.min(rankedBanks.length, Math.max(1, Math.ceil(amount / (isJointMode ? DICGC_CAP * 2 : DICGC_CAP))))
-    : Math.min(rankedBanks.length, Math.max(1, parseInt(bankSplitLimit, 10) || 1));
+  if (bankSplitLimit === "auto") {
+    const slots = getOrderedCapacitySlots(rankedBanks, accountMode);
 
-  const chosenBanks = rankedBanks.slice(0, requestedN);
-
-  if (isAuto) {
-    let bIdx = 0;
-    while (remaining > 0) {
-      const bankObj = chosenBanks[bIdx % chosenBanks.length] || rankedBanks[bIdx % rankedBanks.length];
-      if (isJointMode) {
-        if (amount <= DICGC_CAP) {
-          allocations.push({
-            bank: bankObj.bank,
-            rate: bankObj.rate,
-            tenure: bankObj.tenure,
-            amount: remaining,
-            capacity: jointCapLabel,
-            shortMode: "Joint"
-          });
-          remaining = 0;
-        } else {
-          const singleSlice = Math.min(remaining, DICGC_CAP);
-          allocations.push({
-            bank: bankObj.bank,
-            rate: bankObj.rate,
-            tenure: bankObj.tenure,
-            amount: singleSlice,
-            capacity: singleCapLabel,
-            shortMode: "Single"
-          });
-          remaining -= singleSlice;
-
-          if (remaining > 0) {
-            const jointSlice = Math.min(remaining, DICGC_CAP);
-            allocations.push({
-              bank: `${bankObj.bank} (Joint)`,
-              rate: bankObj.rate,
-              tenure: bankObj.tenure,
-              amount: jointSlice,
-              capacity: jointCapLabel,
-              shortMode: "Joint"
-            });
-            remaining -= jointSlice;
-          }
-        }
-      } else {
-        const alloc = Math.min(remaining, DICGC_CAP);
+    // If deposit fits under ₹5L, pick the highest-ranked distinct bank with enough remaining DICGC room
+    if (amount <= DICGC_CAP) {
+      const wholeFit = slots.find(s => getAvail(s.bankObj.bank, s.mode) >= amount);
+      if (wholeFit) {
         allocations.push({
-          bank: bankObj.bank,
-          rate: bankObj.rate,
-          tenure: bankObj.tenure,
-          amount: alloc,
-          capacity: singleCapLabel,
-          shortMode: "Single"
+          bank: wholeFit.labelBank,
+          rate: wholeFit.bankObj.rate,
+          tenure: wholeFit.bankObj.tenure,
+          amount,
+          capacity: wholeFit.mode === "Joint" ? jointCapLabel : singleCapLabel
         });
-        remaining -= alloc;
+        addUsed(wholeFit.bankObj.bank, wholeFit.mode, amount);
+        remaining = 0;
       }
-      bIdx++;
+    }
+
+    // For > ₹5L (or when no single slot holds the full chunk), split cleanly across slots with remaining room
+    for (let i = 0; i < slots.length && remaining > 0; i++) {
+      const s = slots[i];
+      const avail = getAvail(s.bankObj.bank, s.mode);
+      if (avail <= 0) continue;
+      const take = Math.min(remaining, avail);
+      allocations.push({
+        bank: s.labelBank,
+        rate: s.bankObj.rate,
+        tenure: s.bankObj.tenure,
+        amount: take,
+        capacity: s.mode === "Joint" ? jointCapLabel : singleCapLabel
+      });
+      addUsed(s.bankObj.bank, s.mode, take);
+      remaining -= take;
+    }
+
+    // Fallback if portfolio exceeds total DICGC slots across all 44 banks
+    if (remaining > 0) {
+      uninsuredAmount += remaining;
+      const fallbackBank = rankedBanks[0];
+      allocations.push({
+        bank: isJointMode ? `${fallbackBank.bank} (Joint)` : fallbackBank.bank,
+        rate: fallbackBank.rate,
+        tenure: fallbackBank.tenure,
+        amount: remaining,
+        capacity: isJointMode ? jointCapLabel : singleCapLabel
+      });
+      remaining = 0;
     }
   } else {
-    const maxInsuredCapacity = requestedN * (isJointMode ? DICGC_CAP * 2 : DICGC_CAP);
+    // Explicit bank split count N (1, 2, 3, 4, or 5)
+    const requestedN = Math.min(rankedBanks.length, Math.max(1, parseInt(bankSplitLimit, 10) || 1));
+    const chosenBanks = rankedBanks.slice(0, requestedN);
+    const baseChunk = Math.floor(amount / requestedN);
+    let remOdd = amount - baseChunk * requestedN;
 
-    if (amount <= maxInsuredCapacity) {
+    for (let i = 0; i < requestedN; i++) {
+      const b = chosenBanks[i];
+      const bankTotal = baseChunk + (remOdd > 0 ? 1 : 0);
+      if (remOdd > 0) remOdd--;
+
       if (!isJointMode) {
-        const minPerBank = amount >= requestedN * 50000 ? 50000 : Math.floor(amount / requestedN);
-        let extraPool = amount - minPerBank * requestedN;
-
-        for (let i = 0; i < requestedN; i++) {
-          const b = chosenBanks[i];
-          const headroom = DICGC_CAP - minPerBank;
-          const add = Math.min(extraPool, headroom);
-          extraPool -= add;
-          const slice = minPerBank + add;
-          if (slice > 0) {
-            allocations.push({
-              bank: b.bank,
-              rate: b.rate,
-              tenure: b.tenure,
-              amount: slice,
-              capacity: singleCapLabel,
-              shortMode: "Single"
-            });
-          }
+        allocations.push({
+          bank: b.bank,
+          rate: b.rate,
+          tenure: b.tenure,
+          amount: bankTotal,
+          capacity: singleCapLabel
+        });
+        addUsed(b.bank, "Single", bankTotal);
+        if (bankTotal > DICGC_CAP) {
+          uninsuredAmount += (bankTotal - DICGC_CAP);
         }
       } else {
-        if (amount <= requestedN * DICGC_CAP) {
-          const minPerBank = amount >= requestedN * 50000 ? 50000 : Math.floor(amount / requestedN);
-          let extraPool = amount - minPerBank * requestedN;
-          for (let i = 0; i < requestedN; i++) {
-            const b = chosenBanks[i];
-            const headroom = DICGC_CAP - minPerBank;
-            const add = Math.min(extraPool, headroom);
-            extraPool -= add;
-            const slice = minPerBank + add;
-            if (slice > 0) {
-              allocations.push({
-                bank: `${b.bank} (Joint)`,
-                rate: b.rate,
-                tenure: b.tenure,
-                amount: slice,
-                capacity: jointCapLabel,
-                shortMode: "Joint"
-              });
-            }
-          }
+        if (bankTotal <= DICGC_CAP) {
+          allocations.push({
+            bank: `${b.bank} (Joint)`,
+            rate: b.rate,
+            tenure: b.tenure,
+            amount: bankTotal,
+            capacity: jointCapLabel
+          });
+          addUsed(b.bank, "Joint", bankTotal);
+        } else if (bankTotal <= DICGC_CAP * 2) {
+          // 1 Single (₹5L) + 1 Joint (remainder <= ₹5L) -> 100% DICGC Insured
+          const singlePart = DICGC_CAP;
+          const jointPart = bankTotal - DICGC_CAP;
+          allocations.push({ bank: b.bank, rate: b.rate, tenure: b.tenure, amount: singlePart, capacity: singleCapLabel });
+          allocations.push({ bank: `${b.bank} (Joint)`, rate: b.rate, tenure: b.tenure, amount: jointPart, capacity: jointCapLabel });
+          addUsed(b.bank, "Single", singlePart);
+          addUsed(b.bank, "Joint", jointPart);
         } else {
-          for (let i = 0; i < requestedN; i++) {
-            const b = chosenBanks[i];
-            const sSlice = Math.min(remaining, DICGC_CAP);
-            if (sSlice > 0) {
-              allocations.push({
-                bank: b.bank,
-                rate: b.rate,
-                tenure: b.tenure,
-                amount: sSlice,
-                capacity: singleCapLabel,
-                shortMode: "Single"
-              });
-              remaining -= sSlice;
-            }
-          }
-          for (let i = 0; i < requestedN && remaining > 0; i++) {
-            const b = chosenBanks[i];
-            const jSlice = Math.min(remaining, DICGC_CAP);
-            allocations.push({
-              bank: `${b.bank} (Joint)`,
-              rate: b.rate,
-              tenure: b.tenure,
-              amount: jSlice,
-              capacity: jointCapLabel,
-              shortMode: "Joint"
-            });
-            remaining -= jSlice;
-          }
-        }
-      }
-    } else {
-      uninsuredAmount = amount - maxInsuredCapacity;
-      const baseChunk = Math.floor(amount / requestedN);
-      let remOdd = amount - baseChunk * requestedN;
-
-      for (let i = 0; i < requestedN; i++) {
-        const b = chosenBanks[i];
-        const bankTotal = baseChunk + (remOdd > 0 ? 1 : 0);
-        if (remOdd > 0) remOdd--;
-
-        if (isJointMode && bankTotal > DICGC_CAP) {
+          // Exceeds ₹10L Joint+Single capacity for this bank
           const singlePart = Math.ceil(bankTotal / 2);
           const jointPart = bankTotal - singlePart;
           allocations.push({ bank: b.bank, rate: b.rate, tenure: b.tenure, amount: singlePart, capacity: singleCapLabel });
           allocations.push({ bank: `${b.bank} (Joint)`, rate: b.rate, tenure: b.tenure, amount: jointPart, capacity: jointCapLabel });
-        } else {
-          allocations.push({
-            bank: isJointMode ? `${b.bank} (Joint)` : b.bank,
-            rate: b.rate,
-            tenure: b.tenure,
-            amount: bankTotal,
-            capacity: isJointMode ? jointCapLabel : singleCapLabel
-          });
+          addUsed(b.bank, "Single", singlePart);
+          addUsed(b.bank, "Joint", jointPart);
+          uninsuredAmount += (bankTotal - DICGC_CAP * 2);
         }
       }
     }
@@ -1395,6 +1368,7 @@ function runOptimization() {
   const sec2BreakMove = [];
   const sec3Verify = [];
   const sec4Retain = [];
+  const dicgcUsed = {}; // Tracks cumulative ₹ allocated per (Bank::Single/Joint) across the portfolio
 
   let totalReallocatedPrincipal = 0;
   let totalNetGain = 0;
@@ -1438,10 +1412,10 @@ function runOptimization() {
     }
 
     const holderBase = (item.depositFirstName || state.customerName || "Primary Investor").trim();
-    const splitPlan = getDynamicDicgcSplit(item.amount, rankedBanks, holderBase, state.accountMode, state.bankSplitLimit);
 
-    // 1. SECTION 1: OVERDUE / ALREADY MATURED
+    // 1. SECTION 1: OVERDUE / ALREADY MATURED (Commit to portfolio-wide DICGC tracker)
     if (matDate <= execDate || (item.maturityStatus && item.maturityStatus.toLowerCase().includes("matured"))) {
+      const splitPlan = getDynamicDicgcSplit(item.amount, rankedBanks, holderBase, state.accountMode, state.bankSplitLimit, dicgcUsed, true);
       const targetDays = 666;
       const targetRate = splitPlan.rate;
       const idleGain = item.amount * (targetRate - 0.03) * (targetDays / 365);
@@ -1503,11 +1477,16 @@ function runOptimization() {
 
     const penaltyCost = item.amount * penaltyRate * (elapsedDays / 365);
     const statusQuoRemainingInterest = item.amount * (item.interestRate / 100) * (remainingDays / 365);
-    const targetRate = splitPlan.rate;
+
+    // Preview split plan first without committing DICGC tracker
+    const previewPlan = getDynamicDicgcSplit(item.amount, rankedBanks, holderBase, state.accountMode, state.bankSplitLimit, dicgcUsed, false);
+    const targetRate = previewPlan.rate;
     const newExpectedInterest = item.amount * targetRate * (remainingDays / 365);
     const netGain = newExpectedInterest - statusQuoRemainingInterest - penaltyCost;
 
     if (netGain >= 1500) {
+      // Passes hurdle! Now commit allocation into portfolio-wide DICGC tracker
+      const splitPlan = getDynamicDicgcSplit(item.amount, rankedBanks, holderBase, state.accountMode, state.bankSplitLimit, dicgcUsed, true);
       totalReallocatedPrincipal += item.amount;
       totalNetGain += netGain;
       totalUninsured += splitPlan.uninsuredAmount;
@@ -1516,7 +1495,7 @@ function runOptimization() {
       const isTypoDate = item.maturityDate.startsWith("2030") || item.maturityDate.startsWith("2031");
 
       const splitNote = splitPlan.allocations.length > 1
-        ? ` Split across ${splitPlan.allocations.length} allocation${splitPlan.allocations.length > 1 ? "s" : ""}: ${splitPlan.allocations.map(a => `${a.bank} (${formatInr(a.amount)})`).join(" + ")}.`
+        ? ` Split across ${splitPlan.allocations.length} allocations: ${splitPlan.allocations.map(a => `${a.bank} (${formatInr(a.amount)})`).join(" + ")}.`
         : "";
 
       sec2BreakMove.push({
@@ -1546,6 +1525,13 @@ function runOptimization() {
   });
 
   sec2BreakMove.sort((a, b) => b.gain - a.gain);
+
+  // Portfolio-wide DICGC limit check across all committed bank-capacity buckets
+  let cumulativeUninsured = 0;
+  Object.values(dicgcUsed).forEach(amt => {
+    if (amt > 500000) cumulativeUninsured += (amt - 500000);
+  });
+  totalUninsured = Math.max(totalUninsured, cumulativeUninsured);
 
   state.analysisResults = {
     totalReallocatedPrincipal,
