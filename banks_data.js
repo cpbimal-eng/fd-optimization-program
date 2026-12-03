@@ -57,7 +57,7 @@ const RBI_BANKS = [
         "nri_rate": 0.079,
         "tenure": "666 Days / 1000 Days",
         "tenure_url": "https://www.utkarsh.bank/interest-rates",
-        "last_verified": "2026-12-03T17:21:38.945Z"
+        "last_verified": "2026-12-03T20:38:43.298Z"
     },
     {
         "name": "Suryoday Small Finance Bank",
@@ -77,7 +77,7 @@ const RBI_BANKS = [
         "nri_rate": 0.079,
         "tenure": "2 Years 1 Day to 3 Years",
         "tenure_url": "https://suryoday.bank.in/deposits/fixed-deposits",
-        "last_verified": "2026-12-03T17:21:38.945Z"
+        "last_verified": "2026-12-03T20:38:43.298Z"
     },
     {
         "name": "DCB Bank",
@@ -217,7 +217,7 @@ const RBI_BANKS = [
         "nri_rate": 0.074,
         "tenure": "500 Days",
         "tenure_url": "https://bandhanbank.com/rates-charges",
-        "last_verified": "2026-12-03T17:21:38.945Z"
+        "last_verified": "2026-12-03T20:38:43.298Z"
     },
     {
         "name": "IndusInd Bank",
@@ -237,7 +237,7 @@ const RBI_BANKS = [
         "nri_rate": 0.074,
         "tenure": "1 Year to 2 Years",
         "tenure_url": "https://www.indusind.com/in/en/personal/rates.html",
-        "last_verified": "2026-12-03T17:21:38.945Z"
+        "last_verified": "2026-12-03T20:38:43.298Z"
     },
     {
         "name": "North East Small Finance Bank",
@@ -337,7 +337,7 @@ const RBI_BANKS = [
         "nri_rate": 0.0715,
         "tenure": "400 Days",
         "tenure_url": "https://www.federalbank.co.in/deposit-rate",
-        "last_verified": "2026-12-03T17:21:38.945Z"
+        "last_verified": "2026-12-03T20:38:43.298Z"
     },
     {
         "name": "IDFC FIRST Bank",
@@ -357,7 +357,7 @@ const RBI_BANKS = [
         "nri_rate": 0.0715,
         "tenure": "500 Days",
         "tenure_url": "https://www.idfcfirstbank.com/interest-rate",
-        "last_verified": "2026-12-03T17:21:38.945Z"
+        "last_verified": "2026-12-03T20:38:43.298Z"
     },
     {
         "name": "Karur Vysya Bank",
@@ -497,7 +497,7 @@ const RBI_BANKS = [
         "nri_rate": 0.071,
         "tenure": "18 Months to < 21 Months",
         "tenure_url": "https://www.hdfc.bank.in/fixed-deposit/fd-interest-rate",
-        "last_verified": "2026-12-03T17:21:38.945Z"
+        "last_verified": "2026-12-03T20:38:43.298Z"
     },
     {
         "name": "IDBI Bank",
@@ -537,7 +537,7 @@ const RBI_BANKS = [
         "nri_rate": 0.071,
         "tenure": "390 Days to < 23 Months",
         "tenure_url": "https://www.kotak.com/en/personal-banking/deposits/fixed-deposit/fixed-deposit-interest-rate.html",
-        "last_verified": "2026-12-03T17:21:38.945Z"
+        "last_verified": "2026-12-03T20:38:43.298Z"
     },
     {
         "name": "South Indian Bank",
@@ -717,7 +717,7 @@ const RBI_BANKS = [
         "nri_rate": 0.071,
         "tenure": "15 Months to < 18 Months",
         "tenure_url": "https://www.icicibank.com/personal-banking/deposits/fixed-deposit/fd-interest-rates",
-        "last_verified": "2026-12-03T17:21:38.945Z"
+        "last_verified": "2026-12-03T20:38:43.298Z"
     },
     {
         "name": "Indian Bank",
@@ -730,14 +730,14 @@ const RBI_BANKS = [
         "notes": "Verified 7.25% p.a. for Senior Citizens on 400 Days (Ind Super 400D). CRISIL AAA PSU stability.",
         "penalty": "1.00%",
         "penalty_url": "https://www.indianbank.in/terms-and-conditions",
-        "conditions": "IF premature closure -> 1.00% penalty on card rate for period run; IF closed < 7 days -> no interest.",
-        "senior_rate": 0.0725,
-        "general_rate": 0.0675,
-        "nro_rate": 0.0675,
-        "nri_rate": 0.071,
-        "tenure": "400 Days (Ind Super)",
+        "conditions": "IF closed < 7 days -> no interest; IF retained >= 181 days (up to Rs. 5L) -> no penalty; ELSE 1.00% penalty on card rate for period run.",
+        "senior_rate": 0.067,
+        "general_rate": 0.062,
+        "nro_rate": 0.062,
+        "nri_rate": 0.062,
+        "tenure": "Above 1 year to less than 2 years",
         "tenure_url": "https://www.indianbank.in/departments/deposit-rates/",
-        "last_verified": "2026-12-03T17:06:20.209Z"
+        "last_verified": "2026-12-03T20:38:43.298Z"
     },
     {
         "name": "Nainital Bank",
@@ -797,7 +797,7 @@ const RBI_BANKS = [
         "nri_rate": 0.071,
         "tenure": "400 Days (Amrit Kalash)",
         "tenure_url": "https://sbi.co.in/web/interest-rates/deposit-rates/retail-domestic-term-deposits",
-        "last_verified": "2026-12-03T17:21:38.945Z"
+        "last_verified": "2026-12-03T20:38:43.298Z"
     },
     {
         "name": "Union Bank of India",
