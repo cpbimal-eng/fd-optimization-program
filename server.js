@@ -8,7 +8,7 @@ const PORT = process.env.PORT || 3000;
 const DB_PATH = process.env.DB_PATH || path.join(__dirname, 'data', 'rates.db');
 
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '15mb' }));
 app.use(express.static(path.join(__dirname)));
 
 // Ensure database directory exists
@@ -123,6 +123,49 @@ app.post('/api/sync', (req, res) => {
     res.json({ success: true, result });
   } catch (err) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+// Built-in SMTP email endpoint with PDF attachment
+app.get('/api/email-status', (req, res) => {
+  const configured = Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
+  res.json({ configured });
+});
+
+app.post('/api/send-email', async (req, res) => {
+  try {
+    const { to, subject, text, pdfBase64, filename } = req.body || {};
+    if (!to || typeof to !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to.trim())) {
+      return res.status(400).json({ error: 'Valid recipient email address is required.' });
+    }
+    const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_FROM } = process.env;
+    if (!SMTP_HOST || !SMTP_USER || !SMTP_PASS) {
+      return res.status(503).json({
+        error: 'SMTP is not configured on the server (set SMTP_HOST, SMTP_USER, and SMTP_PASS).'
+      });
+    }
+    const nodemailer = require('nodemailer');
+    const port = parseInt(SMTP_PORT || '587', 10);
+    const transporter = nodemailer.createTransport({
+      host: SMTP_HOST,
+      port,
+      secure: port === 465,
+      auth: { user: SMTP_USER, pass: SMTP_PASS }
+    });
+    const mailOptions = {
+      from: SMTP_FROM || SMTP_USER,
+      to: to.trim(),
+      subject: subject || 'FD Optimization Program — Action Checklist',
+      text: text || 'Please find attached your FD checklist.pdf report.',
+      attachments: pdfBase64
+        ? [{ filename: filename || 'FD checklist.pdf', content: Buffer.from(pdfBase64, 'base64'), contentType: 'application/pdf' }]
+        : []
+    };
+    const info = await transporter.sendMail(mailOptions);
+    res.json({ success: true, messageId: info.messageId });
+  } catch (err) {
+    console.error('Email send error:', err);
+    res.status(500).json({ error: err.message || 'Failed to send email' });
   }
 });
 

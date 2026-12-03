@@ -3834,6 +3834,43 @@ function printReport() {
   window.print();
 }
 
+const EMAIL_ENGINE_STORAGE_KEY = "fd_email_engine_config_v1";
+
+function loadEmailEngineConfig() {
+  try {
+    const raw = localStorage.getItem(EMAIL_ENGINE_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function saveEmailEngineConfigFromInputs() {
+  const cfg = {
+    backendUrl: (document.getElementById("emailBackendUrlInput")?.value || "").trim(),
+    serviceId: (document.getElementById("emailjsServiceIdInput")?.value || "").trim(),
+    templateId: (document.getElementById("emailjsTemplateIdInput")?.value || "").trim(),
+    publicKey: (document.getElementById("emailjsPublicKeyInput")?.value || "").trim()
+  };
+  try {
+    localStorage.setItem(EMAIL_ENGINE_STORAGE_KEY, JSON.stringify(cfg));
+  } catch (_) {}
+  return cfg;
+}
+
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const result = String(reader.result || "");
+      const idx = result.indexOf(",");
+      resolve(idx >= 0 ? result.slice(idx + 1) : result);
+    };
+    reader.onerror = () => reject(new Error("Failed to read PDF blob"));
+    reader.readAsDataURL(blob);
+  });
+}
+
 function closeEmailModal() {
   const modal = document.getElementById("emailReportModal");
   if (modal) modal.style.display = "none";
@@ -3851,6 +3888,16 @@ function emailReport() {
   const statusEl = document.getElementById("emailModalStatus");
   if (!modal || !input) return;
 
+  const saved = loadEmailEngineConfig();
+  const backendEl = document.getElementById("emailBackendUrlInput");
+  const srvEl = document.getElementById("emailjsServiceIdInput");
+  const tplEl = document.getElementById("emailjsTemplateIdInput");
+  const pubEl = document.getElementById("emailjsPublicKeyInput");
+  if (backendEl) backendEl.value = saved.backendUrl || "";
+  if (srvEl) srvEl.value = saved.serviceId || "";
+  if (tplEl) tplEl.value = saved.templateId || "";
+  if (pubEl) pubEl.value = saved.publicKey || "";
+
   if (statusEl) {
     statusEl.style.display = "none";
     statusEl.textContent = "";
@@ -3867,22 +3914,28 @@ async function sendEmailWithPdf(recipientEmail) {
     return;
   }
 
+  const engineCfg = saveEmailEngineConfigFromInputs();
   const sendBtn = document.getElementById("btnSendEmailReport");
   const statusEl = document.getElementById("emailModalStatus");
-  const setStatus = (msg, isError = false) => {
+  const setStatus = (msg, tone = "info") => {
     if (!statusEl) return;
     statusEl.style.display = "block";
-    statusEl.style.background = isError ? "#FEF2F2" : "#EFF6FF";
-    statusEl.style.color = isError ? "#991B1B" : "#1E3A8A";
-    statusEl.style.borderColor = isError ? "#FECACA" : "#BFDBFE";
+    const styles = {
+      info: { bg: "#EFF6FF", fg: "#1E3A8A", bd: "#BFDBFE" },
+      success: { bg: "#ECFDF5", fg: "#065F46", bd: "#6EE7B7" },
+      error: { bg: "#FEF2F2", fg: "#991B1B", bd: "#FECACA" }
+    }[tone] || { bg: "#EFF6FF", fg: "#1E3A8A", bd: "#BFDBFE" };
+    statusEl.style.background = styles.bg;
+    statusEl.style.color = styles.fg;
+    statusEl.style.borderColor = styles.bd;
     statusEl.textContent = msg;
   };
 
   if (sendBtn) {
     sendBtn.disabled = true;
-    sendBtn.textContent = "Preparing PDF...";
+    sendBtn.textContent = "Sending...";
   }
-  setStatus("Generating FD checklist.pdf...");
+  setStatus("Generating FD checklist.pdf...", "info");
 
   try {
     const localizedCat = getCategoryLabel(state.fdType);
@@ -3894,34 +3947,73 @@ async function sendEmailWithPdf(recipientEmail) {
       fmt("emailNetGain", { gain: formatInr(res.totalNetGain) }),
       fmt("emailTotalCap", { amt: formatInr(res.totalReallocatedPrincipal) }),
       "",
-      "Please find the attached FD checklist.pdf report.",
+      "Please find attached your FD checklist.pdf report.",
       t("emailGeneratedBy")
     ].join("\n");
 
     let pdfBlob = null;
+    let pdfBase64 = "";
     if (typeof html2pdf !== "undefined") {
       pdfBlob = await html2pdf().set(cfg.opt).from(cfg.pdfSource).outputPdf("blob");
+      pdfBase64 = await blobToBase64(pdfBlob);
     }
 
-    if (pdfBlob && navigator.canShare) {
-      const pdfFile = new File([pdfBlob], "FD checklist.pdf", { type: "application/pdf" });
-      if (navigator.canShare({ files: [pdfFile] })) {
-        try {
-          await navigator.share({
-            files: [pdfFile],
-            title: reportTitle,
-            text: `Recipient: ${recipientEmail}\n\n${summaryText}`
-          });
-          setStatus(`Share dialog opened with FD checklist.pdf attached for ${recipientEmail}.`);
-          return;
-        } catch (shareErr) {
-          if (shareErr && shareErr.name === "AbortError") {
-            setStatus("Share cancelled.");
-            return;
-          }
-        }
+    // 1. Try built-in Express /api/send-email (configured URL or same-origin non-GitHub-Pages server)
+    const isStaticHost = location.protocol === "file:" || location.hostname.endsWith("github.io");
+    const backendEndpoint = engineCfg.backendUrl || (!isStaticHost ? "/api/send-email" : "");
+    if (backendEndpoint) {
+      setStatus(`Sending FD checklist.pdf to ${recipientEmail}...`, "info");
+      const apiRes = await fetch(backendEndpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          to: recipientEmail,
+          subject: reportTitle,
+          text: summaryText,
+          pdfBase64,
+          filename: "FD checklist.pdf"
+        })
+      });
+      const apiData = await apiRes.json().catch(() => ({}));
+      if (apiRes.ok && apiData.success) {
+        setStatus(`Email with FD checklist.pdf attached has been sent to ${recipientEmail}.`, "success");
+        return;
+      }
+      if (engineCfg.backendUrl) {
+        throw new Error(apiData.error || `Backend returned HTTP ${apiRes.status}`);
       }
     }
+
+    // 2. Try EmailJS API directly in-browser (no external mail app)
+    if (engineCfg.serviceId && engineCfg.templateId && engineCfg.publicKey) {
+      setStatus(`Sending report to ${recipientEmail} via EmailJS...`, "info");
+      const ejsRes = await fetch("https://api.emailjs.com/api/v1.0/email/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          service_id: engineCfg.serviceId,
+          template_id: engineCfg.templateId,
+          user_id: engineCfg.publicKey,
+          template_params: {
+            to_email: recipientEmail,
+            subject: reportTitle,
+            message: summaryText,
+            pdf_filename: "FD checklist.pdf",
+            content: pdfBase64 ? `data:application/pdf;base64,${pdfBase64}` : ""
+          }
+        })
+      });
+      if (!ejsRes.ok) {
+        const errText = await ejsRes.text().catch(() => "");
+        throw new Error(errText || `EmailJS returned HTTP ${ejsRes.status}`);
+      }
+      setStatus(`Email sent directly to ${recipientEmail} via EmailJS.`, "success");
+      return;
+    }
+
+    // 3. Not configured yet on static hosting: expand one-time Email Engine Settings & save PDF locally
+    const cfgBox = document.getElementById("emailEngineConfigBox");
+    if (cfgBox) cfgBox.open = true;
 
     if (pdfBlob) {
       const blobUrl = URL.createObjectURL(pdfBlob);
@@ -3934,16 +4026,10 @@ async function sendEmailWithPdf(recipientEmail) {
       setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
     }
 
-    const mailLink = document.createElement("a");
-    mailLink.href = `mailto:${encodeURIComponent(recipientEmail)}?subject=${encodeURIComponent(reportTitle)}&body=${encodeURIComponent(summaryText)}`;
-    document.body.appendChild(mailLink);
-    mailLink.click();
-    document.body.removeChild(mailLink);
-
-    setStatus(`FD checklist.pdf has been downloaded and your email draft to ${recipientEmail} has been opened. Note: static web pages cannot auto-attach files via mailto:, so attach the downloaded FD checklist.pdf before sending.`);
+    setStatus("One-time setup needed to send directly without an external email app: enter your EmailJS credentials or Backend API URL in Email Engine Settings below and click Send again. (FD checklist.pdf was downloaded for you in the meantime.)", "info");
   } catch (err) {
     console.error("Email PDF error:", err);
-    setStatus("Could not generate PDF for email: " + (err && err.message ? err.message : "Unknown error"), true);
+    setStatus("Could not send email: " + (err && err.message ? err.message : "Unknown error"), "error");
   } finally {
     if (sendBtn) {
       sendBtn.disabled = false;
