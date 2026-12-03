@@ -128,12 +128,12 @@
         <div class="form-group">
           <label class="form-label" for="bankSplitSelect">Bank Split Option <span class="req">*</span></label>
           <select id="bankSplitSelect" class="form-select m3-select-elevated">
-            <option value="auto" selected>Maximum benefits with any number of banks</option>
             <option value="1">Split with one bank</option>
             <option value="2">Split with two banks</option>
             <option value="3">Split with three banks</option>
             <option value="4">Split with four banks</option>
             <option value="5">Split with five banks</option>
+            <option value="auto" selected>Maximum benefits with any number of banks (Recommended)</option>
           </select>
           <small class="card-subtitle" id="splitStrategyHint">Automatically splits across top-rated banks within ₹5L DICGC safety limits.</small>
         </div>
@@ -156,7 +156,7 @@
         <input type="radio" name="ingestionOption" id="radioOptionUpload" value="upload" checked>
         <div class="m3-radio-content">
           <div class="m3-radio-title">📂 Upload Excel File</div>
-          <div class="m3-radio-desc">Download template, fill your FDs, and upload</div>
+          <div class="m3-radio-desc">Upload existing file or download template to fill</div>
         </div>
       </label>
       <label class="m3-radio-card" id="labelOptionManual">
@@ -168,18 +168,8 @@
       </label>
     </div>
 
-    <!-- TAB 1: EXCEL TEMPLATE DOWNLOAD & UPLOAD (ZERO FORMAT TABLES SHOWN) -->
+    <!-- TAB 1: UPLOAD EXCEL FILE (ASKS EXISTING VS TEMPLATE ON CLICK; ZERO FORMAT TABLES) -->
     <div id="uploadTabContent">
-      <div class="m3-template-callout">
-        <div class="m3-template-info">
-          <div class="m3-template-title">Step 1: Download Blank Excel Template</div>
-          <div class="m3-template-desc">Fill in your FD details in Excel (no real account numbers needed), save, and upload below.</div>
-        </div>
-        <button type="button" class="btn btn-tonal-secondary" id="btnDownloadExcelTemplate">
-          📥 Download Excel Template (.xlsx)
-        </button>
-      </div>
-
       <!-- Attached File Indicator Card -->
       <div id="attachedFileCard" class="attached-card" style="display: none;">
         <div class="attached-card-left">
@@ -191,19 +181,19 @@
           </div>
         </div>
         <div class="attached-card-actions">
-          <button type="button" class="btn btn-outline" id="btnReplaceFile">🔄 Replace File</button>
+          <button type="button" class="btn btn-outline" id="btnReplaceFile">📂 Upload File</button>
           <button type="button" class="btn btn-danger-tonal" id="btnDeleteFile">🗑️ Remove</button>
         </div>
       </div>
 
-      <!-- Step 2: Upload Drop Zone -->
+      <!-- Clean Upload Drop Zone -->
       <div class="compact-upload-bar" id="dropZone">
         <input type="file" id="fileInput" accept=".xlsx, .xls, .csv, .json" style="display: none;">
         <div class="compact-upload-icon">☁️</div>
         <div class="compact-upload-text">
-          <strong>Step 2: Drag &amp; drop your filled Excel file here</strong>, or click Browse (.xlsx, .xls, .csv)
+          <strong>Click "Upload Excel File" or drag &amp; drop here</strong> (.xlsx, .xls, .csv)
         </div>
-        <button type="button" class="btn btn-primary" id="btnBrowseFile">📂 Browse File</button>
+        <button type="button" class="btn btn-primary" id="btnBrowseFile">📂 Upload Excel File</button>
       </div>
 
       <div class="upload-status-line" id="fileStatusText">
@@ -347,6 +337,51 @@
     </div>
   </div>
 
+</div>
+
+<!-- MODAL: EXCEL UPLOAD CHOICE (EXISTING FILE VS TEMPLATE DOWNLOAD) -->
+<div class="modal-overlay" id="uploadChoiceModal">
+  <div class="m3-choice-dialog">
+    <div class="m3-choice-head">
+      <div>
+        <div class="m3-choice-title">📂 Upload Excel File</div>
+        <div class="m3-choice-subtitle">Choose whether to upload your existing file or download a blank template first</div>
+      </div>
+      <button type="button" class="btn-close-modal" id="btnCloseUploadChoice" style="color: var(--m3-on-surface-variant);">&times;</button>
+    </div>
+
+    <div class="m3-choice-body">
+      <button type="button" class="m3-choice-option-card" id="btnChoiceUploadExisting">
+        <div class="m3-choice-icon" style="background: var(--m3-primary-container); color: var(--m3-on-primary-container);">📄</div>
+        <div class="m3-choice-text">
+          <div class="m3-choice-opt-title">Upload an Existing File</div>
+          <div class="m3-choice-opt-desc">Select an Excel (.xlsx / .xls) or CSV file you already have on your device</div>
+        </div>
+        <span class="m3-choice-arrow">→</span>
+      </button>
+
+      <button type="button" class="m3-choice-option-card" id="btnChoiceDownloadTemplate">
+        <div class="m3-choice-icon" style="background: var(--m3-secondary-container); color: var(--m3-on-secondary-container);">📥</div>
+        <div class="m3-choice-text">
+          <div class="m3-choice-opt-title">Download Template, Fill &amp; Then Upload</div>
+          <div class="m3-choice-opt-desc">Download our blank Excel template, enter your FD details, save it, and upload it back</div>
+        </div>
+        <span class="m3-choice-arrow">→</span>
+      </button>
+
+      <!-- Shown cleanly right after template is downloaded -->
+      <div id="templateDownloadedStep" class="m3-template-downloaded-box" style="display: none;">
+        <div style="font-weight: 800; color: #065F46; margin-bottom: 4px;">✅ Template Downloaded (FD_Portfolio_Template.xlsx)</div>
+        <p style="font-size: 13px; color: #047857; margin-bottom: 12px;">
+          Open the downloaded Excel file, fill in your FDs, save it, and click below to upload it.
+        </p>
+        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+          <button type="button" class="btn btn-primary" id="btnUploadFilledTemplate">📂 Upload Filled Excel File</button>
+          <button type="button" class="btn btn-outline" id="btnUploadChoiceDone">Fill Later</button>
+        </div>
+      </div>
+    </div>
+  </div>
 </div>
 
 <!-- MODAL: HIGH-FIDELITY PDF VIEWER -->

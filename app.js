@@ -206,12 +206,21 @@ function initEventListeners() {
 
   const radioOptionUpload = document.getElementById("radioOptionUpload");
   const radioOptionManual = document.getElementById("radioOptionManual");
+  const labelOptionUpload = document.getElementById("labelOptionUpload");
   const dropZone = document.getElementById("dropZone");
   const fileInput = document.getElementById("fileInput");
   const btnBrowseFile = document.getElementById("btnBrowseFile");
   const btnReplaceFile = document.getElementById("btnReplaceFile");
   const btnDeleteFile = document.getElementById("btnDeleteFile");
-  const btnDownloadExcelTemplate = document.getElementById("btnDownloadExcelTemplate");
+
+  // Upload Choice Modal elements
+  const uploadChoiceModal = document.getElementById("uploadChoiceModal");
+  const btnCloseUploadChoice = document.getElementById("btnCloseUploadChoice");
+  const btnChoiceUploadExisting = document.getElementById("btnChoiceUploadExisting");
+  const btnChoiceDownloadTemplate = document.getElementById("btnChoiceDownloadTemplate");
+  const templateDownloadedStep = document.getElementById("templateDownloadedStep");
+  const btnUploadFilledTemplate = document.getElementById("btnUploadFilledTemplate");
+  const btnUploadChoiceDone = document.getElementById("btnUploadChoiceDone");
 
   const btnAddRow = document.getElementById("btnAddRow");
   const btnClearRows = document.getElementById("btnClearRows");
@@ -406,6 +415,24 @@ function initEventListeners() {
     validateAllRequired();
   };
 
+  // Upload Choice Prompt Modal helpers
+  const openUploadChoiceModal = () => {
+    if (!uploadChoiceModal) return;
+    if (templateDownloadedStep) templateDownloadedStep.style.display = "none";
+    uploadChoiceModal.style.display = "flex";
+  };
+  const closeUploadChoiceModal = () => {
+    if (uploadChoiceModal) uploadChoiceModal.style.display = "none";
+  };
+
+  if (labelOptionUpload) {
+    labelOptionUpload.addEventListener("click", (e) => {
+      // Prevent duplicate triggers from synthetic label-to-input click
+      if (e.target === radioOptionUpload && uploadChoiceModal && uploadChoiceModal.style.display === "flex") return;
+      setIngestionMode("upload");
+      openUploadChoiceModal();
+    });
+  }
   if (radioOptionUpload) {
     radioOptionUpload.addEventListener("change", () => {
       if (radioOptionUpload.checked) setIngestionMode("upload");
@@ -417,25 +444,48 @@ function initEventListeners() {
     });
   }
 
-  // Download Fillable Excel Template (.xlsx)
-  if (btnDownloadExcelTemplate) {
-    btnDownloadExcelTemplate.addEventListener("click", (e) => {
-      e.stopPropagation();
-      downloadExcelTemplate();
+  // Choice 1: Upload Existing File -> opens file picker
+  if (btnChoiceUploadExisting) {
+    btnChoiceUploadExisting.addEventListener("click", () => {
+      closeUploadChoiceModal();
+      if (fileInput) { fileInput.value = ""; fileInput.click(); }
     });
   }
 
-  // File Upload & Dropzone
+  // Choice 2: Download Template, Fill & Upload -> downloads .xlsx and reveals Upload Filled button
+  if (btnChoiceDownloadTemplate) {
+    btnChoiceDownloadTemplate.addEventListener("click", () => {
+      downloadExcelTemplate();
+      if (templateDownloadedStep) templateDownloadedStep.style.display = "block";
+    });
+  }
+
+  if (btnUploadFilledTemplate) {
+    btnUploadFilledTemplate.addEventListener("click", () => {
+      closeUploadChoiceModal();
+      if (fileInput) { fileInput.value = ""; fileInput.click(); }
+    });
+  }
+
+  if (btnCloseUploadChoice) btnCloseUploadChoice.addEventListener("click", closeUploadChoiceModal);
+  if (btnUploadChoiceDone) btnUploadChoiceDone.addEventListener("click", closeUploadChoiceModal);
+  if (uploadChoiceModal) {
+    uploadChoiceModal.addEventListener("click", (e) => {
+      if (e.target === uploadChoiceModal) closeUploadChoiceModal();
+    });
+  }
+
+  // File Upload & Dropzone triggers also prompt the choice cleanly
   if (btnBrowseFile) {
     btnBrowseFile.addEventListener("click", (e) => {
       e.stopPropagation();
-      if (fileInput) fileInput.click();
+      openUploadChoiceModal();
     });
   }
   if (btnReplaceFile) {
     btnReplaceFile.addEventListener("click", (e) => {
       e.stopPropagation();
-      if (fileInput) fileInput.click();
+      openUploadChoiceModal();
     });
   }
   if (btnDeleteFile) {
@@ -444,7 +494,7 @@ function initEventListeners() {
   if (dropZone) {
     dropZone.addEventListener("click", (e) => {
       if (e.target !== fileInput && e.target !== btnBrowseFile) {
-        if (fileInput) fileInput.click();
+        openUploadChoiceModal();
       }
     });
     dropZone.addEventListener("dragover", (e) => {
