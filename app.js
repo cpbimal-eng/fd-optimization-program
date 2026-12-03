@@ -1916,6 +1916,129 @@ function getCategoryRateForBank(bankObj, fdType) {
   return bankObj.general_rate || 0.07;
 }
 
+const BANK_NAME_ALIASES = {
+  "sbi": "state bank of india",
+  "bob": "bank of baroda",
+  "boi": "bank of india",
+  "pnb": "punjab national bank",
+  "iob": "indian overseas bank",
+  "psb": "punjab & sind bank",
+  "kvb": "karur vysya bank",
+  "tmb": "tamilnad mercantile bank",
+  "csb": "csb bank",
+  "cub": "city union bank",
+  "sib": "south indian bank",
+  "dcb": "dcb bank",
+  "rbl": "rbl bank",
+  "yes": "yes bank",
+  "hdfc": "hdfc bank",
+  "icici": "icici bank",
+  "axis": "axis bank",
+  "idbi": "idbi bank",
+  "kotak": "kotak mahindra bank",
+  "indusind": "indusind bank",
+  "federal": "federal bank",
+  "bandhan": "bandhan bank",
+  "canara": "canara bank",
+  "idfc": "idfc first bank",
+  "ujjivan": "ujjivan small finance bank",
+  "utkarsh": "utkarsh small finance bank",
+  "unity": "unity small finance bank",
+  "suryoday": "suryoday small finance bank",
+  "equitas": "equitas small finance bank",
+  "esaf": "esaf small finance bank",
+  "jana": "jana small finance bank",
+  "au": "au small finance bank"
+};
+
+function findRbiBankRecord(companyName) {
+  if (typeof RBI_BANKS === "undefined" || !Array.isArray(RBI_BANKS) || !companyName) return null;
+  const normalized = companyName.trim().toLowerCase().replace(/\s+/g, " ");
+  const aliased = BANK_NAME_ALIASES[normalized] || normalized;
+
+  const exact = RBI_BANKS.find(b => b.name && b.name.toLowerCase() === aliased);
+  if (exact) return exact;
+
+  return RBI_BANKS.find(b => {
+    const bankLower = (b.name || "").toLowerCase();
+    return bankLower.includes(aliased) || aliased.includes(bankLower.replace(/\s+(small finance )?bank$/i, ""));
+  }) || null;
+}
+
+function getPrematurePenaltyRate(companyName, amount, elapsedDays, originalTenureDays, fdType) {
+  const bankObj = findRbiBankRecord(companyName);
+  const penaltyStr = (bankObj && bankObj.penalty ? bankObj.penalty : "").toLowerCase();
+  const condStr = (bankObj && bankObj.conditions ? bankObj.conditions : "").toLowerCase();
+
+  if (bankObj && penaltyStr) {
+    // Held-duration tiered rules (e.g. Ujjivan: 0% held > 6m, 0.75% < 6m; Kotak: 0.50% <= 180d, 1.00% > 180d)
+    if (penaltyStr.includes("held > 6m") || condStr.includes("held > 6 months")) {
+      const shortMatch = condStr.match(/<\s*6\s*months?\s*->\s*(\d+(?:\.\d+)?)\s*%/);
+      const shortRate = shortMatch ? parseFloat(shortMatch[1]) / 100 : 0.0075;
+      return elapsedDays > 180 ? 0.0 : shortRate;
+    }
+    if (condStr.includes("held <= 180")) {
+      const earlyMatch = condStr.match(/<=\s*180\s*days?\s*->\s*(\d+(?:\.\d+)?)\s*%/);
+      const lateMatch = condStr.match(/>\s*180\s*days?\s*->\s*(\d+(?:\.\d+)?)\s*%/);
+      return elapsedDays <= 180
+        ? (earlyMatch ? parseFloat(earlyMatch[1]) / 100 : 0.005)
+        : (lateMatch ? parseFloat(lateMatch[1]) / 100 : 0.01);
+    }
+
+    // Senior-citizen waiver rules (e.g. YES, RBL, IndusInd >= 12m)
+    if (penaltyStr.includes("sr. citizen") || condStr.includes("senior citizen")) {
+      if (fdType === "senior citizen FD") {
+        if (condStr.includes(">= 12 months") || penaltyStr.includes(">=12m")) {
+          return originalTenureDays >= 365 ? 0.0 : 0.01;
+        }
+        return 0.0;
+      }
+      if (condStr.includes("< 182d")) {
+        return elapsedDays < 182 ? 0.005 : 0.01;
+      }
+      return 0.01;
+    }
+
+    // Amount-threshold rules (e.g. SBI <= ₹5,00,000 -> 0.50%, > ₹5,00,000 -> 1.00%)
+    if (condStr.includes("5,00,000") || condStr.includes("5l")) {
+      const lowMatch = condStr.match(/<=.*?->\s*(\d+(?:\.\d+)?)\s*%/);
+      const highMatch = condStr.match(/>.*?->\s*(\d+(?:\.\d+)?)\s*%/);
+      return amount <= 500000
+        ? (lowMatch ? parseFloat(lowMatch[1]) / 100 : 0.005)
+        : (highMatch ? parseFloat(highMatch[1]) / 100 : 0.01);
+    }
+
+    // Tenure-threshold rules (e.g. ICICI < 1 year -> 0.50%, >= 1 year -> 1.00%)
+    if (condStr.includes("tenure < 1 year")) {
+      const shortMatch = condStr.match(/<\s*1\s*year\s*->\s*(\d+(?:\.\d+)?)\s*%/);
+      const longMatch = condStr.match(/>=\s*1\s*year\s*->\s*(\d+(?:\.\d+)?)\s*%/);
+      return originalTenureDays < 365
+        ? (shortMatch ? parseFloat(shortMatch[1]) / 100 : 0.005)
+        : (longMatch ? parseFloat(longMatch[1]) / 100 : 0.01);
+    }
+
+    // Direct single-rate penalty synced in banks_data.js (e.g. "0.50%", "1.00%", "0%")
+    const pctMatch = penaltyStr.match(/(\d+(?:\.\d+)?)\s*%/);
+    if (pctMatch) {
+      const parsed = parseFloat(pctMatch[1]) / 100;
+      if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 0.05) return parsed;
+    }
+  }
+
+  // Fallback heuristic when a custom bank is not in RBI_BANKS
+  const compUpper = (companyName || "").toUpperCase();
+  if (fdType === "senior citizen FD") {
+    if (compUpper.includes("YES") || compUpper.includes("RBL") || compUpper.includes("INDUSIND")) return 0.0;
+    if (compUpper.includes("UJJIVAN")) return elapsedDays > 180 ? 0.0 : 0.0075;
+    if (compUpper.includes("DCB")) return 0.005;
+    if (compUpper.includes("SBI") || compUpper.includes("STATE BANK OF INDIA")) return amount <= 500000 ? 0.005 : 0.01;
+  } else {
+    if (compUpper.includes("DCB")) return 0.005;
+    if ((compUpper.includes("SBI") || compUpper.includes("STATE BANK OF INDIA")) && amount <= 500000) return 0.005;
+  }
+  return 0.01;
+}
+
 function getRankedTargetBanks(fdType = state.fdType) {
   const sourceList = (typeof RBI_BANKS !== "undefined" && Array.isArray(RBI_BANKS) && RBI_BANKS.length > 0)
     ? RBI_BANKS
@@ -3382,26 +3505,20 @@ function runOptimization() {
 
     const elapsedDays = Math.max(1, Math.round((execDate - startDate) / 86400000));
     const remainingDays = Math.max(1, Math.round((matDate - execDate) / 86400000));
+    const originalTenureDays = Math.max(1, Math.round((matDate - startDate) / 86400000));
 
     if (remainingDays <= 15) {
       sec4Retain.push({ ...item, reason: `Matures naturally in ${remainingDays} days; hold to maturity with 0% penalty` });
       return;
     }
 
-    let penaltyRate = 0.01;
-    const compUpper = item.companyName.toUpperCase();
-
-    if (state.fdType === "senior citizen FD") {
-      if (compUpper.includes("YES")) penaltyRate = 0.0;
-      else if (compUpper.includes("RBL")) penaltyRate = 0.0;
-      else if (compUpper.includes("INDUSIND")) penaltyRate = 0.0;
-      else if (compUpper.includes("UJJIVAN")) penaltyRate = elapsedDays > 180 ? 0.0 : 0.0075;
-      else if (compUpper.includes("DCB")) penaltyRate = 0.005;
-      else if (compUpper.includes("SBI") || compUpper.includes("STATE BANK OF INDIA")) penaltyRate = item.amount <= 500000 ? 0.005 : 0.01;
-    } else {
-      if (compUpper.includes("DCB")) penaltyRate = 0.005;
-      else if ((compUpper.includes("SBI") || compUpper.includes("STATE BANK OF INDIA")) && item.amount <= 500000) penaltyRate = 0.005;
-    }
+    const penaltyRate = getPrematurePenaltyRate(
+      item.companyName,
+      item.amount,
+      elapsedDays,
+      originalTenureDays,
+      state.fdType
+    );
 
     const penaltyCost = item.amount * penaltyRate * (elapsedDays / 365);
     const statusQuoRemainingInterest = item.amount * (item.interestRate / 100) * (remainingDays / 365);

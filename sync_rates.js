@@ -1,6 +1,11 @@
 const path = require('path');
 const fs = require('fs');
 
+function parsePenaltyPercent(penaltyText, fallback) {
+  const match = String(penaltyText || '').match(/(\d+(?:\.\d+)?)\s*%/);
+  return match ? parseFloat(match[1]) : fallback;
+}
+
 function syncDatabase(customDbPath) {
   const DB_PATH = customDbPath || process.env.DB_PATH || path.join(__dirname, 'data', 'rates.db');
   console.log(`[2:00 AM Cron] Starting daily RBI bank rate sync on SQLite: ${DB_PATH}`);
@@ -22,17 +27,17 @@ function syncDatabase(customDbPath) {
     throw new Error('banks_data.js not found');
   }
 
-  const fileContent = fs.readFileSync(banksDataPath, 'utf8');
-  const match = fileContent.match(/const\s+RBI_BANKS\s*=\s*(\[[\s\S]*?\]);/);
-  if (!match) {
-    throw new Error('Could not parse RBI_BANKS data');
+  delete require.cache[require.resolve(banksDataPath)];
+  const banks = require(banksDataPath);
+  if (!Array.isArray(banks) || banks.length === 0) {
+    throw new Error('Could not load RBI_BANKS array from banks_data.js');
   }
 
-  const banks = eval(match[1]);
   const updateStmt = db.prepare(`
     INSERT INTO rbi_banks (bank_name, bank_type, senior_rate, general_rate, tenure_days, tenure_label, penalty_senior, penalty_general, dicgc_insured, last_verified)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(bank_name) DO UPDATE SET
+      bank_type = excluded.bank_type,
       senior_rate = excluded.senior_rate,
       general_rate = excluded.general_rate,
       tenure_days = excluded.tenure_days,
@@ -44,17 +49,26 @@ function syncDatabase(customDbPath) {
 
   const tx = db.transaction((items) => {
     for (const b of items) {
+      const penaltyLower = String(b.penalty || '').toLowerCase();
+      const condLower = String(b.conditions || '').toLowerCase();
+      const seniorPenalty = penaltyLower.includes('sr. citizen') || penaltyLower.startsWith('0%')
+        ? 0.0
+        : (typeof b.penalty_senior === 'number' ? b.penalty_senior : parsePenaltyPercent(b.penalty, 1.0));
+      const generalPenalty = condLower.includes('general depositor -> 1.00%') || penaltyLower.includes('sr. citizen')
+        ? 1.0
+        : (typeof b.penalty_general === 'number' ? b.penalty_general : parsePenaltyPercent(b.penalty, 1.0));
+
       updateStmt.run(
-        b.bank,
-        b.type || 'Scheduled Commercial Bank',
-        b.senior_max_rate || 8.0,
-        b.general_max_rate || 7.5,
+        b.name || b.bank,
+        b.category || b.type || 'Scheduled Commercial Bank',
+        typeof b.senior_rate === 'number' ? Number((b.senior_rate * 100).toFixed(2)) : (b.senior_max_rate || 8.0),
+        typeof b.general_rate === 'number' ? Number((b.general_rate * 100).toFixed(2)) : (b.general_max_rate || 7.5),
         b.max_tenure_days || 365,
-        b.max_tenure_label || '1 Year',
-        b.penalty_senior || 0.0,
-        b.penalty_general || 0.5,
+        b.tenure || b.max_tenure_label || '1 Year',
+        seniorPenalty,
+        generalPenalty,
         1,
-        now
+        b.last_verified || now
       );
     }
   });

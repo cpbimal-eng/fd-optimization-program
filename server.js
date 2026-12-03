@@ -59,35 +59,9 @@ function initDatabase() {
   if (count === 0) {
     console.log('Seeding initial 44 RBI-scheduled banks into SQLite...');
     try {
-      const banksDataPath = path.join(__dirname, 'banks_data.js');
-      if (fs.existsSync(banksDataPath)) {
-        const fileContent = fs.readFileSync(banksDataPath, 'utf8');
-        const match = fileContent.match(/const\s+RBI_BANKS\s*=\s*(\[[\s\S]*?\]);/);
-        if (match) {
-          const banks = eval(match[1]);
-          const insertStmt = db.prepare(`
-            INSERT OR REPLACE INTO rbi_banks 
-            (bank_name, bank_type, senior_rate, general_rate, tenure_days, tenure_label, penalty_senior, penalty_general, dicgc_insured, last_verified)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-          `);
-          const now = new Date().toISOString();
-          for (const b of banks) {
-            insertStmt.run(
-              b.bank,
-              b.type || 'Small Finance Bank',
-              b.senior_max_rate || 8.0,
-              b.general_max_rate || 7.5,
-              b.max_tenure_days || 365,
-              b.max_tenure_label || '1 Year',
-              b.penalty_senior || 0.0,
-              b.penalty_general || 0.5,
-              1,
-              now
-            );
-          }
-          console.log(`Successfully seeded ${banks.length} banks into SQLite.`);
-        }
-      }
+      const { syncDatabase } = require('./sync_rates');
+      const result = syncDatabase(DB_PATH);
+      console.log(`Successfully seeded ${result.banksCount} banks into SQLite.`);
     } catch (seedErr) {
       console.error('Error seeding SQLite data:', seedErr.message);
     }
