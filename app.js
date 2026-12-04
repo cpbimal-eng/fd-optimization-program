@@ -3,6 +3,14 @@
  * RBI-Scheduled Banks, Background CRISIL/CAR Strength Scoring & DICGC Optimization Engine
  */
 
+function getTodayLocalIso() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
 // Application State
 const state = {
   language: "en",
@@ -11,7 +19,7 @@ const state = {
   customerName: "",
   accountMode: "single", // "single" | "joint"
   bankSplitLimit: "auto", // "auto" | "1" | "2" | "3" | "4" | "5"
-  executionDate: new Date().toISOString().split("T")[0],
+  executionDate: getTodayLocalIso(),
   inputMode: "upload", // "upload" | "manual"
   portfolio: [],
   analysisResults: null
@@ -3012,11 +3020,13 @@ function renderManualTable() {
     return;
   }
 
+  const todayIso = getTodayLocalIso();
   state.portfolio.forEach((item, index) => {
     const tr = document.createElement("tr");
     const amtVal = (item.amount !== undefined && item.amount !== null && item.amount !== "") ? item.amount : "";
     const amtFormatted = amtVal !== "" ? formatIndianComma(amtVal) : "";
     const intVal = (item.interestRate !== undefined && item.interestRate !== null && item.interestRate !== "") ? item.interestRate : "";
+    const hasFutureStartDate = Boolean(item.startDate && item.startDate > todayIso);
     const hasDateMismatch = Boolean(item.startDate && item.maturityDate && new Date(item.maturityDate) <= new Date(item.startDate));
 
     tr.innerHTML = `
@@ -3052,8 +3062,11 @@ function renderManualTable() {
         </div>
       </td>
       <td>
-        <input type="date" class="data-table-input" value="${item.startDate || ""}" 
+        <input type="date" class="data-table-input ${hasFutureStartDate ? "input-date-error" : ""}"
+          max="${todayIso}"
+          value="${item.startDate || ""}"
           onchange="updateRowField(${index}, 'startDate', this.value)">
+        ${hasFutureStartDate ? `<div class="date-error-msg">⚠️ Must be &le; Today (${todayIso})</div>` : ""}
       </td>
       <td>
         <input type="date" class="data-table-input ${hasDateMismatch ? "input-date-error" : ""}" 
@@ -3134,9 +3147,20 @@ function validateAllRequired() {
     }
   }
 
+  const todayIso = getTodayLocalIso();
   if (state.inputMode === "upload") {
     if (!state.portfolio || state.portfolio.length === 0) {
       errors.push("Upload your filled Excel file (.xlsx / .csv), or switch to Enter Directly In-App.");
+    } else {
+      state.portfolio.forEach((item, idx) => {
+        const rowNum = idx + 1;
+        if (item.startDate && item.startDate > todayIso) {
+          errors.push(`Row #${rowNum}: Start Date must be equal to or less than today (${todayIso}).`);
+        }
+        if (item.startDate && item.maturityDate && new Date(item.maturityDate) <= new Date(item.startDate)) {
+          errors.push(`Row #${rowNum}: Maturity Date must be after Start Date.`);
+        }
+      });
     }
   } else {
     if (!state.portfolio || state.portfolio.length === 0) {
@@ -3152,6 +3176,10 @@ function validateAllRequired() {
         if (!item.maturityDate) missing.push("Maturity Date");
 
         if (missing.length > 0) errors.push(`Row #${rowNum}: Missing ${missing.join(", ")}`);
+
+        if (item.startDate && item.startDate > todayIso) {
+          errors.push(`Row #${rowNum}: Start Date must be equal to or less than today (${todayIso}).`);
+        }
 
         if (item.startDate && item.maturityDate && new Date(item.maturityDate) <= new Date(item.startDate)) {
           errors.push(`Row #${rowNum}: Maturity Date must be after Start Date.`);
