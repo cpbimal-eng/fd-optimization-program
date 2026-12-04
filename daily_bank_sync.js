@@ -73,10 +73,11 @@ function stripHtml(html) {
     .trim();
 }
 
-function extractRelevantFdText(rawText, maxLen = MAX_TEXT_LEN) {
+function extractRelevantFdText(rawText, maxLen = MAX_TEXT_LEN, focusRegex = null) {
   const clean = String(rawText || "").replace(/\s+/g, " ").trim();
   if (clean.length <= maxLen) return clean;
-  const match = clean.match(/fixed deposit|term deposit|domestic term|retail.*deposit|interest rate.*p\.a\.|senior citizen/i);
+  const pattern = focusRegex || /fixed deposit|term deposit|domestic term|retail.*deposit|interest rate.*p\.a\.|senior citizen/i;
+  const match = clean.match(pattern);
   if (!match || typeof match.index !== "number") {
     return clean.slice(0, maxLen);
   }
@@ -129,7 +130,7 @@ function getCandidateBankUrls(primaryUrl) {
   return [...new Set(urls)];
 }
 
-async function fetchPageText(url) {
+async function fetchPageText(url, focusRegex = null) {
   if (!url) return { ok: false, status: 0, text: "" };
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), REQUEST_TIMEOUT_MS);
@@ -149,7 +150,7 @@ async function fetchPageText(url) {
     });
     if (!res.ok) return { ok: false, status: res.status, text: "" };
     const html = await res.text();
-    const text = extractRelevantFdText(stripHtml(html), MAX_TEXT_LEN);
+    const text = extractRelevantFdText(stripHtml(html), MAX_TEXT_LEN, focusRegex);
     return {
       ok: true,
       status: res.status,
@@ -560,8 +561,9 @@ async function processDirectAndBrowser(bank, nowIso, apiKey) {
   let penaltyPage = ratePage;
   let penaltyOk = ratePage.ok;
   if (bank.penalty_url && bank.penalty_url !== bank.rate_url) {
+    const penaltyFocus = /premature withdrawal|premature closure|pre-closure|penal interest|without charging penalty|early withdrawal/i;
     for (const pUrl of getCandidateBankUrls(bank.penalty_url)) {
-      const directPenalty = await fetchPageText(pUrl);
+      const directPenalty = await fetchPageText(pUrl, penaltyFocus);
       if (directPenalty.ok && !isChallengeOrErrorPage(directPenalty.text) && directPenalty.text.length >= 200) {
         penaltyPage = directPenalty;
         penaltyOk = true;
@@ -625,6 +627,13 @@ async function fetchAggregatorCorpus() {
   return chunks.join("\n\n");
 }
 
+const BANK_ALIASES = {
+  "north east small finance bank": ["slice", "slice small finance", "slice sfb", "nesfb", "north east sfb"],
+  "jammu & kashmir bank": ["j k", "jk", "jammu and kashmir"],
+  "idfc first bank": ["idfc", "idfc first"],
+  "tamilnad mercantile bank": ["tmb", "tamilnad mercantile"]
+};
+
 function normalizeBankKey(name) {
   return String(name || "")
     .toLowerCase()
@@ -643,7 +652,9 @@ function matchBankItem(itemName, batch) {
   if (!normKey || normKey.length < 2) return undefined;
   return batch.find(b => {
     const bk = normalizeBankKey(b.bankRef.name);
-    return bk === normKey;
+    if (bk === normKey) return true;
+    const aliases = BANK_ALIASES[b.bankRef.name.toLowerCase()] || [];
+    return aliases.includes(normKey);
   });
 }
 
@@ -741,6 +752,26 @@ async function main() {
         }
       } catch (err) {
         item.aiError = sanitizeCell(err.message);
+      }
+    }
+
+    // Tier 4c: Second backoff retry for any stubborn stragglers (handles transient rate limits / rebranded names)
+    const finalStragglers = results.filter(r => r.needsFallback || r.bankRef.last_verified !== nowIso);
+    if (finalStragglers.length > 0) {
+      await sleep(6000);
+      for (const item of finalStragglers) {
+        try {
+          const parsed = await searchSingleWithGemini(item.bankRef, apiKey);
+          if (applyParsedData(item.bankRef, parsed, item)) {
+            item.bankRef.last_verified = nowIso;
+            item.method = "Gemini Search";
+            item.needsFallback = false;
+            delete item.aiError;
+            item.candidates = `${formatPct(item.bankRef.senior_rate)} / ${formatPct(item.bankRef.general_rate)}`;
+          }
+        } catch (err) {
+          item.aiError = sanitizeCell(err.message);
+        }
       }
     }
   }
