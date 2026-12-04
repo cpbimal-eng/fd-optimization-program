@@ -3,8 +3,7 @@
  */
 const DEFAULT_NOTIFY_EMAIL = "cpbimal@gmail.com";
 
-async function sendDailySyncNotificationEmail({ subject, text }) {
-  const to = (process.env.NOTIFY_EMAIL || DEFAULT_NOTIFY_EMAIL).trim();
+function resolveSmtpConfig() {
   const smtpUser = (
     process.env.SMTP_USER ||
     process.env.GMAIL_USER ||
@@ -17,8 +16,21 @@ async function sendDailySyncNotificationEmail({ subject, text }) {
   ).trim();
   const smtpPort = parseInt(process.env.SMTP_PORT || "465", 10) || 465;
   const smtpFrom = (process.env.SMTP_FROM || smtpUser).trim();
+  return {
+    configured: Boolean(smtpHost && smtpUser && smtpPass),
+    smtpHost,
+    smtpPort,
+    smtpUser,
+    smtpPass,
+    smtpFrom
+  };
+}
 
-  if (!smtpHost || !smtpUser || !smtpPass) {
+async function sendDailySyncNotificationEmail({ subject, text }) {
+  const to = (process.env.NOTIFY_EMAIL || DEFAULT_NOTIFY_EMAIL).trim();
+  const { configured, smtpHost, smtpPort, smtpUser, smtpPass, smtpFrom } = resolveSmtpConfig();
+
+  if (!configured) {
     const reason = "SMTP credentials not configured (set GMAIL_APP_PASSWORD or SMTP_HOST/SMTP_USER/SMTP_PASS)";
     console.warn(`Email notification skipped for ${to}: ${reason}`);
     return { status: "Skipped", to, reason };
@@ -54,4 +66,4 @@ async function sendDailySyncNotificationEmail({ subject, text }) {
   }
 }
 
-module.exports = { DEFAULT_NOTIFY_EMAIL, sendDailySyncNotificationEmail };
+module.exports = { DEFAULT_NOTIFY_EMAIL, resolveSmtpConfig, sendDailySyncNotificationEmail };

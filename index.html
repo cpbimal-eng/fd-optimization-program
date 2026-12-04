@@ -235,12 +235,12 @@
           <thead>
             <tr>
               <th style="width: 40px;">#</th>
-              <th style="min-width: 210px; width: 220px;" data-i18n="thBank">Bank Name</th>
-              <th style="min-width: 195px; width: 205px;" data-i18n="thAmount">Amount (₹)</th>
-              <th style="min-width: 118px; width: 122px;" data-i18n="thInt">Int %</th>
-              <th style="min-width: 145px; width: 150px;" data-i18n="thStart">Start Date</th>
-              <th style="min-width: 145px; width: 150px;" data-i18n="thMat">Maturity Date</th>
-              <th style="min-width: 145px; width: 150px;" data-i18n="thHolder">Holder Name</th>
+              <th style="min-width: 225px; width: 240px;" data-i18n="thBank">Bank Name<span class="th-subhint">(where you currently hold your FD)</span></th>
+              <th style="min-width: 200px; width: 210px;" data-i18n="thAmount">Amount (₹)<span class="th-subhint">(how much FD you are holding)</span></th>
+              <th style="min-width: 165px; width: 175px;" data-i18n="thInt">Int %<span class="th-subhint">(at what interest percentage you booked FD)</span></th>
+              <th style="min-width: 145px; width: 150px;" data-i18n="thStart">FD Start Date</th>
+              <th style="min-width: 145px; width: 150px;" data-i18n="thMat">FD Maturity Date</th>
+              <th style="min-width: 150px; width: 160px;" data-i18n="thHolder">FD Holder's Name</th>
               <th style="width: 45px;"></th>
             </tr>
           </thead>
@@ -442,16 +442,6 @@
     <form class="m3-choice-body" id="emailReportForm">
       <input type="email" id="emailRecipientInput" class="form-control" placeholder="name@example.com" required autocomplete="email" aria-label="Email address" style="width: 100%; padding: 12px 14px; font-size: 15px;">
       <div id="emailModalStatus" style="display: none; font-size: 13px; line-height: 1.45; padding: 10px 12px; border-radius: 10px; background: #EFF6FF; color: #1E3A8A; border: 1px solid #BFDBFE;"></div>
-      <details id="emailEngineConfigBox" style="font-size: 12.5px; color: #475569; border-top: 1px solid #E2E8F0; padding-top: 8px;">
-        <summary style="cursor: pointer; font-weight: 600; color: #1E3A8A;">⚙️ Email Engine Settings (one-time setup)</summary>
-        <div style="display: flex; flex-direction: column; gap: 8px; margin-top: 10px;">
-          <input type="url" id="emailBackendUrlInput" class="form-control" placeholder="Backend API URL (optional, e.g. https://your-app.onrender.com/api/send-email)" style="padding: 8px 10px; font-size: 12.5px;">
-          <div style="font-size: 11.5px; color: #64748B;">Or connect EmailJS (for GitHub Pages without a backend):</div>
-          <input type="text" id="emailjsServiceIdInput" class="form-control" placeholder="EmailJS Service ID (e.g. service_xxxxxx)" style="padding: 8px 10px; font-size: 12.5px;">
-          <input type="text" id="emailjsTemplateIdInput" class="form-control" placeholder="EmailJS Template ID (e.g. template_xxxxxx)" style="padding: 8px 10px; font-size: 12.5px;">
-          <input type="text" id="emailjsPublicKeyInput" class="form-control" placeholder="EmailJS Public Key" style="padding: 8px 10px; font-size: 12.5px;">
-        </div>
-      </details>
       <div style="display: flex; justify-content: flex-end; gap: 10px;">
         <button type="button" class="btn btn-outline" id="btnCancelEmailModal">Cancel</button>
         <button type="submit" class="btn btn-primary" id="btnSendEmailReport">Send</button>
@@ -502,50 +492,50 @@
     <div class="disclaimer-modal-body">
       <div class="welcome-simple-card">
         <div class="welcome-simple-badge" data-i18n="modalWhatAppDoesHeading">What This App Does For You</div>
-        <h3 class="popup-section-heading">Make Your Existing Indian Bank Fixed Deposits Earn More!</h3>
-        <p class="popup-lead-strong"><strong>Are your existing FDs giving you the best possible interest? Find out!</strong></p>
-        <p class="popup-paragraph">
+        <h3 class="popup-section-heading" data-i18n="popupMainHeading">Make Your Existing Indian Bank Fixed Deposits Earn More!</h3>
+        <p class="popup-lead-strong" data-i18n="popupLeadQuestion"><strong>Are your existing FDs giving you the best possible interest? Find out!</strong></p>
+        <p class="popup-paragraph" data-i18n="popupUploadIntro">
           Upload your existing FD details (without FD account numbers) using our downloadable Excel template or enter them manually. <strong>For your safety, FD account numbers are NOT required.</strong>
         </p>
-        <p class="popup-paragraph" style="margin-bottom: 6px;">Our Smart FD Optimizer helps you:</p>
+        <p class="popup-paragraph" style="margin-bottom: 6px;" data-i18n="popupOptimizerLead">Our Smart FD Optimizer helps you:</p>
         <ul class="popup-bullet-list">
-          <li><strong>Find Better Interest Rates:</strong> Identifies Indian banks governed by RBI offering higher interest rates.</li>
-          <li><strong>Check Before Breaking an FD:</strong> Calculates whether moving your existing FD to another bank is worthwhile, even after premature closure penalties.</li>
-          <li><strong>Know Your Exact Gain or Loss:</strong> Shows exactly how much additional interest you could earn or lose after accounting for penalties.</li>
-          <li><strong>Get Stay or Switch Guidance:</strong> Helps you decide whether to continue your existing FD or move it to another bank.</li>
-          <li><strong>Consider Safety:</strong> Takes applicable ₹5 lakh DICGC deposit insurance limits and bank safety factors into account.</li>
+          <li data-i18n="popupBullet1"><strong>Find Better Interest Rates:</strong> Identifies Indian banks governed by RBI offering higher interest rates.</li>
+          <li data-i18n="popupBullet2"><strong>Check Before Breaking an FD:</strong> Calculates whether moving your existing FD to another bank is worthwhile, even after premature closure penalties.</li>
+          <li data-i18n="popupBullet3"><strong>Know Your Exact Gain or Loss:</strong> Shows exactly how much additional interest you could earn or lose after accounting for penalties.</li>
+          <li data-i18n="popupBullet4"><strong>Get Stay or Switch Guidance:</strong> Helps you decide whether to continue your existing FD or move it to another bank.</li>
+          <li data-i18n="popupBullet5"><strong>Consider Safety:</strong> Takes applicable ₹5 lakh DICGC deposit insurance limits and bank safety factors into account.</li>
         </ul>
       </div>
 
       <div class="popup-info-card">
-        <h3 class="popup-section-heading">Your Privacy. Your Money. Your Decision.</h3>
+        <h3 class="popup-section-heading" data-i18n="popupPrivacyHeading">Your Privacy. Your Money. Your Decision.</h3>
         <ul class="popup-bullet-list">
-          <li>No FD account numbers, bank passwords or login credentials required.</li>
-          <li>Your details are used only for analysis and recommendations.</li>
-          <li>The application does not break or transfer your FDs or move your money.</li>
-          <li>It provides guidance only. <strong>The final decision is entirely yours.</strong></li>
+          <li data-i18n="popupPrivacy1">No FD account numbers, bank passwords or login credentials required.</li>
+          <li data-i18n="popupPrivacy2">Your details are used only for analysis and recommendations.</li>
+          <li data-i18n="popupPrivacy3">The application does not break or transfer your FDs or move your money.</li>
+          <li data-i18n="popupPrivacy4">It provides guidance only. <strong>The final decision is entirely yours.</strong></li>
         </ul>
       </div>
 
       <div class="popup-verify-card">
-        <h3 class="popup-section-heading">Important: Verify Before You Act</h3>
-        <p class="popup-paragraph">
+        <h3 class="popup-section-heading" data-i18n="popupVerifyHeading">Important: Verify Before You Act</h3>
+        <p class="popup-paragraph" data-i18n="popupVerifyP1">
           Before breaking your existing FD or transferring money to another bank, <strong>you must independently confirm the applicable interest rates, premature closure penalties and other terms directly with the concerned banks.</strong>
         </p>
-        <p class="popup-paragraph" style="margin-bottom: 0;">
+        <p class="popup-paragraph" style="margin-bottom: 0;" data-i18n="popupVerifyP2">
           Proceed with switching your FD only after verifying the details and being fully satisfied.
         </p>
       </div>
 
       <div class="disclaimer-box-legal">
-        <h3 class="popup-section-heading" style="color: #78350F;">Disclaimer</h3>
-        <p class="popup-paragraph">
+        <h3 class="popup-section-heading" style="color: #78350F;" data-i18n="popupDisclaimerHeading">Disclaimer</h3>
+        <p class="popup-paragraph" data-i18n="popupDisclaimerP1">
           This application provides information and guidance for comparison purposes only. It does not guarantee returns or take responsibility for any technical glitches, calculation errors, financial losses or other damages arising from decisions made based on its recommendations. All decisions and transactions are entirely your responsibility.
         </p>
-        <p class="popup-paragraph">
+        <p class="popup-paragraph" data-i18n="popupDisclaimerP2">
           <strong>Don't break your existing FD blindly. Calculate first, verify with the bank, compare and then decide!</strong>
         </p>
-        <p class="popup-tagline" style="margin-bottom: 0;"><em>Make your money work harder, with peace of mind.</em></p>
+        <p class="popup-tagline" style="margin-bottom: 0;" data-i18n="popupTagline"><em>Make your money work harder, with peace of mind.</em></p>
       </div>
     </div>
 

@@ -1133,6 +1133,17 @@ body {
   top: 0;
   z-index: 10;
   white-space: nowrap;
+  vertical-align: middle;
+}
+
+.th-subhint {
+  display: block;
+  font-size: 11px;
+  font-weight: 500;
+  color: #DCE4FF;
+  white-space: normal;
+  line-height: 1.25;
+  margin-top: 2px;
 }
 
 .data-table td {
