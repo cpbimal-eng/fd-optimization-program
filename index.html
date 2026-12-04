@@ -22,10 +22,14 @@
     <div class="hero-top-row">
       <div class="hero-branding">
         <div class="app-logo-badge">
-          <img src="logo.png" alt="B & B Innovations Logo" class="app-logo-img">
+          <img src="logo.png" alt="BB Innovators Logo" class="app-logo-img">
+          <div class="logo-brand-text">
+            <span class="logo-brand-top">BB</span>
+            <span class="logo-brand-bottom">Innovators</span>
+          </div>
         </div>
         <div class="hero-title-group">
-          <div class="brand-eyebrow-pill">B &amp; B Innovations</div>
+          <div class="designer-credit">Designed and developed by C.P. Bimal.</div>
           <h1 class="main-title" data-i18n="appTitle">FD Optimization Program</h1>
           <p class="hero-subtitle" data-i18n="appSubtitle">Smart Fixed Deposit Optimizer across 44 RBI-Scheduled Banks</p>
         </div>
@@ -231,12 +235,12 @@
           <thead>
             <tr>
               <th style="width: 40px;">#</th>
-              <th style="width: 220px;" data-i18n="thBank">Bank Name</th>
-              <th style="width: 175px;" data-i18n="thAmount">Amount (₹)</th>
-              <th style="width: 110px;" data-i18n="thInt">Int %</th>
-              <th style="width: 130px;" data-i18n="thStart">Start Date</th>
-              <th style="width: 135px;" data-i18n="thMat">Maturity Date</th>
-              <th style="width: 130px;" data-i18n="thHolder">Holder Name</th>
+              <th style="min-width: 210px; width: 220px;" data-i18n="thBank">Bank Name</th>
+              <th style="min-width: 195px; width: 205px;" data-i18n="thAmount">Amount (₹)</th>
+              <th style="min-width: 118px; width: 122px;" data-i18n="thInt">Int %</th>
+              <th style="min-width: 145px; width: 150px;" data-i18n="thStart">Start Date</th>
+              <th style="min-width: 145px; width: 150px;" data-i18n="thMat">Maturity Date</th>
+              <th style="min-width: 145px; width: 150px;" data-i18n="thHolder">Holder Name</th>
               <th style="width: 45px;"></th>
             </tr>
           </thead>
@@ -463,12 +467,16 @@
       <div class="modal-head-top-row">
         <div class="disclaimer-modal-title">
           <div class="modal-logo-badge">
-            <img src="logo.png" alt="B & B Innovations Logo" class="app-logo-img">
+            <img src="logo.png" alt="BB Innovators Logo" class="app-logo-img">
+            <div class="logo-brand-text logo-brand-text-sm">
+              <span class="logo-brand-top">BB</span>
+              <span class="logo-brand-bottom">Innovators</span>
+            </div>
           </div>
-          <div>
-            <div class="brand-eyebrow-pill" style="margin-bottom: 4px;">B &amp; B Innovations</div>
-            <div style="font-size: 17pt; font-weight: 800; letter-spacing: -0.3px;" data-i18n="appTitle">FD Optimization Program</div>
-            <div style="font-size: 13px; font-weight: 500; color: #E2E8F0; margin-top: 2px;" data-i18n="modalSubtitle">Simple, Safe Fixed Deposit Planning</div>
+          <div class="modal-title-text-col">
+            <div class="designer-credit" style="margin-bottom: 3px;">Designed and developed by C.P. Bimal.</div>
+            <div class="modal-app-title" data-i18n="appTitle">FD Optimization Program</div>
+            <div class="modal-app-subtitle" data-i18n="modalSubtitle">Simple, Safe Fixed Deposit Planning</div>
           </div>
         </div>
         <!-- LANGUAGE DROPDOWN ON OPENING SCREEN (DEFAULT: ENGLISH) -->
@@ -492,28 +500,59 @@
     </div>
     
     <div class="disclaimer-modal-body">
-      <!-- EXTREMELY SIMPLE PLAIN-ENGLISH SUMMARY AT THE VERY START -->
       <div class="welcome-simple-card">
-        <div class="welcome-simple-badge" data-i18n="simpleHeading">✨ What This App Does (In Simple Words)</div>
-        <p class="welcome-simple-headline" data-i18n="welcomeHeadline">
-          Earn more interest on your Fixed Deposits safely — without the guesswork.
+        <div class="welcome-simple-badge" data-i18n="modalWhatAppDoesHeading">What This App Does For You</div>
+        <h3 class="popup-section-heading">Make Your Existing Indian Bank Fixed Deposits Earn More!</h3>
+        <p class="popup-lead-strong"><strong>Are your existing FDs giving you the best possible interest? Find out!</strong></p>
+        <p class="popup-paragraph">
+          Upload your existing FD details (without FD account numbers) using our downloadable Excel template or enter them manually. <strong>For your safety, FD account numbers are NOT required.</strong>
         </p>
-        <p class="welcome-simple-desc" data-i18n="simpleText">
-          Earn higher interest on your Fixed Deposits with peace of mind. Upload our Excel template or enter your FDs below — this app automatically picks the safest, highest-paying Indian banks and splits large deposits within ₹5 Lakh government insurance limits.
+        <p class="popup-paragraph" style="margin-bottom: 6px;">Our Smart FD Optimizer helps you:</p>
+        <ul class="popup-bullet-list">
+          <li><strong>Find Better Interest Rates:</strong> Identifies Indian banks governed by RBI offering higher interest rates.</li>
+          <li><strong>Check Before Breaking an FD:</strong> Calculates whether moving your existing FD to another bank is worthwhile, even after premature closure penalties.</li>
+          <li><strong>Know Your Exact Gain or Loss:</strong> Shows exactly how much additional interest you could earn or lose after accounting for penalties.</li>
+          <li><strong>Get Stay or Switch Guidance:</strong> Helps you decide whether to continue your existing FD or move it to another bank.</li>
+          <li><strong>Consider Safety:</strong> Takes applicable ₹5 lakh DICGC deposit insurance limits and bank safety factors into account.</li>
+        </ul>
+      </div>
+
+      <div class="popup-info-card">
+        <h3 class="popup-section-heading">Your Privacy. Your Money. Your Decision.</h3>
+        <ul class="popup-bullet-list">
+          <li>No FD account numbers, bank passwords or login credentials required.</li>
+          <li>Your details are used only for analysis and recommendations.</li>
+          <li>The application does not break or transfer your FDs or move your money.</li>
+          <li>It provides guidance only. <strong>The final decision is entirely yours.</strong></li>
+        </ul>
+      </div>
+
+      <div class="popup-verify-card">
+        <h3 class="popup-section-heading">Important: Verify Before You Act</h3>
+        <p class="popup-paragraph">
+          Before breaking your existing FD or transferring money to another bank, <strong>you must independently confirm the applicable interest rates, premature closure penalties and other terms directly with the concerned banks.</strong>
+        </p>
+        <p class="popup-paragraph" style="margin-bottom: 0;">
+          Proceed with switching your FD only after verifying the details and being fully satisfied.
         </p>
       </div>
 
-      <!-- CONCISE EDUCATIONAL & PRIVACY NOTICE -->
-      <div class="disclaimer-box-legal" style="margin-top: 12px;">
-        <p data-i18n="legalEdu"><strong>Educational Guidance:</strong> Results are for guidance only. Always verify live rates and terms directly with your bank before breaking or opening an FD.</p>
-        <p style="margin-bottom: 0;" data-i18n="legalPrivacy"><strong>100% Private:</strong> Never enter real bank account numbers. All calculations run strictly inside your browser.</p>
+      <div class="disclaimer-box-legal">
+        <h3 class="popup-section-heading" style="color: #78350F;">Disclaimer</h3>
+        <p class="popup-paragraph">
+          This application provides information and guidance for comparison purposes only. It does not guarantee returns or take responsibility for any technical glitches, calculation errors, financial losses or other damages arising from decisions made based on its recommendations. All decisions and transactions are entirely your responsibility.
+        </p>
+        <p class="popup-paragraph">
+          <strong>Don't break your existing FD blindly. Calculate first, verify with the bank, compare and then decide!</strong>
+        </p>
+        <p class="popup-tagline" style="margin-bottom: 0;"><em>Make your money work harder, with peace of mind.</em></p>
       </div>
     </div>
 
     <div class="disclaimer-acknowledgement">
       <label class="disclaimer-checkbox-label" for="chkAcknowledgeDisclaimer">
         <input type="checkbox" id="chkAcknowledgeDisclaimer">
-        <span data-i18n="chkAcceptLabel">I understand this is for educational guidance and accept responsibility for my decisions.</span>
+        <span data-i18n="chkAcceptLabel">I have read and accept the verification requirement and disclaimer above, and take full responsibility for my decisions.</span>
       </label>
     </div>
 

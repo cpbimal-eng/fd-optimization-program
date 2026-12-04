@@ -1,5 +1,6 @@
 const path = require('path');
 const fs = require('fs');
+const { sendDailySyncNotificationEmail } = require('./email_notifier');
 
 function parsePenaltyPercent(penaltyText, fallback) {
   const match = String(penaltyText || '').match(/(\d+(?:\.\d+)?)\s*%/);
@@ -87,14 +88,29 @@ function syncDatabase(customDbPath) {
 
 // Allow CLI execution directly from Render Cron: `node sync_rates.js`
 if (require.main === module) {
-  try {
-    const result = syncDatabase();
-    console.log('Sync result:', JSON.stringify(result, null, 2));
-    process.exit(0);
-  } catch (err) {
-    console.error('Fatal sync error:', err);
-    process.exit(1);
-  }
+  (async () => {
+    try {
+      const result = syncDatabase();
+      console.log('Sync result:', JSON.stringify(result, null, 2));
+      const allBanksOk = result && result.status === 'success' && result.banksCount >= 44;
+      await sendDailySyncNotificationEmail({
+        subject: allBanksOk
+          ? 'The fetch was successful'
+          : `2:00 AM RBI Bank Rate Sync Incomplete (${result ? result.banksCount : 0}/44 banks)`,
+        text: allBanksOk
+          ? `2:00 AM IST SQLite Bank Rate & Penalty Sync completed successfully for all ${result.banksCount} RBI banks at ${result.timestamp}.`
+          : `SQLite bank sync did not reach all 44 banks. Result: ${JSON.stringify(result)}`
+      });
+      process.exit(0);
+    } catch (err) {
+      console.error('Fatal sync error:', err);
+      await sendDailySyncNotificationEmail({
+        subject: '2:00 AM RBI Bank Rate Sync Failed',
+        text: `2:00 AM IST SQLite Bank Rate & Penalty Sync failed.\n\nReason: ${err && err.message ? err.message : String(err)}`
+      }).catch(() => {});
+      process.exit(1);
+    }
+  })();
 }
 
 module.exports = { syncDatabase };

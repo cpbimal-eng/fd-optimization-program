@@ -9,6 +9,7 @@
  */
 const fs = require("fs");
 const path = require("path");
+const { sendDailySyncNotificationEmail } = require("./email_notifier");
 
 const BANKS_PATH = path.join(__dirname, "banks_data.js");
 const REQUEST_TIMEOUT_MS = 18000;
@@ -472,8 +473,84 @@ async function main() {
   const capturedCount = directCount + playwrightCount + searchCount;
   const updatedCount = results.filter(r => r.updated).length;
 
+  const failedBanks = results.filter(r => {
+    const b = r.bankRef || {};
+    const hasRates = isValidRate(b.senior_rate) && isValidRate(b.general_rate);
+    const hasPenalty = typeof b.penalty === "string" && b.penalty.trim().length > 0;
+    const penaltyFetchFailed =
+      r.method !== "Gemini Search" &&
+      b.penalty_url &&
+      b.penalty_url !== b.rate_url &&
+      String(r.penaltyStatus || "").startsWith("Unreachable");
+    return r.method === "Unreachable" || !hasRates || !hasPenalty || penaltyFetchFailed || Boolean(r.aiError);
+  });
+
+  const all44Successful = banks.length >= 44 && failedBanks.length === 0;
+  const istTime = new Date(nowIso).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
+
+  let emailSubject;
+  let emailBody;
+  if (all44Successful) {
+    emailSubject = "The fetch was successful";
+    emailBody = [
+      `2:00 AM IST RBI Bank Rate & Penalty Sync Report`,
+      `Completed at: ${istTime} IST (${nowIso})`,
+      ``,
+      `Status: All ${banks.length} RBI-scheduled banks' interest rates and premature withdrawal penalties were fetched and verified successfully.`,
+      `Source breakdown: ${directCount} Direct HTML, ${playwrightCount} Playwright JS, ${searchCount} Gemini Search.`,
+      `Rate/penalty updates applied: ${updatedCount}`,
+      ``,
+      ...results.map(
+        (r, i) =>
+          `${i + 1}. ${r.name} [${r.method}] — Senior: ${formatPct(r.bankRef.senior_rate)}, General: ${formatPct(r.bankRef.general_rate)}, Penalty: ${r.bankRef.penalty || "—"}`
+      )
+    ].join("\n");
+  } else {
+    const reasons = [];
+    if (banks.length < 44) {
+      reasons.push(`Expected 44 banks in banks_data.js, but found ${banks.length}.`);
+    }
+    if (!apiKey && fallbackTargets.length > 0) {
+      reasons.push(`GEMINI_API_KEY is not set, so Tier 3 Gemini Search fallback could not run for ${fallbackTargets.length} unreachable bank(s).`);
+    }
+    if (failedBanks.length > 0) {
+      reasons.push(`${failedBanks.length} of ${banks.length} bank(s) failed rate or penalty verification:`);
+      failedBanks.forEach(r => {
+        const b = r.bankRef || {};
+        const missingFields = [];
+        if (!isValidRate(b.senior_rate) || !isValidRate(b.general_rate)) missingFields.push("invalid/missing interest rates");
+        if (!b.penalty || !String(b.penalty).trim()) missingFields.push("missing penalty");
+        const detailParts = [
+          `Method: ${r.method}`,
+          `Rate fetch: ${r.rateStatus}`,
+          `Penalty fetch: ${r.penaltyStatus}`
+        ];
+        if (r.aiError) detailParts.push(`AI/Error: ${r.aiError}`);
+        if (missingFields.length > 0) detailParts.push(`Data issue: ${missingFields.join(", ")}`);
+        reasons.push(`- ${r.name}: ${detailParts.join(" | ")}`);
+      });
+    }
+
+    emailSubject = `2:00 AM RBI Bank Rate Fetch Incomplete (${banks.length - failedBanks.length}/${banks.length} banks)`;
+    emailBody = [
+      `2:00 AM IST RBI Bank Rate & Penalty Sync Report`,
+      `Completed at: ${istTime} IST (${nowIso})`,
+      ``,
+      `Status: The fetch was NOT fully successful across all 44 banks.`,
+      `Summary: ${capturedCount}/${banks.length} rate pages captured (${directCount} Direct HTML, ${playwrightCount} Playwright JS, ${searchCount} Gemini Search), ${failedBanks.length} bank(s) with issues.`,
+      ``,
+      `Reasons:`,
+      ...reasons
+    ].join("\n");
+  }
+
+  const emailResult = await sendDailySyncNotificationEmail({
+    subject: emailSubject,
+    text: emailBody
+  });
+
   console.log(
-    `Synced ${banks.length} banks at ${nowIso}: ${capturedCount}/${banks.length} captured (${directCount} direct, ${playwrightCount} Playwright, ${searchCount} Gemini Search), ${updatedCount} rate/penalty updates applied.`
+    `Synced ${banks.length} banks at ${nowIso}: ${capturedCount}/${banks.length} captured (${directCount} direct, ${playwrightCount} Playwright, ${searchCount} Gemini Search), ${updatedCount} rate/penalty updates applied. Email: ${emailResult.status}`
   );
 
   if (process.env.GITHUB_STEP_SUMMARY) {
@@ -482,6 +559,7 @@ async function main() {
       `- **Captured:** ${capturedCount}/${banks.length} banks (${directCount} Direct HTML, ${playwrightCount} Playwright JS, ${searchCount} Gemini Search)`,
       `- **Updated rates/penalties:** ${updatedCount}`,
       `- **AI extraction & grounding:** ${apiKey ? "enabled" : "disabled"}`,
+      `- **Email notification (${emailResult.to}):** ${emailResult.status}${emailResult.reason ? ` (${emailResult.reason})` : ""}`,
       "",
       "| Bank | Source Tier | Fetch Status | Updated | Senior | General | Penalty |",
       "| --- | --- | --- | --- | --- | --- | --- |",
@@ -494,7 +572,18 @@ async function main() {
   }
 }
 
-main().catch(err => {
+main().catch(async err => {
   console.error("Fatal sync error:", err);
+  await sendDailySyncNotificationEmail({
+    subject: "2:00 AM RBI Bank Rate Fetch Failed — Fatal Error",
+    text: [
+      `2:00 AM IST RBI Bank Rate & Penalty Sync Failed`,
+      `Timestamp: ${new Date().toISOString()}`,
+      ``,
+      `Failure Reason: ${err && err.message ? err.message : String(err)}`,
+      ``,
+      err && err.stack ? err.stack : ""
+    ].join("\n")
+  }).catch(() => {});
   process.exit(1);
 });
