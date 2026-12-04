@@ -14,13 +14,13 @@ function getTodayLocalIso() {
 // Application State
 const state = {
   language: "en",
-  fdType: "senior citizen FD",
-  dob: "1962-08-14",
+  fdType: "",
+  dob: "",
   customerName: "",
-  accountMode: "single", // "single" | "joint"
-  bankSplitLimit: "auto", // "auto" | "1" | "2" | "3" | "4" | "5"
+  accountMode: "", // "" | "single" | "joint"
+  bankSplitLimit: "", // "" | "auto" | "1" | "2" | "3" | "4" | "5"
   executionDate: getTodayLocalIso(),
-  inputMode: "upload", // "upload" | "manual"
+  inputMode: "", // "" | "upload" | "manual"
   portfolio: [],
   analysisResults: null
 };
@@ -2498,9 +2498,36 @@ function initEventListeners() {
   if (btnWipeSession) {
     btnWipeSession.addEventListener("click", () => {
       if (confirm("Reset and clear all current portfolio entries and results?")) {
+        state.fdType = "";
+        state.dob = "";
+        state.customerName = "";
+        state.accountMode = "";
+        state.bankSplitLimit = "";
+        state.inputMode = "";
         state.portfolio = [];
         state.analysisResults = null;
+
+        if (fdCategorySelect) fdCategorySelect.value = "";
+        if (customerDob) customerDob.value = "";
+        if (customerName) customerName.value = "";
+        if (radioAccountSingle) radioAccountSingle.checked = false;
+        if (radioAccountJoint) radioAccountJoint.checked = false;
+        document.getElementById("labelAccountSingle")?.classList.remove("active");
+        document.getElementById("labelAccountJoint")?.classList.remove("active");
+        if (bankSplitSelect) bankSplitSelect.value = "";
+        if (radioOptionUpload) radioOptionUpload.checked = false;
+        if (radioOptionManual) radioOptionManual.checked = false;
+        document.getElementById("labelOptionUpload")?.classList.remove("active");
+        document.getElementById("labelOptionManual")?.classList.remove("active");
+        const upTab = document.getElementById("uploadTabContent");
+        const manTab = document.getElementById("manualTabContent");
+        if (upTab) upTab.style.display = "none";
+        if (manTab) manTab.style.display = "none";
+
         deleteAttachedFile();
+        updateCategoryView();
+        updateStrategyHints();
+        updateDynamicPrompt();
         renderManualTable();
         updatePortfolioStats();
         validateAllRequired();
@@ -2552,6 +2579,7 @@ function initEventListeners() {
     if (lblJoint) lblJoint.classList.toggle("active", mode === "joint");
     updateStrategyHints();
     updateDynamicPrompt();
+    validateAllRequired();
     if (state.portfolio.length > 0 && state.analysisResults) {
       runOptimization();
     }
@@ -2574,6 +2602,7 @@ function initEventListeners() {
       state.bankSplitLimit = e.target.value;
       updateStrategyHints();
       updateDynamicPrompt();
+      validateAllRequired();
       if (state.portfolio.length > 0 && state.analysisResults) {
         runOptimization();
       }
@@ -2615,6 +2644,12 @@ function initEventListeners() {
 
   // Ingestion Method Toggle (Upload Excel vs Direct Entry)
   const setIngestionMode = (mode) => {
+    if (getStep1ValidationErrors().length > 0) {
+      if (radioOptionUpload) radioOptionUpload.checked = false;
+      if (radioOptionManual) radioOptionManual.checked = false;
+      validateAllRequired();
+      return;
+    }
     state.inputMode = mode;
     const up = document.getElementById("uploadTabContent");
     const man = document.getElementById("manualTabContent");
@@ -2627,7 +2662,7 @@ function initEventListeners() {
       if (lblMan) lblMan.classList.remove("active");
       if (up) up.style.display = "block";
       if (man) man.style.display = "none";
-    } else {
+    } else if (mode === "manual") {
       if (radioOptionManual) radioOptionManual.checked = true;
       if (lblMan) lblMan.classList.add("active");
       if (lblUp) lblUp.classList.remove("active");
@@ -2641,6 +2676,7 @@ function initEventListeners() {
 
   // Upload Choice Prompt Modal helpers
   const openUploadChoiceModal = () => {
+    if (getStep1ValidationErrors().length > 0) return;
     if (!uploadChoiceModal) return;
     if (templateDownloadedStep) templateDownloadedStep.style.display = "none";
     uploadChoiceModal.style.display = "flex";
@@ -2851,6 +2887,10 @@ function getSplitLabel(splitVal) {
 function updateStrategyHints() {
   const hintEl = document.getElementById("splitStrategyHint");
   if (!hintEl) return;
+  if (!state.accountMode || !state.bankSplitLimit) {
+    hintEl.textContent = "Select Account Mode and Bank Split Option above.";
+    return;
+  }
   const isJoint = state.accountMode === "joint";
 
   if (state.bankSplitLimit === "auto") {
@@ -2863,7 +2903,11 @@ function updateStrategyHints() {
 }
 
 function updateDobMetrics() {
-  if (!state.dob) return;
+  const indicator = document.getElementById("ageIndicator");
+  if (!state.dob) {
+    if (indicator) indicator.style.display = "none";
+    return;
+  }
   const birthDate = new Date(state.dob);
   const refDate = new Date(state.executionDate);
 
@@ -2871,8 +2915,8 @@ function updateDobMetrics() {
   const m = refDate.getMonth() - birthDate.getMonth();
   if (m < 0 || (m === 0 && refDate.getDate() < birthDate.getDate())) age--;
 
-  const indicator = document.getElementById("ageIndicator");
   if (!indicator) return;
+  indicator.style.display = "inline-flex";
   if (age >= 60) {
     indicator.textContent = fmt("ageEligible", { age });
   } else {
@@ -2881,15 +2925,21 @@ function updateDobMetrics() {
 }
 
 function validateAgeCategory() {
+  const indicator = document.getElementById("ageIndicator");
+  if (!indicator) return;
+  if (!state.dob || state.fdType !== "senior citizen FD") {
+    indicator.classList.remove("age-alert-pill");
+    updateDobMetrics();
+    return;
+  }
   const birthDate = new Date(state.dob);
   const refDate = new Date(state.executionDate);
   let age = refDate.getFullYear() - birthDate.getFullYear();
   const m = refDate.getMonth() - birthDate.getMonth();
   if (m < 0 || (m === 0 && refDate.getDate() < birthDate.getDate())) age--;
 
-  const indicator = document.getElementById("ageIndicator");
-  if (!indicator) return;
-  if (state.fdType === "senior citizen FD" && age < 60) {
+  indicator.style.display = "inline-flex";
+  if (age < 60) {
     indicator.classList.add("age-alert-pill");
     indicator.textContent = fmt("ageWarn", { age });
   } else {
@@ -2910,8 +2960,12 @@ function updateCategoryView() {
     dobInput.style.cursor = isSenior ? "default" : "not-allowed";
     if (dobReq) dobReq.style.display = isSenior ? "inline" : "none";
     if (ageIndicator) {
-      ageIndicator.style.display = isSenior ? "inline-flex" : "none";
-      if (isSenior) updateDobMetrics();
+      if (isSenior && state.dob) {
+        ageIndicator.style.display = "inline-flex";
+        updateDobMetrics();
+      } else {
+        ageIndicator.style.display = "none";
+      }
     }
   }
 }
@@ -2920,10 +2974,11 @@ function updateDynamicPrompt() {
   const promptBox = document.getElementById("dynamicPromptText");
   if (!promptBox) return;
 
-  const ranked = getRankedTargetBanks(state.fdType).slice(0, 5);
-  promptBox.textContent = `# RBI Optimization Rules (${state.fdType.toUpperCase()})
-Account Mode: ${state.accountMode === "joint" ? "Joint Account (Single + Joint)" : "Single Account Only"}
-Bank Split Option: ${getSplitLabel(state.bankSplitLimit)}
+  const activeCategory = state.fdType || "senior citizen FD";
+  const ranked = getRankedTargetBanks(activeCategory).slice(0, 5);
+  promptBox.textContent = `# RBI Optimization Rules (${state.fdType ? state.fdType.toUpperCase() : "SELECT CATEGORY"})
+Account Mode: ${state.accountMode === "joint" ? "Joint Account (Single + Joint)" : (state.accountMode === "single" ? "Single Account Only" : "Not selected")}
+Bank Split Option: ${state.bankSplitLimit ? getSplitLabel(state.bankSplitLimit) : "Not selected"}
 Bank Selection: Top RBI-scheduled banks chosen automatically using FD Interest Rate + Financial Strength (CRISIL Rating, CAR %, GNPA %).
 
 Top Eligible Banks Right Now:
@@ -3469,7 +3524,9 @@ function validateAllRequired() {
 
   const todayIso = getTodayLocalIso();
   if (step1Valid) {
-    if (state.inputMode === "upload") {
+    if (!state.inputMode) {
+      errors.push("Choose 'Upload Excel File' or 'Enter Directly In-App' in Section 2.");
+    } else if (state.inputMode === "upload") {
       if (!state.portfolio || state.portfolio.length === 0) {
         errors.push("Upload your filled Excel file (.xlsx / .csv), or switch to Enter Directly In-App in Section 2.");
       } else {
