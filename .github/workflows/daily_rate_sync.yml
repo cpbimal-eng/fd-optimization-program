@@ -5,6 +5,12 @@ on:
     # 02:00 AM IST daily (20:30 UTC previous day)
     - cron: '30 20 * * *'
   workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'daily_bank_sync.js'
+      - '.github/workflows/daily_rate_sync.yml'
 
 permissions:
   contents: write
@@ -28,6 +34,10 @@ jobs:
           mkdir -p /tmp/pw
           npm install --prefix /tmp/pw --no-save playwright nodemailer
           PLAYWRIGHT_BROWSERS_PATH=/tmp/pw-browsers /tmp/pw/node_modules/.bin/playwright install chromium --with-deps
+
+      - name: 🧹 Clear Sync & Browser Caches Before Fresh Fetch
+        run: |
+          rm -rf /tmp/pw-cache .sync-cache last_sync_status.json
 
       - name: 🔄 Verify & Sync 44 RBI Banks (Rates & Penalties)
         env:
@@ -58,3 +68,7 @@ jobs:
           else
             echo "No changes to banks_data.js"
           fi
+
+      - name: ✅ Enforce 100% (44/44) Bank Verification Gate
+        run: |
+          node -e "const s=require('./last_sync_status.json'); console.log('Verified:', s.verifiedCount + '/' + s.totalBanks); if(!s.all44Successful){ console.error('Failed banks:', JSON.stringify(s.failedBanks, null, 2)); process.exit(1); }"
