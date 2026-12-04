@@ -2371,6 +2371,8 @@ function getBankDropdownOptions(selectedBank) {
 // ============================================================================
 
 function initApp() {
+  const dobEl = document.getElementById("customerDob");
+  if (dobEl) dobEl.setAttribute("max", getTodayLocalIso());
   initEventListeners();
   applyLanguage(state.language);
   updateDobMetrics();
@@ -3386,63 +3388,125 @@ window.deleteRow = function(idx) {
   validateAllRequired();
 };
 
-function validateAllRequired() {
+function getStep1ValidationErrors() {
   const errors = [];
-  const statusBox = document.getElementById("validationStatusBox");
-  const execBtn = document.getElementById("btnExecuteOptimization");
-  if (!execBtn) return false;
+  const todayIso = getTodayLocalIso();
+
+  if (!state.fdType) {
+    errors.push("Select an FD Category in Section 1.");
+  }
 
   if (state.fdType === "senior citizen FD") {
     if (!state.dob) {
-      errors.push("Date of Birth is required for Senior Citizen verification.");
+      errors.push("Date of Birth is required in Section 1 for Senior Citizen verification.");
+    } else if (state.dob > todayIso) {
+      errors.push(`Date of Birth in Section 1 cannot be in the future (${state.dob}).`);
     } else {
       const birthDate = new Date(state.dob);
       const refDate = new Date(state.executionDate);
       let age = refDate.getFullYear() - birthDate.getFullYear();
       const m = refDate.getMonth() - birthDate.getMonth();
       if (m < 0 || (m === 0 && refDate.getDate() < birthDate.getDate())) age--;
-      if (age < 60) errors.push(`Age is ${age} yrs (< 60). Senior Citizen rates require age ≥ 60.`);
+      if (age < 60) {
+        errors.push(`Age is ${age} yrs (< 60). Senior Citizen rates require age ≥ 60 — update Date of Birth or choose Local Resident FD (< 60 yrs).`);
+      }
     }
   }
 
-  const todayIso = getTodayLocalIso();
-  if (state.inputMode === "upload") {
-    if (!state.portfolio || state.portfolio.length === 0) {
-      errors.push("Upload your filled Excel file (.xlsx / .csv), or switch to Enter Directly In-App.");
+  if (!state.accountMode) {
+    errors.push("Select Single or Joint Account Mode in Section 1.");
+  }
+  if (!state.bankSplitLimit) {
+    errors.push("Select a Bank Split Option in Section 1.");
+  }
+
+  return errors;
+}
+
+function setSection2Enabled(enabled, step1Errors) {
+  const gateBanner = document.getElementById("step2GateBanner");
+  const contentBody = document.getElementById("step2ContentBody");
+
+  if (gateBanner) {
+    if (!enabled && step1Errors && step1Errors.length > 0) {
+      gateBanner.style.display = "block";
+      gateBanner.innerHTML = `
+        <div class="step-gate-banner-title">🔒 Complete Section 1 correctly before proceeding to Section 2:</div>
+        <ul>${step1Errors.map(err => `<li>${escapeHtml(err)}</li>`).join("")}</ul>
+      `;
     } else {
-      state.portfolio.forEach((item, idx) => {
-        const rowNum = idx + 1;
-        if (item.startDate && item.startDate > todayIso) {
-          errors.push(`Row #${rowNum}: Start Date must be equal to or less than today (${todayIso}).`);
-        }
-        if (item.startDate && item.maturityDate && new Date(item.maturityDate) <= new Date(item.startDate)) {
-          errors.push(`Row #${rowNum}: Maturity Date must be after Start Date.`);
-        }
-      });
+      gateBanner.style.display = "none";
+      gateBanner.innerHTML = "";
     }
-  } else {
-    if (!state.portfolio || state.portfolio.length === 0) {
-      errors.push("Add at least one Fixed Deposit row (click '➕ Add New Row').");
+  }
+
+  if (contentBody) {
+    contentBody.classList.toggle("step-body-locked", !enabled);
+    contentBody.setAttribute("aria-disabled", enabled ? "false" : "true");
+    contentBody.querySelectorAll("input, select, button").forEach(ctrl => {
+      if (!enabled) {
+        if (!ctrl.disabled) {
+          ctrl.dataset.lockedByGate = "1";
+          ctrl.disabled = true;
+        }
+      } else if (ctrl.dataset.lockedByGate === "1") {
+        ctrl.disabled = false;
+        delete ctrl.dataset.lockedByGate;
+      }
+    });
+  }
+}
+
+function validateAllRequired() {
+  const step1Errors = getStep1ValidationErrors();
+  const step1Valid = step1Errors.length === 0;
+  setSection2Enabled(step1Valid, step1Errors);
+
+  const errors = [...step1Errors];
+  const statusBox = document.getElementById("validationStatusBox");
+  const execBtn = document.getElementById("btnExecuteOptimization");
+  if (!execBtn) return false;
+
+  const todayIso = getTodayLocalIso();
+  if (step1Valid) {
+    if (state.inputMode === "upload") {
+      if (!state.portfolio || state.portfolio.length === 0) {
+        errors.push("Upload your filled Excel file (.xlsx / .csv), or switch to Enter Directly In-App in Section 2.");
+      } else {
+        state.portfolio.forEach((item, idx) => {
+          const rowNum = idx + 1;
+          if (item.startDate && item.startDate > todayIso) {
+            errors.push(`Row #${rowNum}: Start Date must be equal to or less than today (${todayIso}).`);
+          }
+          if (item.startDate && item.maturityDate && new Date(item.maturityDate) <= new Date(item.startDate)) {
+            errors.push(`Row #${rowNum}: Maturity Date must be after Start Date.`);
+          }
+        });
+      }
     } else {
-      state.portfolio.forEach((item, idx) => {
-        const rowNum = idx + 1;
-        const missing = [];
-        if (!item.companyName || item.companyName.trim() === "") missing.push("Bank Name");
-        if (!item.amount || parseFloat(item.amount) <= 0) missing.push("Amount (₹)");
-        if (item.interestRate === undefined || item.interestRate === null || item.interestRate === "" || parseFloat(item.interestRate) <= 0) missing.push("Int %");
-        if (!item.startDate) missing.push("Start Date");
-        if (!item.maturityDate) missing.push("Maturity Date");
+      if (!state.portfolio || state.portfolio.length === 0) {
+        errors.push("Add at least one Fixed Deposit row in Section 2 (click '➕ Add New Row').");
+      } else {
+        state.portfolio.forEach((item, idx) => {
+          const rowNum = idx + 1;
+          const missing = [];
+          if (!item.companyName || item.companyName.trim() === "") missing.push("Bank Name");
+          if (!item.amount || parseFloat(item.amount) <= 0) missing.push("Amount (₹)");
+          if (item.interestRate === undefined || item.interestRate === null || item.interestRate === "" || parseFloat(item.interestRate) <= 0) missing.push("Int %");
+          if (!item.startDate) missing.push("Start Date");
+          if (!item.maturityDate) missing.push("Maturity Date");
 
-        if (missing.length > 0) errors.push(`Row #${rowNum}: Missing ${missing.join(", ")}`);
+          if (missing.length > 0) errors.push(`Row #${rowNum}: Missing ${missing.join(", ")}`);
 
-        if (item.startDate && item.startDate > todayIso) {
-          errors.push(`Row #${rowNum}: Start Date must be equal to or less than today (${todayIso}).`);
-        }
+          if (item.startDate && item.startDate > todayIso) {
+            errors.push(`Row #${rowNum}: Start Date must be equal to or less than today (${todayIso}).`);
+          }
 
-        if (item.startDate && item.maturityDate && new Date(item.maturityDate) <= new Date(item.startDate)) {
-          errors.push(`Row #${rowNum}: Maturity Date must be after Start Date.`);
-        }
-      });
+          if (item.startDate && item.maturityDate && new Date(item.maturityDate) <= new Date(item.startDate)) {
+            errors.push(`Row #${rowNum}: Maturity Date must be after Start Date.`);
+          }
+        });
+      }
     }
   }
 
@@ -3711,8 +3775,9 @@ function runOptimization() {
       return;
     }
 
-    // Check Special Sovereign Scheme (SCSS ₹30L SBI 8.20%)
-    if (item.amount === 3000000 && item.interestRate === 8.2 && item.companyName.toUpperCase().includes("SBI")) {
+    // Check Special Sovereign Scheme (SCSS ₹30L SBI 8.20% for Senior Citizens)
+    const upperBank = (item.companyName || "").toUpperCase();
+    if (state.fdType === "senior citizen FD" && item.amount === 3000000 && Math.abs(item.interestRate - 8.2) < 0.001 && (upperBank.includes("SBI") || upperBank.includes("STATE BANK OF INDIA"))) {
       sec3Verify.push({
         fdNo: `FD-${String(index + 1).padStart(2, "0")}`,
         rowNumber: item.rowNumber || (index + 2),
@@ -3793,7 +3858,7 @@ function runOptimization() {
       return;
     }
 
-    const penaltyRate = getPrematurePenaltyRate(
+    let penaltyRate = getPrematurePenaltyRate(
       item.companyName,
       item.amount,
       elapsedDays,
@@ -3801,7 +3866,19 @@ function runOptimization() {
       state.fdType
     );
 
-    const penaltyCost = item.amount * penaltyRate * (elapsedDays / 365);
+    // RBI rule: NRE (NRI FD) broken before 1 year (< 365 days) pays 0% interest for elapsed period;
+    // domestic/NRO broken < 7 days also pays 0% interest for elapsed period.
+    const forfeitsElapsedInterest =
+      (state.fdType === "NRI FD" && elapsedDays < 365) ||
+      elapsedDays < 7;
+
+    let penaltyCost;
+    if (forfeitsElapsedInterest) {
+      penaltyRate = (item.interestRate || 0) / 100;
+      penaltyCost = item.amount * penaltyRate * (elapsedDays / 365);
+    } else {
+      penaltyCost = item.amount * penaltyRate * (elapsedDays / 365);
+    }
     const statusQuoRemainingInterest = item.amount * (item.interestRate / 100) * (remainingDays / 365);
 
     // Preview split plan first without committing DICGC tracker

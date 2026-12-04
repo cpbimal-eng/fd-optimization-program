@@ -6,7 +6,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
-  <meta name="app-build" content="20261204-4">
+  <meta name="app-build" content="20261204-6">
   <title>FD Optimization Program - RBI &amp; DICGC Compliant</title>
   <script>
     (function () {
@@ -46,7 +46,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261204-4">
+  <link rel="stylesheet" href="styles.css?v=20261204-6">
   <!-- SheetJS for local Excel template generation & parsing -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <!-- html2pdf for client-side PDF export -->
@@ -120,7 +120,7 @@
   </div>
 
   <!-- STEP 1: INVESTOR DETAILS, ACCOUNT MODE & BANK SPLIT -->
-  <section class="card m3-card">
+  <section class="card m3-card" id="step1Section">
     <div class="card-header">
       <div>
         <div class="card-title" data-i18n="sec1Title">1. Investor Profile &amp; Account Preferences</div>
@@ -198,13 +198,17 @@
   </section>
 
   <!-- STEP 2: PORTFOLIO INPUT SECTION (SMART UPLOAD OR DIRECT ENTRY) -->
-  <section class="card m3-card">
+  <section class="card m3-card" id="step2Section">
     <div class="card-header">
       <div>
         <div class="card-title" data-i18n="sec2Title">2. Your Fixed Deposits</div>
         <div class="card-subtitle" data-i18n="sec2Subtitle">Upload an existing Excel file, download a template to fill, or enter FD details directly below</div>
       </div>
     </div>
+
+    <div id="step2GateBanner" class="step-gate-banner" style="display: none;"></div>
+
+    <div id="step2ContentBody">
 
     <!-- M3 SEGMENTED INGESTION SWITCHER -->
     <div class="m3-radio-segment" style="margin-bottom: 18px;">
@@ -302,6 +306,7 @@
         <div class="stat-label" data-i18n="statMatured">Already Matured</div>
         <div class="stat-val" id="statMaturedItems" style="color: #B45309;">0</div>
       </div>
+    </div>
     </div>
   </section>
 
@@ -597,8 +602,8 @@
 </div>
 
 <!-- SCRIPTS -->
-<script src="banks_data.js?v=20261204-4"></script>
-<script src="app.js?v=20261204-4"></script>
+<script src="banks_data.js?v=20261204-6"></script>
+<script src="app.js?v=20261204-6"></script>
 
 </body>
 </html>
