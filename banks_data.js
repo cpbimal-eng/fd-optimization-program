@@ -17,7 +17,7 @@ const RBI_BANKS = [
         "nri_rate": 0.08,
         "tenure": "3y 1d – 3y 6m (1,096 to 1,277 days)",
         "tenure_url": "https://www.ujjivansfb.in/fixed-deposit-interest-rates",
-        "last_verified": "2026-12-03T06:00:00.000Z"
+        "last_verified": "2026-12-04T13:40:16.184Z"
     },
     {
         "name": "Unity Small Finance Bank",
@@ -37,7 +37,7 @@ const RBI_BANKS = [
         "nri_rate": 0.079,
         "tenure": "501 Days / 1001 Days",
         "tenure_url": "https://theunitybank.com/interest-rate.html",
-        "last_verified": "2026-12-03T17:06:20.209Z"
+        "last_verified": "2026-12-04T13:40:16.184Z"
     },
     {
         "name": "Utkarsh Small Finance Bank",
@@ -52,12 +52,12 @@ const RBI_BANKS = [
         "penalty_url": "https://www.utkarsh.bank/terms-and-conditions",
         "conditions": "IF premature closure -> 1.00% penalty deducted from the card rate applicable for period run; IF closed < 7 days -> no interest paid.",
         "senior_rate": 0.085,
-        "general_rate": 0.08,
-        "nro_rate": 0.08,
+        "general_rate": 0.081,
+        "nro_rate": 0.081,
         "nri_rate": 0.079,
         "tenure": "666 Days / 1000 Days",
         "tenure_url": "https://www.utkarsh.bank/interest-rates",
-        "last_verified": "2026-12-03T20:38:43.298Z"
+        "last_verified": "2026-12-04T13:40:16.184Z"
     },
     {
         "name": "Suryoday Small Finance Bank",
@@ -72,12 +72,12 @@ const RBI_BANKS = [
         "penalty_url": "https://suryoday.bank.in/deposits/fixed-deposits",
         "conditions": "IF premature withdrawal -> 1.00% penalty on rate corresponding to period deposit remained with bank; IF closed < 7 days -> no interest paid.",
         "senior_rate": 0.085,
-        "general_rate": 0.08,
-        "nro_rate": 0.08,
+        "general_rate": 0.0825,
+        "nro_rate": 0.0825,
         "nri_rate": 0.079,
-        "tenure": "2 Years 1 Day to 3 Years",
+        "tenure": "5 Years / 2 Years 1 Day to 3 Years",
         "tenure_url": "https://suryoday.bank.in/deposits/fixed-deposits",
-        "last_verified": "2026-12-03T20:38:43.298Z"
+        "last_verified": "2026-12-04T13:40:16.184Z"
     },
     {
         "name": "DCB Bank",
@@ -91,13 +91,13 @@ const RBI_BANKS = [
         "penalty": "0.50%",
         "penalty_url": "https://www.dcbbank.com/terms-and-conditions",
         "conditions": "IF premature withdrawal -> 0.50% penalty on lower of contracted rate vs rate applicable for period run; IF closed < 7 days -> no interest paid.",
-        "senior_rate": 0.0835,
-        "general_rate": 0.0785,
-        "nro_rate": 0.0785,
+        "senior_rate": 0.0825,
+        "general_rate": 0.0775,
+        "nro_rate": 0.0775,
         "nri_rate": 0.0775,
         "tenure": "25 Months to 26 Months",
         "tenure_url": "https://www.dcbbank.com/interest-rates/fixed-deposit",
-        "last_verified": "2026-12-03T06:00:00.000Z"
+        "last_verified": "2026-12-04T13:40:16.184Z"
     },
     {
         "name": "Equitas Small Finance Bank",
@@ -111,13 +111,13 @@ const RBI_BANKS = [
         "penalty": "1.00%",
         "penalty_url": "https://www.equitasbank.com/terms-conditions",
         "conditions": "IF premature closure -> 1.00% penalty below applicable card rate for tenure run; IF closed < 7 days -> no interest.",
-        "senior_rate": 0.0825,
-        "general_rate": 0.0775,
-        "nro_rate": 0.0775,
+        "senior_rate": 0.086,
+        "general_rate": 0.081,
+        "nro_rate": 0.081,
         "nri_rate": 0.0765,
         "tenure": "444 Days",
         "tenure_url": "https://www.equitasbank.com/fixed-deposit-interest-rates",
-        "last_verified": "2026-12-03T06:00:00.000Z"
+        "last_verified": "2026-12-04T13:40:16.184Z"
     },
     {
         "name": "ESAF Small Finance Bank",
@@ -131,13 +131,13 @@ const RBI_BANKS = [
         "penalty": "1.00%",
         "penalty_url": "https://www.esafbank.com/terms-conditions",
         "conditions": "IF premature closure -> 1.00% penalty on rate corresponding to period run; IF closed < 7 days -> no interest paid.",
-        "senior_rate": 0.0825,
-        "general_rate": 0.0775,
-        "nro_rate": 0.0775,
+        "senior_rate": 0.085,
+        "general_rate": 0.08,
+        "nro_rate": 0.08,
         "nri_rate": 0.0765,
         "tenure": "2 Years to < 3 Years",
         "tenure_url": "https://www.esafbank.com/interest-rates/",
-        "last_verified": "2026-12-03T17:06:20.209Z"
+        "last_verified": "2026-12-04T13:40:16.184Z"
     },
     {
         "name": "Jana Small Finance Bank",
@@ -151,13 +151,13 @@ const RBI_BANKS = [
         "penalty": "1.00%",
         "penalty_url": "https://www.janabank.com/terms-and-conditions",
         "conditions": "IF premature withdrawal -> 1.00% penalty deducted from the rate applicable for elapsed period; IF closed < 7 days -> no interest.",
-        "senior_rate": 0.0825,
-        "general_rate": 0.0775,
-        "nro_rate": 0.0775,
+        "senior_rate": 0.086,
+        "general_rate": 0.081,
+        "nro_rate": 0.081,
         "nri_rate": 0.0765,
-        "tenure": "365 Days",
+        "tenure": "365 Days / 3 Years",
         "tenure_url": "https://www.janabank.com/interest-rates/fixed-deposit-interest-rates/",
-        "last_verified": "2026-12-03T06:00:00.000Z"
+        "last_verified": "2026-12-04T13:40:16.184Z"
     },
     {
         "name": "RBL Bank",
@@ -171,13 +171,13 @@ const RBI_BANKS = [
         "penalty": "0% (Sr. Citizen)",
         "penalty_url": "https://www.rblbank.com/personal-banking/terms-and-conditions",
         "conditions": "IF Senior Citizen (60+ yrs) -> 0.0% premature withdrawal penalty; IF general depositor -> 1.00% penalty; IF closed < 7 days -> no interest.",
-        "senior_rate": 0.081,
-        "general_rate": 0.076,
-        "nro_rate": 0.076,
+        "senior_rate": 0.077,
+        "general_rate": 0.072,
+        "nro_rate": 0.072,
         "nri_rate": 0.075,
         "tenure": "500 Days",
         "tenure_url": "https://www.rblbank.com/interest-rates/fixed-deposit-rates",
-        "last_verified": "2026-12-03T06:00:00.000Z"
+        "last_verified": "2026-12-04T13:40:16.184Z"
     },
     {
         "name": "AU Small Finance Bank",
@@ -191,13 +191,13 @@ const RBI_BANKS = [
         "penalty": "1.00%",
         "penalty_url": "https://www.aubank.in/terms-and-conditions",
         "conditions": "IF premature closure -> 1.00% penalty on card rate for period deposit remained with bank; IF closed < 7 days -> no interest.",
-        "senior_rate": 0.08,
-        "general_rate": 0.075,
-        "nro_rate": 0.075,
+        "senior_rate": 0.079,
+        "general_rate": 0.074,
+        "nro_rate": 0.074,
         "nri_rate": 0.074,
-        "tenure": "24 Months 1 Day to 36 Months",
+        "tenure": "3 Years",
         "tenure_url": "https://www.aubank.in/interest-rates/fixed-deposit-rates",
-        "last_verified": "2026-12-03T06:00:00.000Z"
+        "last_verified": "2026-12-04T13:40:16.184Z"
     },
     {
         "name": "Bandhan Bank",
@@ -211,13 +211,13 @@ const RBI_BANKS = [
         "penalty": "1.00%",
         "penalty_url": "https://bandhanbank.com/terms-conditions",
         "conditions": "IF premature closure -> 1.00% penalty on card rate applicable for period run; IF closed < 7 days -> no interest paid.",
-        "senior_rate": 0.08,
-        "general_rate": 0.075,
-        "nro_rate": 0.075,
+        "senior_rate": 0.082,
+        "general_rate": 0.0745,
+        "nro_rate": 0.0745,
         "nri_rate": 0.074,
         "tenure": "500 Days",
         "tenure_url": "https://bandhanbank.com/rates-charges",
-        "last_verified": "2026-12-03T20:38:43.298Z"
+        "last_verified": "2026-12-04T13:40:16.184Z"
     },
     {
         "name": "IndusInd Bank",
@@ -231,13 +231,13 @@ const RBI_BANKS = [
         "penalty": "0% (Sr. Citizen >=12m)",
         "penalty_url": "https://www.indusind.bank.in/in/en/personal/terms-and-conditions.html",
         "conditions": "IF Resident Senior Citizen and original tenure >= 12 months -> 0.0% penalty; IF tenure < 12 months -> 1.00% penalty; IF closed < 7 days -> no interest.",
-        "senior_rate": 0.08,
-        "general_rate": 0.075,
-        "nro_rate": 0.075,
+        "senior_rate": 0.0785,
+        "general_rate": 0.0725,
+        "nro_rate": 0.0725,
         "nri_rate": 0.074,
         "tenure": "1 Year to 2 Years",
         "tenure_url": "https://www.indusind.bank.in/in/en/personal/rates.html",
-        "last_verified": "2026-12-03T20:38:43.298Z"
+        "last_verified": "2026-12-04T13:40:16.184Z"
     },
     {
         "name": "North East Small Finance Bank",
@@ -271,13 +271,13 @@ const RBI_BANKS = [
         "penalty": "1.00%",
         "penalty_url": "https://shivalikbank.com/terms-and-conditions",
         "conditions": "IF premature withdrawal -> 1.00% penalty below card rate for period held; IF closed < 7 days -> no interest.",
-        "senior_rate": 0.08,
-        "general_rate": 0.075,
+        "senior_rate": 0.0825,
+        "general_rate": 0.08,
         "nro_rate": 0.075,
         "nri_rate": 0.074,
         "tenure": "24 Months to 36 Months",
         "tenure_url": "https://shivalikbank.com/interest-rates",
-        "last_verified": "2026-12-03T06:00:00.000Z"
+        "last_verified": "2026-12-04T13:40:16.184Z"
     },
     {
         "name": "YES Bank",
@@ -291,13 +291,13 @@ const RBI_BANKS = [
         "penalty": "0% (Sr. Citizen)",
         "penalty_url": "https://www.yesbank.in/terms-and-conditions",
         "conditions": "IF Senior Citizen FD booked on or after 16 May 2022 -> 0.0% penalty; IF booked prior or non-senior -> 0.50% (< 182d) or 1.00% (>= 182d) penalty; < 7d no interest.",
-        "senior_rate": 0.08,
+        "senior_rate": 0.0825,
         "general_rate": 0.075,
         "nro_rate": 0.075,
         "nri_rate": 0.074,
         "tenure": "18 Months to < 24 Months",
         "tenure_url": "https://www.yesbank.in/personal-banking/investments/fixed-deposit",
-        "last_verified": "2026-12-03T06:00:00.000Z"
+        "last_verified": "2026-12-04T13:40:16.184Z"
     },
     {
         "name": "City Union Bank",
@@ -310,14 +310,14 @@ const RBI_BANKS = [
         "notes": "Verified 7.75% p.a. for Senior Citizens on 400 Days deposits. Well-capitalized with 23.6% CAR.",
         "penalty": "1.00%",
         "penalty_url": "https://www.cityunionbank.com/terms-and-conditions",
-        "conditions": "IF premature withdrawal -> 1.00% penalty on card rate for period run; IF closed < 7 days -> no interest.",
-        "senior_rate": 0.0775,
-        "general_rate": 0.0725,
-        "nro_rate": 0.0725,
-        "nri_rate": 0.0715,
-        "tenure": "400 Days",
+        "conditions": "1% penalty charged on applicable rate for run period or original contracted rate (whichever yields lower ROI).",
+        "senior_rate": 0.075,
+        "general_rate": 0.073,
+        "nro_rate": 0.073,
+        "nri_rate": 0.073,
+        "tenure": "556 Days to 3 Years",
         "tenure_url": "https://www.cityunionbank.com/deposit-interest-rate",
-        "last_verified": "2026-12-03T06:00:00.000Z"
+        "last_verified": "2026-12-04T13:40:16.184Z"
     },
     {
         "name": "Federal Bank",
@@ -330,14 +330,14 @@ const RBI_BANKS = [
         "notes": "Verified 7.75% p.a. for Senior Citizens on 400 Days deposits. CRISIL AA+ stability with 2.1% GNPA.",
         "penalty": "1.00%",
         "penalty_url": "https://www.federalbank.co.in/terms-and-conditions",
-        "conditions": "IF premature closure -> 1.00% penalty deducted from the rate applicable for period run; IF closed < 7 days -> no interest.",
-        "senior_rate": 0.0775,
-        "general_rate": 0.0725,
-        "nro_rate": 0.0725,
+        "conditions": "Up to 15 days -> 0% penalty; Above 15 days -> 1.00% penalty; IF closed < 7 days -> no interest.",
+        "senior_rate": 0.074,
+        "general_rate": 0.068,
+        "nro_rate": 0.068,
         "nri_rate": 0.0715,
-        "tenure": "400 Days",
+        "tenure": "18 Months",
         "tenure_url": "https://www.federalbank.co.in/deposit-rate",
-        "last_verified": "2026-12-03T20:38:43.298Z"
+        "last_verified": "2026-12-04T13:40:16.184Z"
     },
     {
         "name": "IDFC FIRST Bank",
@@ -351,13 +351,13 @@ const RBI_BANKS = [
         "penalty": "1.00% (Waivable)",
         "penalty_url": "https://www.idfcfirstbank.com/terms-and-conditions",
         "conditions": "IF premature closure -> 1.00% penalty on card rate for elapsed duration; waivable if reinvested into higher tenure; < 7d no interest.",
-        "senior_rate": 0.0775,
-        "general_rate": 0.0725,
+        "senior_rate": 0.079,
+        "general_rate": 0.074,
         "nro_rate": 0.0725,
         "nri_rate": 0.0715,
         "tenure": "500 Days",
         "tenure_url": "https://www.idfcfirstbank.com/interest-rate",
-        "last_verified": "2026-12-03T20:38:43.298Z"
+        "last_verified": "2026-12-04T13:40:16.184Z"
     },
     {
         "name": "Karur Vysya Bank",
@@ -371,13 +371,13 @@ const RBI_BANKS = [
         "penalty": "1.00%",
         "penalty_url": "https://www.kvb.bank.in/terms-and-conditions",
         "conditions": "IF premature closure -> 1.00% penalty on rate for period run; IF closed < 7 days -> no interest.",
-        "senior_rate": 0.0775,
-        "general_rate": 0.0725,
+        "senior_rate": 0.077,
+        "general_rate": 0.072,
         "nro_rate": 0.0725,
         "nri_rate": 0.0715,
         "tenure": "444 Days",
         "tenure_url": "https://www.kvb.bank.in/interest-rates/",
-        "last_verified": "2026-12-03T06:00:00.000Z"
+        "last_verified": "2026-12-04T13:40:16.184Z"
     },
     {
         "name": "Capital Small Finance Bank",
@@ -391,13 +391,13 @@ const RBI_BANKS = [
         "penalty": "1.00%",
         "penalty_url": "https://www.capitalbank.co.in/terms-and-conditions",
         "conditions": "IF premature withdrawal -> 1.00% penalty on card rate for period held; IF closed < 7 days -> no interest.",
-        "senior_rate": 0.076,
-        "general_rate": 0.071,
+        "senior_rate": 0.079,
+        "general_rate": 0.074,
         "nro_rate": 0.071,
         "nri_rate": 0.071,
         "tenure": "400 Days",
         "tenure_url": "https://www.capitalbank.co.in/interest-rates",
-        "last_verified": "2026-12-03T06:00:00.000Z"
+        "last_verified": "2026-12-04T13:40:16.184Z"
     },
     {
         "name": "Dhanlaxmi Bank",
@@ -411,13 +411,13 @@ const RBI_BANKS = [
         "penalty": "1.00%",
         "penalty_url": "https://www.dhanbank.com/terms-conditions",
         "conditions": "IF premature closure -> 1.00% penalty on applicable rate for period run; IF closed < 7 days -> no interest.",
-        "senior_rate": 0.075,
-        "general_rate": 0.07,
-        "nro_rate": 0.07,
+        "senior_rate": 0.0775,
+        "general_rate": 0.0725,
+        "nro_rate": 0.0725,
         "nri_rate": 0.071,
         "tenure": "555 Days",
         "tenure_url": "https://www.dhanbank.com/interest-rates/",
-        "last_verified": "2026-12-03T17:06:20.209Z"
+        "last_verified": "2026-12-04T13:40:16.184Z"
     },
     {
         "name": "Karnataka Bank",
@@ -431,13 +431,13 @@ const RBI_BANKS = [
         "penalty": "1.00%",
         "penalty_url": "https://karnatakabank.com/terms-and-conditions",
         "conditions": "IF premature withdrawal -> 1.00% penalty below applicable card rate; IF closed < 7 days -> no interest.",
-        "senior_rate": 0.075,
-        "general_rate": 0.071,
-        "nro_rate": 0.071,
+        "senior_rate": 0.0775,
+        "general_rate": 0.0725,
+        "nro_rate": 0.0725,
         "nri_rate": 0.071,
         "tenure": "375 Days",
         "tenure_url": "https://karnatakabank.com/interest-rates",
-        "last_verified": "2026-12-03T06:00:00.000Z"
+        "last_verified": "2026-12-04T13:40:16.184Z"
     },
     {
         "name": "Tamilnad Mercantile Bank",
@@ -451,13 +451,13 @@ const RBI_BANKS = [
         "penalty": "1.00%",
         "penalty_url": "https://www.tmbnet.in/terms-conditions",
         "conditions": "IF premature withdrawal -> 1.00% penalty on rate for period held; IF closed < 7 days -> no interest.",
-        "senior_rate": 0.075,
-        "general_rate": 0.07,
-        "nro_rate": 0.07,
+        "senior_rate": 0.0775,
+        "general_rate": 0.0725,
+        "nro_rate": 0.0725,
         "nri_rate": 0.071,
         "tenure": "400 Days",
         "tenure_url": "https://www.tmbnet.in/tmb_interest_rates.html",
-        "last_verified": "2026-12-03T06:00:00.000Z"
+        "last_verified": "2026-12-04T13:40:16.184Z"
     },
     {
         "name": "CSB Bank",
@@ -470,14 +470,14 @@ const RBI_BANKS = [
         "notes": "Verified 7.40% p.a. for Senior Citizens on 401 Days deposits. High 22.7% CAR & clean 1.6% GNPA.",
         "penalty": "1.00%",
         "penalty_url": "https://www.csb.co.in/terms-and-conditions",
-        "conditions": "IF premature closure -> 1.00% penalty on card rate for period held; IF closed < 7 days -> no interest.",
-        "senior_rate": 0.074,
-        "general_rate": 0.069,
-        "nro_rate": 0.069,
+        "conditions": "IF premature closure -> 1.00% penalty on lower of card rate or contracted rate for period held; IF closed < 7 days -> no interest.",
+        "senior_rate": 0.0775,
+        "general_rate": 0.075,
+        "nro_rate": 0.075,
         "nri_rate": 0.071,
-        "tenure": "401 Days",
+        "tenure": "24 Months",
         "tenure_url": "https://www.csb.co.in/interest-rates",
-        "last_verified": "2026-12-03T06:00:00.000Z"
+        "last_verified": "2026-12-04T13:40:16.184Z"
     },
     {
         "name": "HDFC Bank",
@@ -491,13 +491,13 @@ const RBI_BANKS = [
         "penalty": "1.00%",
         "penalty_url": "https://www.hdfc.bank.in/fixed-deposit/fd-interest-rate",
         "conditions": "IF premature closure -> 1.00% penalty on lower of card rate vs contracted rate; IF matured -> 0.0% penalty; < 7d no interest.",
-        "senior_rate": 0.074,
-        "general_rate": 0.069,
-        "nro_rate": 0.069,
+        "senior_rate": 0.072,
+        "general_rate": 0.066,
+        "nro_rate": 0.066,
         "nri_rate": 0.071,
         "tenure": "18 Months to < 21 Months",
         "tenure_url": "https://www.hdfc.bank.in/fixed-deposit/fd-interest-rate",
-        "last_verified": "2026-12-03T20:38:43.298Z"
+        "last_verified": "2026-12-04T13:40:16.184Z"
     },
     {
         "name": "IDBI Bank",
@@ -511,13 +511,13 @@ const RBI_BANKS = [
         "penalty": "1.00%",
         "penalty_url": "https://www.idbibank.in/terms-and-conditions.asp",
         "conditions": "IF premature withdrawal -> 1.00% penalty on applicable rate for period run; IF closed < 7 days -> no interest.",
-        "senior_rate": 0.074,
-        "general_rate": 0.069,
-        "nro_rate": 0.069,
+        "senior_rate": 0.072,
+        "general_rate": 0.067,
+        "nro_rate": 0.067,
         "nri_rate": 0.071,
         "tenure": "444 Days",
         "tenure_url": "https://www.idbibank.in/interest-rates.asp",
-        "last_verified": "2026-12-03T17:06:20.209Z"
+        "last_verified": "2026-12-04T13:40:16.184Z"
     },
     {
         "name": "Kotak Mahindra Bank",
@@ -537,7 +537,7 @@ const RBI_BANKS = [
         "nri_rate": 0.071,
         "tenure": "390 Days to < 23 Months",
         "tenure_url": "https://www.kotak.com/en/personal-banking/deposits/fixed-deposit/fixed-deposit-interest-rate.html",
-        "last_verified": "2026-12-03T20:38:43.298Z"
+        "last_verified": "2026-12-04T13:40:16.184Z"
     },
     {
         "name": "South Indian Bank",
@@ -551,13 +551,13 @@ const RBI_BANKS = [
         "penalty": "1.00%",
         "penalty_url": "https://www.southindianbank.com/terms-and-conditions",
         "conditions": "IF premature closure -> 1.00% penalty on applicable tenure rate; IF closed < 7 days -> no interest.",
-        "senior_rate": 0.074,
-        "general_rate": 0.069,
-        "nro_rate": 0.069,
+        "senior_rate": 0.073,
+        "general_rate": 0.068,
+        "nro_rate": 0.068,
         "nri_rate": 0.071,
         "tenure": "400 Days",
         "tenure_url": "https://www.southindianbank.com/interest-rates/",
-        "last_verified": "2026-12-03T06:00:00.000Z"
+        "last_verified": "2026-12-04T13:40:16.184Z"
     },
     {
         "name": "Axis Bank",
@@ -571,13 +571,13 @@ const RBI_BANKS = [
         "penalty": "1.00% (Waivable)",
         "penalty_url": "https://www.axisbank.com/terms-and-conditions",
         "conditions": "IF premature closure -> 1.00% penalty; full waiver IF reinvested into higher tenure >= original remaining; < 7d no interest.",
-        "senior_rate": 0.073,
-        "general_rate": 0.068,
-        "nro_rate": 0.068,
+        "senior_rate": 0.0735,
+        "general_rate": 0.066,
+        "nro_rate": 0.066,
         "nri_rate": 0.071,
         "tenure": "15 Months to < 17 Months",
         "tenure_url": "https://www.axisbank.com/retail/fixed-deposit-rates",
-        "last_verified": "2026-12-03T17:06:20.209Z"
+        "last_verified": "2026-12-04T13:40:16.184Z"
     },
     {
         "name": "Bank of Baroda",
@@ -591,13 +591,13 @@ const RBI_BANKS = [
         "penalty": "1.00%",
         "penalty_url": "https://www.bankofbaroda.in/terms-and-conditions",
         "conditions": "IF premature closure for retail deposits < ₹5L -> 0.0% to 1.00% depending on tenure run; IF >= ₹5L -> 1.00% penalty; < 7d no interest.",
-        "senior_rate": 0.073,
-        "general_rate": 0.068,
-        "nro_rate": 0.068,
+        "senior_rate": 0.0735,
+        "general_rate": 0.0685,
+        "nro_rate": 0.0685,
         "nri_rate": 0.071,
         "tenure": "399 Days (bob Utsav)",
         "tenure_url": "https://www.bankofbaroda.in/personal-banking/accounts/fixed-deposit/bob-utsav-deposit-scheme",
-        "last_verified": "2026-12-03T06:00:00.000Z"
+        "last_verified": "2026-12-04T13:40:16.184Z"
     },
     {
         "name": "Jammu & Kashmir Bank",
@@ -611,13 +611,13 @@ const RBI_BANKS = [
         "penalty": "1.00%",
         "penalty_url": "https://www.jkbank.com/terms-and-conditions",
         "conditions": "IF premature withdrawal -> 1.00% penalty on card rate for period held; IF closed < 7 days -> no interest.",
-        "senior_rate": 0.073,
-        "general_rate": 0.068,
+        "senior_rate": 0.0725,
+        "general_rate": 0.0675,
         "nro_rate": 0.068,
         "nri_rate": 0.071,
         "tenure": "1 Year to 2 Years",
         "tenure_url": "https://www.jkbank.com/interest-rates",
-        "last_verified": "2026-12-03T06:00:00.000Z"
+        "last_verified": "2026-12-04T13:40:16.184Z"
     },
     {
         "name": "Punjab National Bank",
@@ -637,7 +637,7 @@ const RBI_BANKS = [
         "nri_rate": 0.071,
         "tenure": "400 Days",
         "tenure_url": "https://www.pnbindia.in/interest-rates.html",
-        "last_verified": "2026-12-03T17:06:20.209Z"
+        "last_verified": "2026-12-04T13:40:16.184Z"
     },
     {
         "name": "Bank of India",
@@ -651,13 +651,13 @@ const RBI_BANKS = [
         "penalty": "1.00%",
         "penalty_url": "https://www.bankofindia.co.in/terms-and-conditions",
         "conditions": "IF premature withdrawal -> 1.00% penalty on card rate for tenure run; IF closed < 7 days -> no interest.",
-        "senior_rate": 0.0725,
-        "general_rate": 0.0675,
+        "senior_rate": 0.0735,
+        "general_rate": 0.0685,
         "nro_rate": 0.0675,
         "nri_rate": 0.071,
         "tenure": "400 Days",
         "tenure_url": "https://www.bankofindia.co.in/deposit-interest-rates",
-        "last_verified": "2026-12-03T06:00:00.000Z"
+        "last_verified": "2026-12-04T13:40:16.184Z"
     },
     {
         "name": "Canara Bank",
@@ -677,7 +677,7 @@ const RBI_BANKS = [
         "nri_rate": 0.071,
         "tenure": "444 Days",
         "tenure_url": "https://canarabank.com/interest-rates",
-        "last_verified": "2026-12-03T17:06:20.209Z"
+        "last_verified": "2026-12-04T13:40:16.184Z"
     },
     {
         "name": "Central Bank of India",
@@ -691,13 +691,13 @@ const RBI_BANKS = [
         "penalty": "1.00%",
         "penalty_url": "https://www.centralbankofindia.co.in/terms-and-conditions",
         "conditions": "IF premature withdrawal -> 1.00% penalty below card rate for period held; IF closed < 7 days -> no interest.",
-        "senior_rate": 0.0725,
-        "general_rate": 0.0675,
+        "senior_rate": 0.075,
+        "general_rate": 0.07,
         "nro_rate": 0.0675,
         "nri_rate": 0.071,
         "tenure": "444 Days",
         "tenure_url": "https://www.centralbankofindia.co.in/en/interest-rates",
-        "last_verified": "2026-12-03T06:00:00.000Z"
+        "last_verified": "2026-12-04T13:40:16.184Z"
     },
     {
         "name": "ICICI Bank",
@@ -717,7 +717,7 @@ const RBI_BANKS = [
         "nri_rate": 0.071,
         "tenure": "15 Months to < 18 Months",
         "tenure_url": "https://www.icicibank.com/personal-banking/deposits/fixed-deposit/fd-interest-rates",
-        "last_verified": "2026-12-03T20:38:43.298Z"
+        "last_verified": "2026-12-04T13:40:16.184Z"
     },
     {
         "name": "Indian Bank",
@@ -737,7 +737,7 @@ const RBI_BANKS = [
         "nri_rate": 0.062,
         "tenure": "Above 1 year to less than 2 years",
         "tenure_url": "https://www.indianbank.in/departments/deposit-rates/",
-        "last_verified": "2026-12-03T20:38:43.298Z"
+        "last_verified": "2026-12-04T13:40:16.184Z"
     },
     {
         "name": "Nainital Bank",
@@ -751,13 +751,13 @@ const RBI_BANKS = [
         "penalty": "1.00%",
         "penalty_url": "https://www.nainitalbank.co.in/terms-and-conditions",
         "conditions": "IF premature closure -> 1.00% penalty on rate for period run; IF closed < 7 days -> no interest.",
-        "senior_rate": 0.0725,
-        "general_rate": 0.0675,
+        "senior_rate": 0.071,
+        "general_rate": 0.066,
         "nro_rate": 0.0675,
         "nri_rate": 0.071,
         "tenure": "400 Days",
         "tenure_url": "https://www.nainitalbank.co.in/english/interest_rate.aspx",
-        "last_verified": "2026-12-03T17:06:20.209Z"
+        "last_verified": "2026-12-04T13:40:16.184Z"
     },
     {
         "name": "Punjab & Sind Bank",
@@ -771,13 +771,13 @@ const RBI_BANKS = [
         "penalty": "1.00%",
         "penalty_url": "https://punjabandsindbank.co.in/terms-and-conditions",
         "conditions": "IF premature closure -> 1.00% penalty on card rate for elapsed duration; IF closed < 7 days -> no interest.",
-        "senior_rate": 0.0725,
-        "general_rate": 0.0675,
+        "senior_rate": 0.074,
+        "general_rate": 0.069,
         "nro_rate": 0.0675,
         "nri_rate": 0.071,
         "tenure": "444 Days",
         "tenure_url": "https://punjabandsindbank.co.in/content/interestrates",
-        "last_verified": "2026-12-03T06:00:00.000Z"
+        "last_verified": "2026-12-04T13:40:16.184Z"
     },
     {
         "name": "State Bank of India",
@@ -791,13 +791,13 @@ const RBI_BANKS = [
         "penalty": "0.50% / 1.00%",
         "penalty_url": "https://sbi.co.in/web/personal-banking/terms-and-conditions",
         "conditions": "IF retail deposit <= ₹5,00,000 -> 0.50% penalty; IF retail deposit > ₹5,00,000 -> 1.00% penalty; IF closed < 7 days -> no interest.",
-        "senior_rate": 0.0725,
-        "general_rate": 0.0675,
-        "nro_rate": 0.0675,
-        "nri_rate": 0.071,
-        "tenure": "400 Days (Amrit Kalash)",
+        "senior_rate": 0.0695,
+        "general_rate": 0.0645,
+        "nro_rate": 0.0645,
+        "nri_rate": 0.0645,
+        "tenure": "444 Days (Amrit Vrishti)",
         "tenure_url": "https://sbi.co.in/web/interest-rates/deposit-rates/retail-domestic-term-deposits",
-        "last_verified": "2026-12-03T20:38:43.298Z"
+        "last_verified": "2026-12-04T13:40:16.184Z"
     },
     {
         "name": "Union Bank of India",
@@ -811,13 +811,13 @@ const RBI_BANKS = [
         "penalty": "1.00%",
         "penalty_url": "https://www.unionbankofindia.co.in/terms-and-conditions",
         "conditions": "IF premature withdrawal -> 1.00% penalty below card rate for period held; IF closed < 7 days -> no interest.",
-        "senior_rate": 0.0725,
-        "general_rate": 0.0675,
+        "senior_rate": 0.072,
+        "general_rate": 0.067,
         "nro_rate": 0.0675,
         "nri_rate": 0.071,
         "tenure": "399 Days",
         "tenure_url": "https://www.unionbankofindia.co.in/english/interest-rates.aspx",
-        "last_verified": "2026-12-03T06:00:00.000Z"
+        "last_verified": "2026-12-04T13:40:16.184Z"
     },
     {
         "name": "Indian Overseas Bank",
@@ -831,13 +831,13 @@ const RBI_BANKS = [
         "penalty": "1.00%",
         "penalty_url": "https://www.iob.in/terms-and-conditions",
         "conditions": "IF premature closure -> 1.00% penalty on card rate for period run; IF closed < 7 days -> no interest.",
-        "senior_rate": 0.072,
-        "general_rate": 0.067,
+        "senior_rate": 0.0725,
+        "general_rate": 0.0675,
         "nro_rate": 0.067,
         "nri_rate": 0.071,
         "tenure": "444 Days",
         "tenure_url": "https://www.iob.in/Deposit_Interest_Rates",
-        "last_verified": "2026-12-03T06:00:00.000Z"
+        "last_verified": "2026-12-04T13:40:16.184Z"
     },
     {
         "name": "UCO Bank",
@@ -851,13 +851,13 @@ const RBI_BANKS = [
         "penalty": "1.00%",
         "penalty_url": "https://www.ucobank.com/terms-and-conditions",
         "conditions": "IF premature withdrawal -> 1.00% penalty on rate for period run; IF closed < 7 days -> no interest.",
-        "senior_rate": 0.0715,
-        "general_rate": 0.0665,
+        "senior_rate": 0.071,
+        "general_rate": 0.066,
         "nro_rate": 0.0665,
         "nri_rate": 0.071,
         "tenure": "444 Days",
         "tenure_url": "https://www.ucobank.com/english/interest-rate-deposit.aspx",
-        "last_verified": "2026-12-03T06:00:00.000Z"
+        "last_verified": "2026-12-04T13:40:16.184Z"
     },
     {
         "name": "Bank of Maharashtra",
@@ -871,13 +871,13 @@ const RBI_BANKS = [
         "penalty": "1.00%",
         "penalty_url": "https://bankofmaharashtra.in/terms-and-conditions",
         "conditions": "IF premature closure -> 1.00% penalty on card rate for period run; IF closed < 7 days -> no interest.",
-        "senior_rate": 0.071,
-        "general_rate": 0.066,
+        "senior_rate": 0.0715,
+        "general_rate": 0.0665,
         "nro_rate": 0.066,
         "nri_rate": 0.071,
         "tenure": "333 Days",
         "tenure_url": "https://bankofmaharashtra.in/deposit-interest-rates",
-        "last_verified": "2026-12-03T06:00:00.000Z"
+        "last_verified": "2026-12-04T13:40:16.184Z"
     }
 ];
 if (typeof module !== 'undefined') module.exports = RBI_BANKS;
