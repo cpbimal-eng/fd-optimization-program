@@ -18,7 +18,7 @@ const state = {
   dob: "",
   customerName: "",
   accountMode: "", // "" | "single" | "joint"
-  bankSplitLimit: "", // "" | "auto" | "1" | "2" | "3" | "4" | "5"
+  bankSplitLimit: "auto", // "auto" | "1" | "2" | "3" | "4" | "5"
   executionDate: getTodayLocalIso(),
   inputMode: "", // "" | "upload" | "manual"
   portfolio: [],
@@ -2373,6 +2373,8 @@ function getBankDropdownOptions(selectedBank) {
 function initApp() {
   const dobEl = document.getElementById("customerDob");
   if (dobEl) dobEl.setAttribute("max", getTodayLocalIso());
+  const bankSplitSelectEl = document.getElementById("bankSplitSelect");
+  if (bankSplitSelectEl) bankSplitSelectEl.value = state.bankSplitLimit || "auto";
   initEventListeners();
   applyLanguage(state.language);
   updateDobMetrics();
@@ -2502,7 +2504,7 @@ function initEventListeners() {
         state.dob = "";
         state.customerName = "";
         state.accountMode = "";
-        state.bankSplitLimit = "";
+        state.bankSplitLimit = "auto";
         state.inputMode = "";
         state.portfolio = [];
         state.analysisResults = null;
@@ -2514,7 +2516,7 @@ function initEventListeners() {
         if (radioAccountJoint) radioAccountJoint.checked = false;
         document.getElementById("labelAccountSingle")?.classList.remove("active");
         document.getElementById("labelAccountJoint")?.classList.remove("active");
-        if (bankSplitSelect) bankSplitSelect.value = "";
+        if (bankSplitSelect) bankSplitSelect.value = "auto";
         if (radioOptionUpload) radioOptionUpload.checked = false;
         if (radioOptionManual) radioOptionManual.checked = false;
         document.getElementById("labelOptionUpload")?.classList.remove("active");
@@ -2864,6 +2866,15 @@ function initEventListeners() {
       }
     });
   }
+
+  const emailSentConfirmModal = document.getElementById("emailSentConfirmModal");
+  const btnEmailSentOk = document.getElementById("btnEmailSentOk");
+  if (btnEmailSentOk) btnEmailSentOk.addEventListener("click", () => closeEmailSentConfirmModal());
+  if (emailSentConfirmModal) {
+    emailSentConfirmModal.addEventListener("click", (e) => {
+      if (e.target === emailSentConfirmModal) closeEmailSentConfirmModal();
+    });
+  }
 }
 
 // ============================================================================
@@ -2888,7 +2899,7 @@ function updateStrategyHints() {
   const hintEl = document.getElementById("splitStrategyHint");
   if (!hintEl) return;
   if (!state.accountMode || !state.bankSplitLimit) {
-    hintEl.textContent = "Select Account Mode and Bank Split Option above.";
+    hintEl.textContent = "Select Account Mode above (Bank Split defaults to Maximum benefits).";
     return;
   }
   const isJoint = state.accountMode === "joint";
@@ -4387,6 +4398,26 @@ function closeEmailModal() {
   if (modal) modal.style.display = "none";
 }
 
+function showEmailSentConfirmModal(recipientEmail) {
+  const confirmModal = document.getElementById("emailSentConfirmModal");
+  const msgEl = document.getElementById("emailSentConfirmMessage");
+  const okBtn = document.getElementById("btnEmailSentOk");
+  if (msgEl) {
+    msgEl.textContent = recipientEmail
+      ? `The mail with FD checklist.pdf attached is sent to ${recipientEmail}.`
+      : "The mail is sent.";
+  }
+  if (confirmModal) {
+    confirmModal.style.display = "flex";
+    setTimeout(() => { if (okBtn) okBtn.focus(); }, 50);
+  }
+}
+
+function closeEmailSentConfirmModal() {
+  const confirmModal = document.getElementById("emailSentConfirmModal");
+  if (confirmModal) confirmModal.style.display = "none";
+}
+
 function emailReport() {
   const res = state.analysisResults;
   if (!res) {
@@ -4458,78 +4489,42 @@ async function sendEmailWithPdf(recipientEmail) {
       pdfBase64 = await blobToBase64(pdfBlob);
     }
 
-    // 1. Try built-in Express /api/send-email when running on Node/Render backend
-    const isStaticHost = location.protocol === "file:" || location.hostname.endsWith("github.io");
-    const backendEndpoint = INTEGRATED_EMAIL_API_URL || (!isStaticHost ? "/api/send-email" : "");
-    if (backendEndpoint) {
-      try {
-        setStatus(`Sending FD checklist.pdf to ${recipientEmail}...`, "info");
-        const apiRes = await fetch(backendEndpoint, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            to: recipientEmail,
-            subject: reportTitle,
-            text: summaryText,
-            pdfBase64,
-            filename: "FD checklist.pdf"
-          })
-        });
-        const apiData = await apiRes.json().catch(() => ({}));
-        if (apiRes.ok && apiData.success) {
-          setStatus(`Email with FD checklist.pdf attached has been sent to ${recipientEmail}.`, "success");
-          return;
-        }
-      } catch (backendErr) {
-        console.warn("Built-in backend email unavailable, using client fallback:", backendErr.message);
-      }
+    // Send directly through built-in /api/send-email endpoint (never open external mail client)
+    const isFileProto = location.protocol === "file:";
+    const backendEndpoint = INTEGRATED_EMAIL_API_URL || (!isFileProto ? "/api/send-email" : "");
+    if (!backendEndpoint) {
+      setStatus("Direct mailing requires running on the built-in web server (or configured email API endpoint).", "error");
+      return;
     }
 
-    // 2. Try native OS Share sheet with PDF attached (supported on modern mobile browsers)
-    if (pdfBlob && typeof File !== "undefined" && navigator.canShare) {
-      const pdfFile = new File([pdfBlob], "FD checklist.pdf", { type: "application/pdf" });
-      if (navigator.canShare({ files: [pdfFile] })) {
-        try {
-          await navigator.share({
-            files: [pdfFile],
-            title: reportTitle,
-            text: `Recipient: ${recipientEmail}\n\n${summaryText}`
-          });
-          setStatus(`Share sheet opened with FD checklist.pdf ready to send to ${recipientEmail}.`, "success");
-          return;
-        } catch (shareErr) {
-          if (shareErr && shareErr.name === "AbortError") {
-            setStatus("Sharing was cancelled.", "info");
-            return;
-          }
-        }
-      }
+    setStatus(`Sending FD checklist.pdf to ${recipientEmail}...`, "info");
+    const apiRes = await fetch(backendEndpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        to: recipientEmail,
+        subject: reportTitle,
+        text: summaryText,
+        pdfBase64,
+        filename: "FD checklist.pdf"
+      })
+    });
+    const apiData = await apiRes.json().catch(() => ({}));
+    if (apiRes.ok && apiData.success) {
+      closeEmailModal();
+      showEmailSentConfirmModal(recipientEmail);
+      return;
     }
 
-    // 3. Static/offline fallback: download FD checklist.pdf and open pre-filled email draft
-    if (pdfBlob) {
-      const blobUrl = URL.createObjectURL(pdfBlob);
-      const dl = document.createElement("a");
-      dl.href = blobUrl;
-      dl.download = "FD checklist.pdf";
-      document.body.appendChild(dl);
-      dl.click();
-      document.body.removeChild(dl);
-      setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+    const serverErr = apiData && (apiData.error || apiData.message);
+    if (location.hostname.endsWith("github.io") && (apiRes.status === 404 || apiRes.status === 405)) {
+      setStatus("Built-in mailer is not active on static github.io until linked to the Netlify/Node email endpoint. Your external mail client was NOT opened.", "error");
+    } else {
+      setStatus(serverErr || `Unable to send email (HTTP ${apiRes.status}).`, "error");
     }
-
-    const mailtoUrl = `mailto:${encodeURIComponent(recipientEmail)}?subject=${encodeURIComponent(reportTitle)}&body=${encodeURIComponent(summaryText)}`;
-    const mailLink = document.createElement("a");
-    mailLink.href = mailtoUrl;
-    mailLink.style.display = "none";
-    document.body.appendChild(mailLink);
-    mailLink.click();
-    document.body.removeChild(mailLink);
-
-    setStatus(`FD checklist.pdf downloaded and email draft opened for ${recipientEmail}. Attach the downloaded PDF and click Send.`, "success");
   } catch (err) {
     console.error("Email PDF error:", err);
-    setStatus("Could not prepare email: " + (err && err.message ? err.message : "Unknown error"), "error");
+    setStatus("Could not send email: " + (err && err.message ? err.message : "Mail server unavailable"), "error");
   } finally {
     if (sendBtn) {
       sendBtn.disabled = false;

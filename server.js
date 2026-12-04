@@ -132,6 +132,9 @@ app.post('/api/send-email', async (req, res) => {
       host: smtpHost,
       port: smtpPort,
       secure: smtpPort === 465,
+      connectionTimeout: 10000,
+      greetingTimeout: 10000,
+      socketTimeout: 15000,
       auth: { user: smtpUser, pass: smtpPass }
     });
     const mailOptions = {

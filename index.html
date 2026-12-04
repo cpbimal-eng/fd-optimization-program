@@ -6,7 +6,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
-  <meta name="app-build" content="20261204-7">
+  <meta name="app-build" content="20261204-8">
   <title>FD Optimization Program - RBI &amp; DICGC Compliant</title>
   <script>
     (function () {
@@ -46,7 +46,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261204-7">
+  <link rel="stylesheet" href="styles.css?v=20261204-8">
   <!-- SheetJS for local Excel template generation & parsing -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <!-- html2pdf for client-side PDF export -->
@@ -68,7 +68,7 @@
           </div>
         </div>
         <div class="hero-title-group">
-          <div class="designer-credit">Designed and developed by C.P. Bimal.</div>
+          <div class="designer-credit">Designed and developed by<br>C.P. Bimal</div>
           <h1 class="main-title" data-i18n="appTitle">FD Optimization Program</h1>
           <p class="hero-subtitle" data-i18n="appSubtitle">Smart Fixed Deposit Optimizer across 44 RBI-Scheduled Banks</p>
         </div>
@@ -183,15 +183,15 @@
         <div class="form-group">
           <label class="form-label" for="bankSplitSelect"><span data-i18n="lblSplitOption">Bank Split Option</span> <span class="req">*</span></label>
           <select id="bankSplitSelect" class="form-select m3-select-elevated">
-            <option value="" selected disabled>-- Select Bank Split Option --</option>
+            <option value="" disabled>-- Select Bank Split Option --</option>
             <option value="1" data-i18n="split1">Split with one bank</option>
             <option value="2" data-i18n="split2">Split with two banks</option>
             <option value="3" data-i18n="split3">Split with three banks</option>
             <option value="4" data-i18n="split4">Split with four banks</option>
             <option value="5" data-i18n="split5">Split with five banks</option>
-            <option value="auto" data-i18n="splitAuto">Maximum benefits with any number of banks (Recommended)</option>
+            <option value="auto" selected data-i18n="splitAuto">Maximum benefits with any number of banks (Recommended)</option>
           </select>
-          <small class="card-subtitle" id="splitStrategyHint">Select Account Mode and Bank Split Option above.</small>
+          <small class="card-subtitle" id="splitStrategyHint">Select Account Mode above (Bank Split defaults to Maximum benefits).</small>
         </div>
       </div>
     </div>
@@ -494,6 +494,23 @@
   </div>
 </div>
 
+<!-- MODAL: MAIL SENT CONFIRMATION -->
+<div class="modal-overlay" id="emailSentConfirmModal">
+  <div class="m3-choice-dialog" style="max-width: 400px;">
+    <div class="m3-choice-head">
+      <div>
+        <div class="m3-choice-title">✅ Mail Sent</div>
+        <div class="m3-choice-subtitle" id="emailSentConfirmMessage">The mail is sent.</div>
+      </div>
+    </div>
+    <div class="m3-choice-body" style="padding-top: 8px;">
+      <div style="display: flex; justify-content: flex-end;">
+        <button type="button" class="btn btn-primary" id="btnEmailSentOk" style="min-width: 96px;">OK</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- MODAL: OPENING SCREEN WITH LANGUAGE DROPDOWN, SIMPLE INTRO & DISCLAIMER -->
 <div class="disclaimer-modal-overlay" id="disclaimerModal" style="display: flex;">
   <div class="disclaimer-modal-box">
@@ -508,7 +525,7 @@
             </div>
           </div>
           <div class="modal-title-text-col">
-            <div class="designer-credit" style="margin-bottom: 3px;">Designed and developed by C.P. Bimal.</div>
+            <div class="designer-credit" style="margin-bottom: 3px;">Designed and developed by<br>C.P. Bimal</div>
             <div class="modal-app-title" data-i18n="appTitle">FD Optimization Program</div>
             <div class="modal-app-subtitle" data-i18n="modalSubtitle">Simple, Safe Fixed Deposit Planning</div>
           </div>
@@ -602,8 +619,8 @@
 </div>
 
 <!-- SCRIPTS -->
-<script src="banks_data.js?v=20261204-7"></script>
-<script src="app.js?v=20261204-7"></script>
+<script src="banks_data.js?v=20261204-8"></script>
+<script src="app.js?v=20261204-8"></script>
 
 </body>
 </html>
