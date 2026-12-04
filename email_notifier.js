@@ -50,6 +50,9 @@ async function sendDailySyncNotificationEmail({ subject, text }) {
       host: smtpHost,
       port: smtpPort,
       secure: smtpPort === 465,
+      connectionTimeout: 10000,
+      greetingTimeout: 10000,
+      socketTimeout: 15000,
       auth: { user: smtpUser, pass: smtpPass }
     });
     const info = await transporter.sendMail({

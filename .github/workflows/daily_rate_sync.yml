@@ -12,6 +12,10 @@ on:
       - 'daily_bank_sync.js'
       - '.github/workflows/daily_rate_sync.yml'
 
+concurrency:
+  group: daily-rate-sync
+  cancel-in-progress: true
+
 permissions:
   contents: write
   pages: write
@@ -20,6 +24,7 @@ permissions:
 jobs:
   refresh-rates:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: 📥 Checkout Repository
         uses: actions/checkout@v4
