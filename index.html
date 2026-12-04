@@ -3,11 +3,50 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+  <meta name="app-build" content="20261204-4">
   <title>FD Optimization Program - RBI &amp; DICGC Compliant</title>
+  <script>
+    (function () {
+      try {
+        if ("caches" in window) {
+          caches.keys().then(function (keys) {
+            keys.forEach(function (k) { caches.delete(k); });
+          }).catch(function () {});
+        }
+        if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+          navigator.serviceWorker.getRegistrations().then(function (regs) {
+            regs.forEach(function (r) { r.unregister(); });
+          }).catch(function () {});
+        }
+        try { localStorage.clear(); } catch (_) {}
+        if (location.protocol === "http:" || location.protocol === "https:") {
+          var localBuild = (document.querySelector('meta[name="app-build"]') || {}).content || "";
+          var guardKey = "fd_reloaded_build";
+          fetch(location.pathname + "?_cb=" + Date.now(), { cache: "no-store" })
+            .then(function (res) { return res.ok ? res.text() : ""; })
+            .then(function (html) {
+              if (!html) return;
+              var m = html.match(/<meta\s+name=["']app-build["']\s+content=["']([^"']+)["']/i);
+              var remoteBuild = m ? m[1] : "";
+              if (remoteBuild && remoteBuild !== localBuild && sessionStorage.getItem(guardKey) !== remoteBuild) {
+                sessionStorage.setItem(guardKey, remoteBuild);
+                var url = new URL(location.href);
+                url.searchParams.set("v", remoteBuild);
+                location.replace(url.toString());
+              }
+            })
+            .catch(function () {});
+        }
+      } catch (_) {}
+    })();
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261204-3">
+  <link rel="stylesheet" href="styles.css?v=20261204-4">
   <!-- SheetJS for local Excel template generation & parsing -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <!-- html2pdf for client-side PDF export -->
@@ -558,8 +597,8 @@
 </div>
 
 <!-- SCRIPTS -->
-<script src="banks_data.js?v=20261204-3"></script>
-<script src="app.js?v=20261204-3"></script>
+<script src="banks_data.js?v=20261204-4"></script>
+<script src="app.js?v=20261204-4"></script>
 
 </body>
 </html>
