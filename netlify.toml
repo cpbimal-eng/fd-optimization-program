@@ -1,0 +1,12 @@
+"$schema" = "https://open-api.netlify.com/netlify.schema.json"
+
+[build]
+  publish = "."
+
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+
+[template.environment]
+  GMAIL_USER = "Gmail address for sending FD checklist PDF reports (e.g. cpbimal@gmail.com)"
+  GMAIL_APP_PASSWORD = "16-character Gmail App Password for SMTP delivery"
