@@ -38,7 +38,7 @@ const TRANSLATIONS = {
     btnDisclaimer: "⚖️ Disclaimer",
     btnReset: "🔒 Reset",
     modalWhatAppDoesHeading: "What This App Does For You",
-    modalExactPoint1: "<strong>Earn more on existing FDs:</strong> This program gets live rates from credible websites to find the highest interest-paying banks and shows your exact extra earnings from switching—even after the premature breaking penalty.",
+    modalExactPoint1: "<strong>Earn more on existing FDs:</strong> This program gets live rates from credible websites to find the highest interest-paying banks and shows your exact extra earnings figures from switching—even after the premature breaking penalty.",
     modalExactPoint2: "<strong>Only RBI-regulated banks:</strong> Every recommended bank is governed by the Reserve Bank of India (RBI).",
     modalExactPoint3: "<strong>Keeps your money insured:</strong> Advises keeping large FDs under ₹5 lakh per bank; if that isn't possible, ₹5 lakh stays insured as per the DICGC norms.",
     popupMainHeading: "Make Your Existing Indian Bank Fixed Deposits Earn More!",
