@@ -1,5 +1,4 @@
 node_modules/
-.netlify/
 .sync-cache/
 last_sync_status.json
 data/

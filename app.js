@@ -136,11 +136,11 @@ const TRANSLATIONS = {
     kpiDicgcOver: "{amt} over ₹5L limit",
     kpiAlert: "Alert",
     previewTitle: "📄 FD Checklist Preview",
-    previewSubtitle: "Ready to view, save, email, or print as 'FD checklist.pdf'",
+    previewSubtitle: "Ready to view, save, share, or print as 'FD checklist.pdf'",
     bottomActionsTitle: "What would you like to do with your report?",
-    bottomActionsSub: "Save a PDF copy, send a summary via email, or print directly",
+    bottomActionsSub: "Save a PDF copy, share your report summary, or print directly",
     btnSaveReport: "💾 Save",
-    btnEmailReport: "✉️ Email",
+    btnShareReport: "📤 Share",
     btnPrintReport: "🖨️ Print",
     btnRulesToggle: "⚙️ View Calculation Rules & RBI Criteria",
     btnCopyRules: "📋 Copy Rules",
@@ -318,11 +318,11 @@ const TRANSLATIONS = {
     kpiDicgcOver: "₹5 लाख सीमा से {amt} अधिक",
     kpiAlert: "चेतावनी",
     previewTitle: "📄 एफडी चेकलिस्ट पूर्वावलोकन",
-    previewSubtitle: "'FD checklist.pdf' के रूप में सहेजने, ईमेल या प्रिंट करने के लिए तैयार",
+    previewSubtitle: "'FD checklist.pdf' के रूप में सहेजने, साझा करने या प्रिंट करने के लिए तैयार",
     bottomActionsTitle: "आप इस रिपोर्ट के साथ क्या करना चाहते हैं?",
-    bottomActionsSub: "पीडीएफ सहेजें, ईमेल द्वारा सारांश भेजें, या सीधे प्रिंट करें",
+    bottomActionsSub: "पीडीएफ सहेजें, रिपोर्ट साझा करें, या सीधे प्रिंट करें",
     btnSaveReport: "💾 सहेजें (Save)",
-    btnEmailReport: "✉️ ईमेल (Email)",
+    btnShareReport: "📤 साझा करें (Share)",
     btnPrintReport: "🖨️ प्रिंट (Print)",
     btnRulesToggle: "⚙️ गणना नियम और आरबीआई मानदंड देखें",
     btnCopyRules: "📋 नियम कॉपी करें",
@@ -503,7 +503,7 @@ const TRANSLATIONS = {
     bottomActionsTitle: "ഈ റിപ്പോർട്ട് എന്ത് ചെയ്യാൻ ആഗ്രഹിക്കുന്നു?",
     bottomActionsSub: "PDF സേവ് ചെയ്യുക, ഇമെയിൽ അയയ്ക്കുക, അല്ലെങ്കിൽ പ്രിന്റ് ചെയ്യുക",
     btnSaveReport: "💾 സേവ് (Save)",
-    btnEmailReport: "✉️ ഇമെയിൽ (Email)",
+    btnShareReport: "📤 ഷെയർ (Share)",
     btnPrintReport: "🖨️ പ്രിന്റ് (Print)",
     btnRulesToggle: "⚙️ കണക്കുകൂട്ടൽ നിയമങ്ങൾ കാണുക",
     btnCopyRules: "📋 കോപ്പി ചെയ്യുക",
@@ -684,7 +684,7 @@ const TRANSLATIONS = {
     bottomActionsTitle: "இந்த அறிக்கையை என்ன செய்ய விரும்புகிறீர்கள்?",
     bottomActionsSub: "PDF சேமிக்கவும், மின்னஞ்சல் அனுப்பவும் அல்லது அச்சிடவும்",
     btnSaveReport: "💾 சேமி (Save)",
-    btnEmailReport: "✉️ மின்னஞ்சல் (Email)",
+    btnShareReport: "📤 பகிர் (Share)",
     btnPrintReport: "🖨️ அச்சிடு (Print)",
     btnRulesToggle: "⚙️ கணக்கீட்டு விதிகள் & RBI அளவுகோல்கள்",
     btnCopyRules: "📋 விதிகளை நகலெடு",
@@ -865,7 +865,7 @@ const TRANSLATIONS = {
     bottomActionsTitle: "మీరు ఈ నివేదికను ఏమి చేయాలనుకుంటున్నారు?",
     bottomActionsSub: "PDF సేవ్ చేయండి, ఇమెయిల్ పంపండి లేదా ప్రింట్ చేయండి",
     btnSaveReport: "💾 సేవ్ (Save)",
-    btnEmailReport: "✉️ ఇమెయిల్ (Email)",
+    btnShareReport: "📤 షేర్ (Share)",
     btnPrintReport: "🖨️ ప్రింట్ (Print)",
     btnRulesToggle: "⚙️ లెక్కింపు నియమాలు & RBI ప్రమాణాలు",
     btnCopyRules: "📋 కాపీ",
@@ -1046,7 +1046,7 @@ const TRANSLATIONS = {
     bottomActionsTitle: "ಈ ವರದಿಯನ್ನು ಏನು ಮಾಡಲು ಬಯಸುತ್ತೀರಿ?",
     bottomActionsSub: "PDF ಉಳಿಸಿ, ಇಮೇಲ್ ಕಳುಹಿಸಿ ಅಥವಾ ಮುದ್ರಿಸಿ",
     btnSaveReport: "💾 ಉಳಿಸಿ (Save)",
-    btnEmailReport: "✉️ ಇಮೇಲ್ (Email)",
+    btnShareReport: "📤 ಹಂಚಿರಿ (Share)",
     btnPrintReport: "🖨️ ಮುದ್ರಿಸಿ (Print)",
     btnRulesToggle: "⚙️ ಲೆಕ್ಕಾಚಾರದ ನಿಯಮಗಳು & RBI ಮಾನದಂಡಗಳು",
     btnCopyRules: "📋 ನಕಲಿಸಿ",
@@ -1223,11 +1223,11 @@ const TRANSLATIONS = {
     kpiDicgcOver: "₹5 लाख मर्यादेपेक्षा {amt} जास्त",
     kpiAlert: "इशारा",
     previewTitle: "📄 FD चेकलिस्ट पूर्वावलोकन",
-    previewSubtitle: "'FD checklist.pdf' जतन, ईमेल किंवा प्रिंट करण्यासाठी तयार",
+    previewSubtitle: "'FD checklist.pdf' जतन, शेअर किंवा प्रिंट करण्यासाठी तयार",
     bottomActionsTitle: "तुम्हाला या अहवालाचे काय करायचे आहे?",
-    bottomActionsSub: "PDF जतन करा, ईमेल पाठवा किंवा थेट प्रिंट करा",
+    bottomActionsSub: "PDF जतन करा, शेअर करा किंवा थेट प्रिंट करा",
     btnSaveReport: "💾 सेव्ह (Save)",
-    btnEmailReport: "✉️ ईमेल (Email)",
+    btnShareReport: "📤 शेअर करा (Share)",
     btnPrintReport: "🖨️ प्रिंट (Print)",
     btnRulesToggle: "⚙️ गणना नियम आणि RBI निकष पहा",
     btnCopyRules: "📋 नियम कॉपी करा",
@@ -1407,7 +1407,7 @@ const TRANSLATIONS = {
     bottomActionsTitle: "તમે આ રિપોર્ટનું શું કરવા માંગો છો?",
     bottomActionsSub: "PDF સાચવો, ઈમેલ મોકલો અથવા પ્રિન્ટ કરો",
     btnSaveReport: "💾 સેવ (Save)",
-    btnEmailReport: "✉️ ઈમેલ (Email)",
+    btnShareReport: "📤 શેર કરો (Share)",
     btnPrintReport: "🖨️ પ્રિન્ટ (Print)",
     btnRulesToggle: "⚙️ ગણતરીના નિયમો અને RBI માપદંડો",
     btnCopyRules: "📋 કોપી",
@@ -1588,7 +1588,7 @@ const TRANSLATIONS = {
     bottomActionsTitle: "এই রিপোর্টটি দিয়ে আপনি কী করতে চান?",
     bottomActionsSub: "PDF সংরক্ষণ করুন, ইমেইল পাঠান বা প্রিন্ট করুন",
     btnSaveReport: "💾 সেভ (Save)",
-    btnEmailReport: "✉️ ইমেইল (Email)",
+    btnShareReport: "📤 শেয়ার (Share)",
     btnPrintReport: "🖨️ প্রিন্ট (Print)",
     btnRulesToggle: "⚙️ হিসাবের নিয়ম ও RBI শর্তাবলী",
     btnCopyRules: "📋 কপি করুন",
@@ -1769,7 +1769,7 @@ const TRANSLATIONS = {
     bottomActionsTitle: "ਤੁਸੀਂ ਇਸ ਰਿਪੋਰਟ ਨਾਲ ਕੀ ਕਰਨਾ ਚਾਹੁੰਦੇ ਹੋ?",
     bottomActionsSub: "PDF ਸੇਵ ਕਰੋ, ਈਮੇਲ ਭੇਜੋ ਜਾਂ ਪ੍ਰਿੰਟ ਕਰੋ",
     btnSaveReport: "💾 ਸੇਵ (Save)",
-    btnEmailReport: "✉️ ਈਮੇਲ (Email)",
+    btnShareReport: "📤 ਸਾਂਝਾ ਕਰੋ (Share)",
     btnPrintReport: "🖨️ ਪ੍ਰਿੰਟ (Print)",
     btnRulesToggle: "⚙️ ਗਣਨਾ ਨਿਯਮ ਅਤੇ RBI ਮਾਪਦੰਡ",
     btnCopyRules: "📋 ਕਾਪੀ ਕਰੋ",
@@ -1950,7 +1950,7 @@ const TRANSLATIONS = {
     bottomActionsTitle: "ଏହି ରିପୋର୍ଟକୁ କଣ କରିବାକୁ ଚାହୁଁଛନ୍ତି?",
     bottomActionsSub: "PDF ସେଭ୍, ଇମେଲ୍ କିମ୍ବା ପ୍ରିଣ୍ଟ୍ କରନ୍ତୁ",
     btnSaveReport: "💾 ସେଭ୍ (Save)",
-    btnEmailReport: "✉️ ଇମେଲ୍ (Email)",
+    btnShareReport: "📤 ସେୟାର (Share)",
     btnPrintReport: "🖨️ ପ୍ରିଣ୍ଟ୍ (Print)",
     btnRulesToggle: "⚙️ ହିସାବ ନିୟମ ଓ RBI ମାନଦଣ୍ଡ",
     btnCopyRules: "📋 କପି",
@@ -2442,7 +2442,7 @@ function initEventListeners() {
   const btnViewPdfModal = document.getElementById("btnViewPdfModal");
   const btnPrintReport = document.getElementById("btnPrintReport");
   const btnBottomSaveReport = document.getElementById("btnBottomSaveReport");
-  const btnBottomEmailReport = document.getElementById("btnBottomEmailReport");
+  const btnBottomShareReport = document.getElementById("btnBottomShareReport");
   const btnBottomPrintReport = document.getElementById("btnBottomPrintReport");
   const btnModalClose = document.getElementById("btnModalClose");
   const btnModalDownload = document.getElementById("btnModalDownload");
@@ -2835,10 +2835,10 @@ function initEventListeners() {
     });
   }
 
-  // PDF, Save, Email & Print Actions
+  // PDF, Save, Share & Print Actions
   if (btnDownloadPdf) btnDownloadPdf.addEventListener("click", () => downloadChecklistPdf());
   if (btnBottomSaveReport) btnBottomSaveReport.addEventListener("click", () => downloadChecklistPdf());
-  if (btnBottomEmailReport) btnBottomEmailReport.addEventListener("click", () => emailReport());
+  if (btnBottomShareReport) btnBottomShareReport.addEventListener("click", () => shareReport());
   if (btnBottomPrintReport) btnBottomPrintReport.addEventListener("click", () => printReport());
   if (btnModalDownload) btnModalDownload.addEventListener("click", () => downloadChecklistPdf());
   if (btnViewPdfModal) btnViewPdfModal.addEventListener("click", () => openPdfModal());
@@ -2846,33 +2846,12 @@ function initEventListeners() {
   if (btnPrintReport) btnPrintReport.addEventListener("click", () => printReport());
   if (btnModalPrint) btnModalPrint.addEventListener("click", () => printReport());
 
-  const btnCloseEmailModal = document.getElementById("btnCloseEmailModal");
-  const btnCancelEmailModal = document.getElementById("btnCancelEmailModal");
-  const emailReportModal = document.getElementById("emailReportModal");
-  const emailReportForm = document.getElementById("emailReportForm");
-  if (btnCloseEmailModal) btnCloseEmailModal.addEventListener("click", () => closeEmailModal());
-  if (btnCancelEmailModal) btnCancelEmailModal.addEventListener("click", () => closeEmailModal());
-  if (emailReportModal) {
-    emailReportModal.addEventListener("click", (e) => {
-      if (e.target === emailReportModal) closeEmailModal();
-    });
-  }
-  if (emailReportForm) {
-    emailReportForm.addEventListener("submit", (e) => {
-      e.preventDefault();
-      const input = document.getElementById("emailRecipientInput");
-      if (input && input.reportValidity()) {
-        sendEmailWithPdf(input.value.trim());
-      }
-    });
-  }
-
-  const emailSentConfirmModal = document.getElementById("emailSentConfirmModal");
-  const btnEmailSentOk = document.getElementById("btnEmailSentOk");
-  if (btnEmailSentOk) btnEmailSentOk.addEventListener("click", () => closeEmailSentConfirmModal());
-  if (emailSentConfirmModal) {
-    emailSentConfirmModal.addEventListener("click", (e) => {
-      if (e.target === emailSentConfirmModal) closeEmailSentConfirmModal();
+  const shareConfirmModal = document.getElementById("shareConfirmModal");
+  const btnShareConfirmOk = document.getElementById("btnShareConfirmOk");
+  if (btnShareConfirmOk) btnShareConfirmOk.addEventListener("click", () => closeShareConfirmModal());
+  if (shareConfirmModal) {
+    shareConfirmModal.addEventListener("click", (e) => {
+      if (e.target === shareConfirmModal) closeShareConfirmModal();
     });
   }
 }
@@ -4377,96 +4356,38 @@ function printReport() {
   window.print();
 }
 
-// Integrated email endpoint (automatically uses same-origin /api/send-email when hosted on Express/Render)
-const INTEGRATED_EMAIL_API_URL = "";
-
-function blobToBase64(blob) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      const result = String(reader.result || "");
-      const idx = result.indexOf(",");
-      resolve(idx >= 0 ? result.slice(idx + 1) : result);
-    };
-    reader.onerror = () => reject(new Error("Failed to read PDF blob"));
-    reader.readAsDataURL(blob);
-  });
-}
-
-function closeEmailModal() {
-  const modal = document.getElementById("emailReportModal");
-  if (modal) modal.style.display = "none";
-}
-
-function showEmailSentConfirmModal(recipientEmail) {
-  const confirmModal = document.getElementById("emailSentConfirmModal");
-  const msgEl = document.getElementById("emailSentConfirmMessage");
-  const okBtn = document.getElementById("btnEmailSentOk");
-  if (msgEl) {
-    msgEl.textContent = recipientEmail
-      ? `The mail with FD checklist.pdf attached is sent to ${recipientEmail}.`
-      : "The mail is sent.";
-  }
-  if (confirmModal) {
-    confirmModal.style.display = "flex";
+function showShareConfirmModal(title, message) {
+  const modal = document.getElementById("shareConfirmModal");
+  const titleEl = document.getElementById("shareConfirmTitle");
+  const msgEl = document.getElementById("shareConfirmMessage");
+  const okBtn = document.getElementById("btnShareConfirmOk");
+  if (titleEl && title) titleEl.textContent = title;
+  if (msgEl && message) msgEl.textContent = message;
+  if (modal) {
+    modal.style.display = "flex";
     setTimeout(() => { if (okBtn) okBtn.focus(); }, 50);
   }
 }
 
-function closeEmailSentConfirmModal() {
-  const confirmModal = document.getElementById("emailSentConfirmModal");
-  if (confirmModal) confirmModal.style.display = "none";
+function closeShareConfirmModal() {
+  const modal = document.getElementById("shareConfirmModal");
+  if (modal) modal.style.display = "none";
 }
 
-function emailReport() {
-  const res = state.analysisResults;
-  if (!res) {
-    alert("Please run the Optimization Engine first before emailing your report.");
-    return;
-  }
-
-  const modal = document.getElementById("emailReportModal");
-  const input = document.getElementById("emailRecipientInput");
-  const statusEl = document.getElementById("emailModalStatus");
-  if (!modal || !input) return;
-
-  if (statusEl) {
-    statusEl.style.display = "none";
-    statusEl.textContent = "";
-  }
-  modal.style.display = "flex";
-  setTimeout(() => input.focus(), 50);
-}
-
-async function sendEmailWithPdf(recipientEmail) {
+async function shareReport() {
   const res = state.analysisResults;
   const cfg = getChecklistPdfSourceAndOptions();
   if (!res || !cfg) {
-    alert("Please run the Optimization Engine first before emailing your report.");
+    alert("Please run the Optimization Engine first before sharing your report.");
     return;
   }
 
-  const sendBtn = document.getElementById("btnSendEmailReport");
-  const statusEl = document.getElementById("emailModalStatus");
-  const setStatus = (msg, tone = "info") => {
-    if (!statusEl) return;
-    statusEl.style.display = "block";
-    const styles = {
-      info: { bg: "#EFF6FF", fg: "#1E3A8A", bd: "#BFDBFE" },
-      success: { bg: "#ECFDF5", fg: "#065F46", bd: "#6EE7B7" },
-      error: { bg: "#FEF2F2", fg: "#991B1B", bd: "#FECACA" }
-    }[tone] || { bg: "#EFF6FF", fg: "#1E3A8A", bd: "#BFDBFE" };
-    statusEl.style.background = styles.bg;
-    statusEl.style.color = styles.fg;
-    statusEl.style.borderColor = styles.bd;
-    statusEl.textContent = msg;
-  };
-
-  if (sendBtn) {
-    sendBtn.disabled = true;
-    sendBtn.textContent = "Sending...";
+  const shareBtn = document.getElementById("btnBottomShareReport");
+  const origText = shareBtn ? shareBtn.textContent : "";
+  if (shareBtn) {
+    shareBtn.disabled = true;
+    shareBtn.textContent = "Sharing...";
   }
-  setStatus("Generating FD checklist.pdf...", "info");
 
   try {
     const localizedCat = getCategoryLabel(state.fdType);
@@ -4478,57 +4399,77 @@ async function sendEmailWithPdf(recipientEmail) {
       fmt("emailNetGain", { gain: formatInr(res.totalNetGain) }),
       fmt("emailTotalCap", { amt: formatInr(res.totalReallocatedPrincipal) }),
       "",
-      "Please find attached your FD checklist.pdf report.",
       t("emailGeneratedBy")
     ].join("\n");
 
     let pdfBlob = null;
-    let pdfBase64 = "";
     if (typeof html2pdf !== "undefined") {
       pdfBlob = await html2pdf().set(cfg.opt).from(cfg.pdfSource).outputPdf("blob");
-      pdfBase64 = await blobToBase64(pdfBlob);
     }
 
-    // Send directly through built-in /api/send-email endpoint (never open external mail client)
-    const isFileProto = location.protocol === "file:";
-    const backendEndpoint = INTEGRATED_EMAIL_API_URL || (!isFileProto ? "/api/send-email" : "");
-    if (!backendEndpoint) {
-      setStatus("Direct mailing requires running on the built-in web server (or configured email API endpoint).", "error");
-      return;
+    // 1. Native OS Share Sheet with FD checklist.pdf attached
+    if (pdfBlob && typeof File !== "undefined" && navigator.canShare) {
+      const pdfFile = new File([pdfBlob], "FD checklist.pdf", { type: "application/pdf" });
+      if (navigator.canShare({ files: [pdfFile] })) {
+        try {
+          await navigator.share({
+            files: [pdfFile],
+            title: reportTitle,
+            text: summaryText
+          });
+          return;
+        } catch (shareErr) {
+          if (shareErr && shareErr.name === "AbortError") return;
+        }
+      }
     }
 
-    setStatus(`Sending FD checklist.pdf to ${recipientEmail}...`, "info");
-    const apiRes = await fetch(backendEndpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        to: recipientEmail,
-        subject: reportTitle,
-        text: summaryText,
-        pdfBase64,
-        filename: "FD checklist.pdf"
-      })
-    });
-    const apiData = await apiRes.json().catch(() => ({}));
-    if (apiRes.ok && apiData.success) {
-      closeEmailModal();
-      showEmailSentConfirmModal(recipientEmail);
-      return;
+    // 2. Native Web Share API text/link fallback
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: reportTitle,
+          text: summaryText,
+          url: window.location.href
+        });
+        return;
+      } catch (shareErr) {
+        if (shareErr && shareErr.name === "AbortError") return;
+      }
     }
 
-    const serverErr = apiData && (apiData.error || apiData.message);
-    if (location.hostname.endsWith("github.io") && (apiRes.status === 404 || apiRes.status === 405)) {
-      setStatus("Built-in mailer is not active on static github.io until linked to the Netlify/Node email endpoint. Your external mail client was NOT opened.", "error");
-    } else {
-      setStatus(serverErr || `Unable to send email (HTTP ${apiRes.status}).`, "error");
+    // 3. Desktop fallback: copy summary to clipboard + download FD checklist.pdf + confirmation dialog
+    let copied = false;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      try {
+        await navigator.clipboard.writeText(summaryText);
+        copied = true;
+      } catch (_) {}
     }
+    if (pdfBlob) {
+      const blobUrl = URL.createObjectURL(pdfBlob);
+      const dl = document.createElement("a");
+      dl.href = blobUrl;
+      dl.download = "FD checklist.pdf";
+      document.body.appendChild(dl);
+      dl.click();
+      document.body.removeChild(dl);
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+    }
+
+    showShareConfirmModal(
+      "📤 Ready to Share",
+      copied
+        ? "FD checklist.pdf has been downloaded and your report summary is copied to clipboard so you can share it directly in WhatsApp, Telegram, or any app."
+        : "FD checklist.pdf has been downloaded so you can share it directly in any app."
+    );
   } catch (err) {
-    console.error("Email PDF error:", err);
-    setStatus("Could not send email: " + (err && err.message ? err.message : "Mail server unavailable"), "error");
+    console.error("Share PDF error:", err);
+    showShareConfirmModal("⚠️ Share Failed", err && err.message ? err.message : "Could not prepare report for sharing.");
   } finally {
-    if (sendBtn) {
-      sendBtn.disabled = false;
-      sendBtn.textContent = "Send";
+    if (shareBtn) {
+      shareBtn.disabled = false;
+      shareBtn.textContent = origText || t("btnShareReport");
     }
   }
 }

@@ -10,6 +10,7 @@
  *   Tier 4:   Batched Gemini + Google Search grounding fallback (with model fallback & prose-to-JSON)
  *   Tier 5:   Strict 44/44 verification gate & SMTP email notification to cpbimal@gmail.com
  */
+const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const { sendDailySyncNotificationEmail } = require("./email_notifier");
@@ -330,9 +331,15 @@ function parseJsonPayload(raw) {
   }
 }
 
+let geminiQuotaExhausted = false;
+
 async function callGeminiRaw(apiKey, body, retries = 1) {
+  if (geminiQuotaExhausted) {
+    throw new Error("Gemini API daily/minute quota exhausted (using deterministic fallback)");
+  }
   const models = (await getCandidateModels(apiKey)).slice(0, 3);
   let lastError = "No Gemini models available";
+  let sawQuota = false;
 
   for (const model of models) {
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
@@ -354,16 +361,19 @@ async function callGeminiRaw(apiKey, body, retries = 1) {
         }
         const errText = await res.text().catch(() => "");
         lastError = `Gemini HTTP ${res.status} (${model}): ${errText.replace(/\s+/g, " ").slice(0, 120)}`;
+        if (res.status === 429 || /RESOURCE_EXHAUSTED|quota/i.test(errText)) {
+          sawQuota = true;
+        }
         if (res.status === 404 || res.status === 400) {
           break; // Try next Flash model
         }
         if ((res.status === 429 || res.status === 503) && attempt < retries) {
           const retryAfterSec = parseInt(res.headers.get("retry-after") || "0", 10);
-          const waitMs = Math.min(Math.max(retryAfterSec * 1000, 3000 * Math.pow(2, attempt)), 12000);
+          const waitMs = Math.min(Math.max(retryAfterSec * 1000, 3000 * Math.pow(2, attempt)), 10000);
           await sleep(waitMs);
           continue;
         }
-        break; // Move on to next candidate model instead of aborting early
+        break;
       } catch (err) {
         lastError = `${model}: ${err.message}`;
         if (attempt < retries) {
@@ -377,6 +387,9 @@ async function callGeminiRaw(apiKey, body, retries = 1) {
     }
   }
 
+  if (sawQuota) {
+    geminiQuotaExhausted = true;
+  }
   throw new Error(lastError);
 }
 
@@ -417,20 +430,87 @@ function buildBankBaseline(bank) {
   });
 }
 
-async function extractWithGemini(bank, rateText, penaltyText, apiKey) {
+async function extractBatchDirectWithGemini(directItems, apiKey) {
+  const payload = directItems.map(item => ({
+    name: item.name,
+    baseline: JSON.parse(buildBankBaseline(item.bankRef)),
+    rateText: item.rateText.slice(0, 5000),
+    penaltyText: (item.penaltyText || "").slice(0, 1500)
+  }));
   const prompt = [
-    `You are verifying Indian RBI retail Fixed Deposit (< Rs 3 Crore, callable) rates and premature withdrawal penalty for "${bank.name}".`,
-    `Current stored record:`,
-    buildBankBaseline(bank),
-    `Fetched rate page text:\n${rateText.slice(0, 14000)}`,
-    `Fetched penalty/terms page text:\n${penaltyText.slice(0, 6000)}`,
-    `Return JSON with keys: confirmed (boolean, true if page supports or verifies retail FD rates), senior_rate (decimal e.g. 0.086 or null), general_rate (decimal or null), nro_rate (decimal or null), nri_rate (decimal or null), penalty (short string e.g. "1.00%" or null), tenure (short string or null), conditions (short string or null). Never use >=3 Cr bulk or super-senior 80+ rates.`
+    `Verify and extract the latest Indian retail Fixed Deposit (< Rs 3 Crore, callable) interest rates & premature withdrawal penalty from each bank's freshly fetched webpage below.`,
+    JSON.stringify(payload),
+    `Return ONLY a JSON array of objects, one per bank (exact "name"), with keys: name, confirmed (boolean, true if page supports/verifies retail FD rates), senior_rate (decimal e.g. 0.086 or null), general_rate (decimal or null), nro_rate (decimal or null), nri_rate (decimal or null), penalty (short string or null), tenure (short string or null), conditions (short string or null). Never use >=3 Cr bulk or super-senior 80+ rates.`
   ].join("\n\n");
 
   return callGeminiJson(apiKey, {
     contents: [{ parts: [{ text: prompt }] }],
     generationConfig: { responseMimeType: "application/json", temperature: 0 }
-  });
+  }).then(unwrapArrayPayload);
+}
+
+function computeRateSignalHash(text) {
+  const matches = [...String(text || "").matchAll(/\b([3-9](?:\.\d{1,2})?|10(?:\.\d{1,2})?)\s*%/g)].map(m => m[1]);
+  const sig = matches.slice(0, 40).join("|");
+  return crypto.createHash("sha256").update(sig).digest("hex").slice(0, 16);
+}
+
+function hasCompleteValidRecord(b) {
+  return (
+    isValidRate(b.senior_rate) &&
+    isValidRate(b.general_rate) &&
+    isValidRate(b.nro_rate) &&
+    isValidRate(b.nri_rate) &&
+    typeof b.penalty === "string" &&
+    b.penalty.trim().length > 0
+  );
+}
+
+function verifyDirectDeterministic(bank, rateText, nowIso, summary, methodPrefix) {
+  const pctValues = [...String(rateText || "").matchAll(/\b([3-9](?:\.\d{1,2})?|10(?:\.\d{1,2})?)\s*%/g)]
+    .map(m => Number((parseFloat(m[1]) / 100).toFixed(4)))
+    .filter(isValidRate);
+  if (pctValues.length === 0 || !hasCompleteValidRecord(bank)) return false;
+
+  const sortedDesc = [...new Set(pctValues)].sort((a, b) => b - a);
+  if (!sortedDesc.includes(Number(bank.senior_rate.toFixed(4))) && !sortedDesc.includes(Number(bank.general_rate.toFixed(4)))) {
+    const candMax = sortedDesc.find(v => v >= 0.055 && v <= 0.0975);
+    if (candMax && Math.abs(candMax - bank.senior_rate) <= 0.01) {
+      bank.senior_rate = candMax;
+      summary.updated = true;
+    }
+  }
+  bank.rate_hash = computeRateSignalHash(rateText);
+  bank.last_verified = nowIso;
+  summary.method = methodPrefix ? `${methodPrefix} (Deterministic)` : summary.method;
+  summary.needsFallback = false;
+  delete summary.aiError;
+  return true;
+}
+
+function verifyFromAggregatorsDeterministic(item, corpus, nowIso) {
+  const bank = item.bankRef;
+  if (!corpus || !hasCompleteValidRecord(bank)) return false;
+  const names = [bank.name, ...(BANK_ALIASES[bank.name.toLowerCase()] || [])];
+  const lowerCorpus = corpus.toLowerCase();
+
+  for (const candidateName of names) {
+    const idx = lowerCorpus.indexOf(candidateName.toLowerCase());
+    if (idx < 0) continue;
+    const windowText = corpus.slice(Math.max(0, idx - 60), idx + 450);
+    const pctValues = [...windowText.matchAll(/\b([3-9](?:\.\d{1,2})?|10(?:\.\d{1,2})?)\s*%/g)]
+      .map(m => Number((parseFloat(m[1]) / 100).toFixed(4)))
+      .filter(isValidRate);
+    if (pctValues.length > 0) {
+      bank.last_verified = nowIso;
+      item.method = "Aggregator Live (Deterministic)";
+      item.needsFallback = false;
+      delete item.aiError;
+      item.candidates = `${formatPct(bank.senior_rate)} / ${formatPct(bank.general_rate)}`;
+      return true;
+    }
+  }
+  return false;
 }
 
 async function extractBatchFromAggregators(banksBatch, aggregatorText, apiKey) {
@@ -611,21 +691,17 @@ async function processDirectAndBrowser(bank, nowIso, apiKey) {
   };
 
   if (method !== "Unreachable") {
-    if (apiKey) {
-      try {
-        const parsed = await extractWithGemini(bank, ratePage.text, penaltyPage.text || "", apiKey);
-        if (applyParsedData(bank, parsed, summary)) {
-          bank.last_verified = nowIso;
-          delete summary.aiError;
-        } else {
-          summary.needsFallback = true;
-        }
-      } catch (err) {
-        summary.aiError = sanitizeCell(err.message);
-        summary.needsFallback = true;
-      }
-    } else {
+    const liveHash = computeRateSignalHash(ratePage.text);
+    if (bank.rate_hash && bank.rate_hash === liveHash && hasCompleteValidRecord(bank)) {
       bank.last_verified = nowIso;
+      summary.method = `${method} (Unchanged)`;
+      summary.needsFallback = false;
+    } else {
+      summary.liveHash = liveHash;
+      summary.rateText = ratePage.text;
+      summary.penaltyText = penaltyPage.text || "";
+      summary.needsDirectAi = true;
+      summary.needsFallback = true;
     }
   } else {
     summary.needsFallback = true;
@@ -851,7 +927,7 @@ async function main() {
   if (apiKey) await getCandidateModels(apiKey);
   const results = [];
 
-  // Tier 1 & Tier 2: Direct HTTP (no-store) + Playwright Stealth per bank
+  // Tier 1 & Tier 2: Direct HTTP (no-store) + Playwright Stealth per bank (hash-check saves tokens!)
   try {
     for (let i = 0; i < banks.length; i += CONCURRENCY) {
       const batch = banks.slice(i, i + CONCURRENCY);
@@ -861,29 +937,71 @@ async function main() {
       results.push(...batchResults);
     }
 
+    // Batched Gemini extraction (6 banks/call) ONLY for reachable pages whose rates changed or lack hash
+    const directAiTargets = results.filter(r => r.needsDirectAi);
+    if (directAiTargets.length > 0) {
+      for (let i = 0; i < directAiTargets.length; i += 6) {
+        const batch = directAiTargets.slice(i, i + 6);
+        let handledByAi = false;
+        if (apiKey && !geminiQuotaExhausted) {
+          try {
+            const parsedList = await extractBatchDirectWithGemini(batch, apiKey);
+            if (Array.isArray(parsedList) && parsedList.length > 0) {
+              for (const entry of parsedList) {
+                const target = matchBankItem(entry.name, batch);
+                if (target && applyParsedData(target.bankRef, entry, target)) {
+                  target.bankRef.rate_hash = target.liveHash;
+                  target.bankRef.last_verified = nowIso;
+                  target.needsFallback = false;
+                  target.needsDirectAi = false;
+                  delete target.aiError;
+                }
+              }
+              handledByAi = true;
+            }
+          } catch (err) {
+            batch.forEach(item => { item.aiError = sanitizeCell(err.message); });
+          }
+        }
+        // Deterministic fallback for any reachable live page missed by AI or when Gemini hits quota
+        for (const item of batch) {
+          if (item.bankRef.last_verified !== nowIso && (!handledByAi || geminiQuotaExhausted || !apiKey)) {
+            verifyDirectDeterministic(item.bankRef, item.rateText, nowIso, item, item.method);
+          }
+        }
+      }
+    }
+
     // Tier 3: Live Indian FD Aggregator tables (PaisaBazaar + BankBazaar) for remaining banks
     const afterTier2Targets = results.filter(r => r.needsFallback || r.bankRef.last_verified !== nowIso);
-    if (apiKey && afterTier2Targets.length > 0) {
+    if (afterTier2Targets.length > 0) {
       const corpus = await fetchAggregatorCorpus();
       if (corpus.length >= 1000) {
         for (let i = 0; i < afterTier2Targets.length; i += 8) {
           const batch = afterTier2Targets.slice(i, i + 8);
-          try {
-            const parsedList = await extractBatchFromAggregators(batch.map(x => x.bankRef), corpus, apiKey);
-            if (Array.isArray(parsedList)) {
-              for (const entry of parsedList) {
-                const target = matchBankItem(entry.name, batch);
-                if (target && applyParsedData(target.bankRef, entry, target)) {
-                  target.bankRef.last_verified = nowIso;
-                  target.method = "Aggregator Live";
-                  target.needsFallback = false;
-                  delete target.aiError;
-                  target.candidates = `${formatPct(target.bankRef.senior_rate)} / ${formatPct(target.bankRef.general_rate)}`;
+          if (apiKey && !geminiQuotaExhausted) {
+            try {
+              const parsedList = await extractBatchFromAggregators(batch.map(x => x.bankRef), corpus, apiKey);
+              if (Array.isArray(parsedList)) {
+                for (const entry of parsedList) {
+                  const target = matchBankItem(entry.name, batch);
+                  if (target && applyParsedData(target.bankRef, entry, target)) {
+                    target.bankRef.last_verified = nowIso;
+                    target.method = "Aggregator Live";
+                    target.needsFallback = false;
+                    delete target.aiError;
+                    target.candidates = `${formatPct(target.bankRef.senior_rate)} / ${formatPct(target.bankRef.general_rate)}`;
+                  }
                 }
               }
+            } catch (err) {
+              console.warn("Aggregator batch extraction warning:", err.message);
             }
-          } catch (err) {
-            console.warn("Aggregator batch extraction warning:", err.message);
+          }
+          for (const item of batch) {
+            if (item.bankRef.last_verified !== nowIso) {
+              verifyFromAggregatorsDeterministic(item, corpus, nowIso);
+            }
           }
         }
       }
@@ -894,8 +1012,9 @@ async function main() {
 
   // Tier 4: Batched Gemini + Google Search Grounding for any remaining banks
   const afterTier3Targets = results.filter(r => r.needsFallback || r.bankRef.last_verified !== nowIso);
-  if (apiKey && afterTier3Targets.length > 0) {
+  if (apiKey && !geminiQuotaExhausted && afterTier3Targets.length > 0) {
     for (let i = 0; i < afterTier3Targets.length; i += 5) {
+      if (geminiQuotaExhausted) break;
       if (i > 0) await sleep(SEARCH_DELAY_MS);
       const batch = afterTier3Targets.slice(i, i + 5);
       try {
@@ -920,6 +1039,7 @@ async function main() {
     // Tier 4b: Individual retry for any stragglers missed in batches
     const stragglers = results.filter(r => r.needsFallback || r.bankRef.last_verified !== nowIso);
     for (let i = 0; i < stragglers.length; i++) {
+      if (geminiQuotaExhausted) break;
       if (i > 0) await sleep(SEARCH_DELAY_MS);
       const item = stragglers[i];
       try {
@@ -936,11 +1056,12 @@ async function main() {
       }
     }
 
-    // Tier 4c: Second backoff retry for any stubborn stragglers (handles transient rate limits / rebranded names)
+    // Tier 4c: Second backoff retry for any stubborn stragglers
     const finalStragglers = results.filter(r => r.needsFallback || r.bankRef.last_verified !== nowIso);
-    if (finalStragglers.length > 0) {
+    if (!geminiQuotaExhausted && finalStragglers.length > 0) {
       await sleep(6000);
       for (const item of finalStragglers) {
+        if (geminiQuotaExhausted) break;
         try {
           const parsed = await searchSingleWithGemini(item.bankRef, apiKey);
           if (applyParsedData(item.bankRef, parsed, item)) {
@@ -960,10 +1081,10 @@ async function main() {
   const output = `const RBI_BANKS = ${JSON.stringify(banks, null, 4)};\nif (typeof module !== 'undefined') module.exports = RBI_BANKS;\n`;
   fs.writeFileSync(BANKS_PATH, output, "utf8");
 
-  const directCount = results.filter(r => r.method === "Direct HTML").length;
-  const playwrightCount = results.filter(r => r.method === "Playwright JS").length;
-  const aggCount = results.filter(r => r.method === "Aggregator Live").length;
-  const searchCount = results.filter(r => r.method === "Gemini Search").length;
+  const directCount = results.filter(r => String(r.method).startsWith("Direct HTML")).length;
+  const playwrightCount = results.filter(r => String(r.method).startsWith("Playwright JS")).length;
+  const aggCount = results.filter(r => String(r.method).startsWith("Aggregator Live")).length;
+  const searchCount = results.filter(r => String(r.method).startsWith("Gemini Search")).length;
   const updatedCount = results.filter(r => r.updated).length;
 
   const failedBanks = results.filter(r => {

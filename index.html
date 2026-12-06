@@ -6,7 +6,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
-  <meta name="app-build" content="20261204-8">
+  <meta name="app-build" content="20261204-9">
   <title>FD Optimization Program - RBI &amp; DICGC Compliant</title>
   <script>
     (function () {
@@ -46,7 +46,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261204-8">
+  <link rel="stylesheet" href="styles.css?v=20261204-9">
   <!-- SheetJS for local Excel template generation & parsing -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <!-- html2pdf for client-side PDF export -->
@@ -370,26 +370,26 @@
       </div>
     </div>
 
-    <!-- LIVE EXECUTIVE REPORT PREVIEW + END-OF-REPORT SAVE / EMAIL / PRINT BAR -->
+    <!-- LIVE EXECUTIVE REPORT PREVIEW + END-OF-REPORT SAVE / SHARE / PRINT BAR -->
     <div class="card m3-card">
       <div class="card-header">
         <div>
           <div class="card-title" data-i18n="previewTitle">📄 FD Checklist Preview</div>
-          <div class="card-subtitle" data-i18n="previewSubtitle">Ready to view, save, email, or print as 'FD checklist.pdf'</div>
+          <div class="card-subtitle" data-i18n="previewSubtitle">Ready to view, save, share, or print as 'FD checklist.pdf'</div>
         </div>
       </div>
 
       <div id="reportContainer" class="report-preview-frame"></div>
 
-      <!-- END OF REPORT ACTION BAR: SAVE, EMAIL, OR PRINT -->
+      <!-- END OF REPORT ACTION BAR: SAVE, SHARE, OR PRINT -->
       <div class="m3-report-bottom-bar" id="reportBottomActions">
         <div class="m3-report-bottom-text">
           <div class="m3-report-bottom-title" data-i18n="bottomActionsTitle">What would you like to do with your report?</div>
-          <div class="m3-report-bottom-sub" data-i18n="bottomActionsSub">Save a PDF copy, send a summary via email, or print directly</div>
+          <div class="m3-report-bottom-sub" data-i18n="bottomActionsSub">Save a PDF copy, share your report summary, or print directly</div>
         </div>
         <div class="m3-report-bottom-btns">
           <button type="button" class="btn btn-success" id="btnBottomSaveReport" data-i18n="btnSaveReport">💾 Save</button>
-          <button type="button" class="btn btn-tonal-primary" id="btnBottomEmailReport" data-i18n="btnEmailReport">✉️ Email</button>
+          <button type="button" class="btn btn-tonal-primary" id="btnBottomShareReport" data-i18n="btnShareReport">📤 Share</button>
           <button type="button" class="btn btn-outline" id="btnBottomPrintReport" data-i18n="btnPrintReport">🖨️ Print</button>
         </div>
       </div>
@@ -473,39 +473,18 @@
   </div>
 </div>
 
-<!-- MODAL: EMAIL REPORT (RECIPIENT EMAIL ONLY) -->
-<div class="modal-overlay" id="emailReportModal">
-  <div class="m3-choice-dialog" style="max-width: 440px;">
+<!-- MODAL: SHARE REPORT CONFIRMATION -->
+<div class="modal-overlay" id="shareConfirmModal">
+  <div class="m3-choice-dialog" style="max-width: 420px;">
     <div class="m3-choice-head">
       <div>
-        <div class="m3-choice-title">✉️ Email FD Checklist (PDF)</div>
-        <div class="m3-choice-subtitle">Enter the email address to send FD checklist.pdf</div>
-      </div>
-      <button type="button" class="btn-close-modal" id="btnCloseEmailModal" style="color: var(--m3-on-surface-variant);">&times;</button>
-    </div>
-    <form class="m3-choice-body" id="emailReportForm">
-      <input type="email" id="emailRecipientInput" class="form-control" placeholder="name@example.com" required autocomplete="email" aria-label="Email address" style="width: 100%; padding: 12px 14px; font-size: 15px;">
-      <div id="emailModalStatus" style="display: none; font-size: 13px; line-height: 1.45; padding: 10px 12px; border-radius: 10px; background: #EFF6FF; color: #1E3A8A; border: 1px solid #BFDBFE;"></div>
-      <div style="display: flex; justify-content: flex-end; gap: 10px;">
-        <button type="button" class="btn btn-outline" id="btnCancelEmailModal">Cancel</button>
-        <button type="submit" class="btn btn-primary" id="btnSendEmailReport">Send</button>
-      </div>
-    </form>
-  </div>
-</div>
-
-<!-- MODAL: MAIL SENT CONFIRMATION -->
-<div class="modal-overlay" id="emailSentConfirmModal">
-  <div class="m3-choice-dialog" style="max-width: 400px;">
-    <div class="m3-choice-head">
-      <div>
-        <div class="m3-choice-title">✅ Mail Sent</div>
-        <div class="m3-choice-subtitle" id="emailSentConfirmMessage">The mail is sent.</div>
+        <div class="m3-choice-title" id="shareConfirmTitle">📤 Report Shared</div>
+        <div class="m3-choice-subtitle" id="shareConfirmMessage">Your report is ready to share.</div>
       </div>
     </div>
     <div class="m3-choice-body" style="padding-top: 8px;">
       <div style="display: flex; justify-content: flex-end;">
-        <button type="button" class="btn btn-primary" id="btnEmailSentOk" style="min-width: 96px;">OK</button>
+        <button type="button" class="btn btn-primary" id="btnShareConfirmOk" style="min-width: 96px;">OK</button>
       </div>
     </div>
   </div>
@@ -619,8 +598,8 @@
 </div>
 
 <!-- SCRIPTS -->
-<script src="banks_data.js?v=20261204-8"></script>
-<script src="app.js?v=20261204-8"></script>
+<script src="banks_data.js?v=20261204-9"></script>
+<script src="app.js?v=20261204-9"></script>
 
 </body>
 </html>
