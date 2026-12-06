@@ -64,7 +64,7 @@ const TRANSLATIONS = {
     simpleText: "Earn higher interest on your existing Fixed Deposits with peace of mind. Upload our Excel template or enter your FDs below — this app automatically picks top-performing RBI-scheduled Indian banks with the highest interest rates and splits large deposits within ₹5 Lakh government insurance limits.",
     simplePoint1: "<strong>Earn more on existing FDs:</strong> This program gets live rates from credible websites to find the highest interest-paying banks and shows your exact extra earnings from switching—even after the premature breaking penalty.",
     simplePoint2: "<strong>Only RBI-regulated banks:</strong> Every recommended bank is governed by the Reserve Bank of India (RBI).",
-    simplePoint3: "<strong>Keeps your money insured:</strong> Advises keeping large FDs under ₹5 lakh per bank; if that isn't possible, the first ₹5 lakh stays insured while any excess remains uninsured with the bank.",
+    simplePoint3: "<strong>Keeps your money insured:</strong> Advises keeping large FDs under ₹5 lakh per bank; if that isn't possible, ₹5 lakh stays insured.",
     legalEdu: "<strong>Educational Guidance:</strong> Results are for guidance only. Always verify live rates and terms directly with your bank before breaking or opening an FD.",
     legalPrivacy: "<strong>100% Private:</strong> Never enter real bank account numbers. All calculations run strictly inside your browser.",
     chkAcceptLabel: "I have read and accept the verification requirement and disclaimer above, and take full responsibility for my decisions.",
