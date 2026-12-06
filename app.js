@@ -3244,8 +3244,15 @@ function ingestParsedPortfolio(fileName, sizeStr, parsed) {
     renderManualTable();
     updatePortfolioStats();
     displayAttachedFile(fileName, sizeStr, state.portfolio.length);
+    const todayIso = getTodayLocalIso();
+    const hasMaturedRow = parsed.some(item => item.maturityDate && item.maturityDate <= todayIso);
     if (validateAllRequired()) {
       runOptimization();
+    } else if (hasMaturedRow) {
+      showShareConfirmModal(
+        "⚠️ FD Already Matured",
+        "One or more uploaded FDs are already matured. Only for running FDs this program can be used — please use a maturity date after today's date."
+      );
     }
   });
 }
@@ -3360,7 +3367,9 @@ function renderManualTable() {
     const amtFormatted = amtVal !== "" ? formatIndianComma(amtVal) : "";
     const intVal = (item.interestRate !== undefined && item.interestRate !== null && item.interestRate !== "") ? item.interestRate : "";
     const hasFutureStartDate = Boolean(item.startDate && item.startDate > todayIso);
+    const hasPastOrTodayMaturity = Boolean(item.maturityDate && item.maturityDate <= todayIso);
     const hasDateMismatch = Boolean(item.startDate && item.maturityDate && new Date(item.maturityDate) <= new Date(item.startDate));
+    const hasMatError = hasPastOrTodayMaturity || hasDateMismatch;
 
     tr.innerHTML = `
       <td style="text-align: center; font-weight: 700; color: #64748B;">${index + 1}</td>
@@ -3402,10 +3411,12 @@ function renderManualTable() {
         ${hasFutureStartDate ? `<div class="date-error-msg">⚠️ Must be &le; Today (${todayIso})</div>` : ""}
       </td>
       <td>
-        <input type="date" class="data-table-input ${hasDateMismatch ? "input-date-error" : ""}" 
+        <input type="date" class="data-table-input ${hasMatError ? "input-date-error" : ""}" 
           value="${item.maturityDate || ""}" 
           onchange="updateRowField(${index}, 'maturityDate', this.value)">
-        ${hasDateMismatch ? `<div class="date-error-msg">⚠️ Must be &gt; Start Date</div>` : ""}
+        ${hasPastOrTodayMaturity
+          ? `<div class="date-error-msg">⚠️ FD is already matured (must be &gt; Today)</div>`
+          : (hasDateMismatch ? `<div class="date-error-msg">⚠️ Must be &gt; Start Date</div>` : "")}
       </td>
       <td style="text-align: center;"><button type="button" class="btn-del-row" onclick="deleteRow(${index})" title="Delete Row">&times;</button></td>
     `;
@@ -3439,14 +3450,23 @@ window.handleRowAmountBlur = function(idx, el) {
 window.updateRowField = function(idx, field, val) {
   if (state.portfolio[idx]) {
     state.portfolio[idx][field] = val;
+    const todayIso = getTodayLocalIso();
+    let showMaturedPopup = false;
     if (field === "maturityDate" && val) {
       const mat = new Date(val);
       const exec = new Date(state.executionDate);
       state.portfolio[idx].maturityStatus = (mat <= exec) ? "Matured" : "On Going";
+      if (val <= todayIso) showMaturedPopup = true;
     }
     if (field === "startDate" || field === "maturityDate") renderManualTable();
     updatePortfolioStats();
     validateAllRequired();
+    if (showMaturedPopup) {
+      showShareConfirmModal(
+        "⚠️ FD Already Matured",
+        "FD is already matured. Only for running FDs this program can be used — please enter a Maturity Date after today's date."
+      );
+    }
   }
 };
 
@@ -3549,6 +3569,9 @@ function validateAllRequired() {
           if (item.startDate && item.startDate > todayIso) {
             errors.push(`Row #${rowNum}: Start Date must be equal to or less than today (${todayIso}).`);
           }
+          if (item.maturityDate && item.maturityDate <= todayIso) {
+            errors.push(`Row #${rowNum}: FD is already matured (${item.maturityDate}). Only for running FDs (Maturity Date > ${todayIso}) this program can be used.`);
+          }
           if (item.startDate && item.maturityDate && new Date(item.maturityDate) <= new Date(item.startDate)) {
             errors.push(`Row #${rowNum}: Maturity Date must be after Start Date.`);
           }
@@ -3571,6 +3594,10 @@ function validateAllRequired() {
 
           if (item.startDate && item.startDate > todayIso) {
             errors.push(`Row #${rowNum}: Start Date must be equal to or less than today (${todayIso}).`);
+          }
+
+          if (item.maturityDate && item.maturityDate <= todayIso) {
+            errors.push(`Row #${rowNum}: FD is already matured (${item.maturityDate}). Only for running FDs (Maturity Date > ${todayIso}) this program can be used.`);
           }
 
           if (item.startDate && item.maturityDate && new Date(item.maturityDate) <= new Date(item.startDate)) {
