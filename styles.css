@@ -1945,8 +1945,9 @@ body {
   border-radius: var(--m3-shape-xl);
   width: 100%;
   max-width: 560px;
+  max-height: 92vh;
+  overflow-y: auto;
   box-shadow: var(--m3-elev-3);
-  overflow: hidden;
   animation: m3ModalPop 0.22s var(--m3-spring);
 }
 

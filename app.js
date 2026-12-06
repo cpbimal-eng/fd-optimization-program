@@ -2705,7 +2705,8 @@ function initEventListeners() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `REUSABLE_${state.fdType.toUpperCase().replace(/\s+/g, "_")}_RULES.md`;
+      const catSlug = (state.fdType || "general").toUpperCase().replace(/\s+/g, "_");
+      a.download = `REUSABLE_${catSlug}_RULES.md`;
       a.click();
       URL.revokeObjectURL(url);
     });
@@ -2723,7 +2724,7 @@ function initEventListeners() {
     state.analysisResults = null;
     if (aCard) aCard.style.display = "none";
     if (dZone) dZone.style.display = "flex";
-    if (sText) sText.textContent = "🔒 100% private — processed locally in your browser. Never enter real bank account numbers.";
+    if (sText) sText.textContent = t("privacyLine");
     if (resSec) resSec.style.display = "none";
   };
 
@@ -3224,13 +3225,13 @@ async function injectTemplateDataValidations(xlsxBytes, bankCount) {
       `</dataValidation>` +
     `</dataValidations>`;
 
-  // Place <dataValidations> in valid OOXML order BEFORE <ignoredErrors> / <pageMargins> / </worksheet>
+  // Place <dataValidations> in valid OOXML order BEFORE <pageMargins> / <ignoredErrors> / </worksheet>
   if (xml.includes("<dataValidations")) {
     xml = xml.replace(/<dataValidations[\s\S]*?<\/dataValidations>/, dataValidationsXml);
-  } else if (xml.includes("<ignoredErrors")) {
-    xml = xml.replace("<ignoredErrors", `${dataValidationsXml}<ignoredErrors`);
   } else if (xml.includes("<pageMargins")) {
     xml = xml.replace("<pageMargins", `${dataValidationsXml}<pageMargins`);
+  } else if (xml.includes("<ignoredErrors")) {
+    xml = xml.replace("<ignoredErrors", `${dataValidationsXml}<ignoredErrors`);
   } else {
     xml = xml.replace("</worksheet>", `${dataValidationsXml}</worksheet>`);
   }
@@ -3410,7 +3411,7 @@ function deleteAttachedFile() {
 
   if (attachedCard) attachedCard.style.display = "none";
   if (dropZone) dropZone.style.display = "flex";
-  if (statusEl) statusEl.textContent = "🔒 100% private — processed locally in your browser. Never enter real bank account numbers.";
+  if (statusEl) statusEl.textContent = t("privacyLine");
 
   const resultsSection = document.getElementById("resultsSection");
   if (resultsSection) resultsSection.style.display = "none";
@@ -3687,14 +3688,19 @@ function ingestParsedPortfolio(fileName, sizeStr, parsed, excelAnnotationResult 
     const hasMaturedRow = parsed.some(item => item.maturityDate && item.maturityDate <= todayIso);
     if (validateAllRequired()) {
       runOptimization();
-    } else if (hasMaturedRow) {
-      let note = "One or more uploaded FDs are already matured. Only for running FDs this program can be used — please update or remove matured rows.";
-      if (excelAnnotationResult && excelAnnotationResult.annotated) {
-        note = excelAnnotationResult.inPlace
-          ? `Matured FD(s) have been marked with a red underline and a Remark at the end directly inside '${excelAnnotationResult.outFileName}'. Only for running FDs this program can be used.`
-          : `Matured FD(s) have been marked with a red underline and a Remark at the end in '${excelAnnotationResult.outFileName}' (downloaded because your browser blocked overwriting the original file directly). Only for running FDs this program can be used.`;
+    } else {
+      state.analysisResults = null;
+      const resultsSection = document.getElementById("resultsSection");
+      if (resultsSection) resultsSection.style.display = "none";
+      if (hasMaturedRow) {
+        let note = "One or more uploaded FDs are already matured. Only for running FDs this program can be used — please update or remove matured rows.";
+        if (excelAnnotationResult && excelAnnotationResult.annotated) {
+          note = excelAnnotationResult.inPlace
+            ? `Matured FD(s) have been marked with a red underline and a Remark at the end directly inside '${excelAnnotationResult.outFileName}'. Only for running FDs this program can be used.`
+            : `Matured FD(s) have been marked with a red underline and a Remark at the end in '${excelAnnotationResult.outFileName}' (downloaded because your browser blocked overwriting the original file directly). Only for running FDs this program can be used.`;
+        }
+        showShareConfirmModal("⚠️ FD Already Matured", note);
       }
-      showShareConfirmModal("⚠️ FD Already Matured", note);
     }
   });
 }
@@ -4246,19 +4252,21 @@ function getDynamicDicgcSplit(
     // Explicit bank split count N (1, 2, 3, 4, or 5)
     const requestedN = Math.min(rankedBanks.length, Math.max(1, parseInt(bankSplitLimit, 10) || 1));
     const chosenBanks = rankedBanks.slice(0, requestedN);
-    const baseChunk = Math.floor(amount / requestedN);
-    let remOdd = amount - baseChunk * requestedN;
+    const totalPaise = Math.round(amount * 100);
+    const basePaise = Math.floor(totalPaise / requestedN);
+    let remPaise = totalPaise - basePaise * requestedN;
 
     for (let i = 0; i < requestedN; i++) {
       const b = chosenBanks[i];
-      const bankTotal = baseChunk + (remOdd > 0 ? 1 : 0);
-      if (remOdd > 0) remOdd--;
+      const bankTotal = (basePaise + (remPaise > 0 ? 1 : 0)) / 100;
+      if (remPaise > 0) remPaise--;
 
       if (!isJointMode) {
+        const singleAvail = getAvail(b.bank, "Single");
         pushOrMergeAllocation(b.bank, b.rate, b.tenure, bankTotal, singleCapLabel);
         addUsed(b.bank, "Single", bankTotal);
-        if (bankTotal > DICGC_CAP) {
-          uninsuredAmount += (bankTotal - DICGC_CAP);
+        if (bankTotal > singleAvail) {
+          uninsuredAmount += (bankTotal - singleAvail);
         }
       } else {
         // Always fill Single capacity first in a bank; only overflow into Joint after Single is used
