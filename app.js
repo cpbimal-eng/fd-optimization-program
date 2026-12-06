@@ -2438,9 +2438,6 @@ function initEventListeners() {
   const btnClearRows = document.getElementById("btnClearRows");
   const btnExecuteOptimization = document.getElementById("btnExecuteOptimization");
 
-  const btnDownloadPdf = document.getElementById("btnDownloadPdf");
-  const btnViewPdfModal = document.getElementById("btnViewPdfModal");
-  const btnPrintReport = document.getElementById("btnPrintReport");
   const btnBottomSaveReport = document.getElementById("btnBottomSaveReport");
   const btnBottomShareReport = document.getElementById("btnBottomShareReport");
   const btnBottomPrintReport = document.getElementById("btnBottomPrintReport");
@@ -2836,14 +2833,11 @@ function initEventListeners() {
   }
 
   // PDF, Save, Share & Print Actions
-  if (btnDownloadPdf) btnDownloadPdf.addEventListener("click", () => downloadChecklistPdf());
   if (btnBottomSaveReport) btnBottomSaveReport.addEventListener("click", () => downloadChecklistPdf());
   if (btnBottomShareReport) btnBottomShareReport.addEventListener("click", () => shareReport());
   if (btnBottomPrintReport) btnBottomPrintReport.addEventListener("click", () => printReport());
   if (btnModalDownload) btnModalDownload.addEventListener("click", () => downloadChecklistPdf());
-  if (btnViewPdfModal) btnViewPdfModal.addEventListener("click", () => openPdfModal());
   if (btnModalClose) btnModalClose.addEventListener("click", () => closePdfModal());
-  if (btnPrintReport) btnPrintReport.addEventListener("click", () => printReport());
   if (btnModalPrint) btnModalPrint.addEventListener("click", () => printReport());
 
   const shareConfirmModal = document.getElementById("shareConfirmModal");
