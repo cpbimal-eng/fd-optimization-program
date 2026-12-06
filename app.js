@@ -2208,6 +2208,15 @@ const RBI_44_BANKS_ALPHABETICAL = [
   "YES Bank"
 ];
 
+function getLiveBankNamesAlphabetical() {
+  if (typeof RBI_BANKS !== "undefined" && Array.isArray(RBI_BANKS) && RBI_BANKS.length > 0) {
+    return Array.from(
+      new Set(RBI_BANKS.map(b => String(b && b.name ? b.name : "").trim()).filter(Boolean))
+    ).sort((a, b) => a.localeCompare(b));
+  }
+  return RBI_44_BANKS_ALPHABETICAL;
+}
+
 // ============================================================================
 // BACKGROUND BANK SELECTION ENGINE (HIGHEST FD RATE + CRISIL + CAR + GNPA)
 // Considered internally during processing without cluttering the interface
@@ -2411,15 +2420,16 @@ function getRankedTargetBanks(fdType = state.fdType) {
 }
 
 function getBankDropdownOptions(selectedBank) {
+  const bankNames = getLiveBankNamesAlphabetical();
   let options = `<option value="" ${!selectedBank ? "selected disabled" : ""}>-- Select Bank --</option>`;
   const trimmedSelected = (selectedBank || "").trim();
-  const isStandard = RBI_44_BANKS_ALPHABETICAL.includes(trimmedSelected);
+  const isStandard = bankNames.includes(trimmedSelected);
 
   if (trimmedSelected && !isStandard) {
     options += `<option value="${escapeHtml(trimmedSelected)}" selected>📌 ${escapeHtml(trimmedSelected)} (Custom)</option>`;
   }
 
-  RBI_44_BANKS_ALPHABETICAL.forEach(bank => {
+  bankNames.forEach(bank => {
     const isSel = bank === trimmedSelected ? "selected" : "";
     options += `<option value="${escapeHtml(bank)}" ${isSel}>${escapeHtml(bank)}</option>`;
   });
@@ -3208,17 +3218,21 @@ async function downloadExcelTemplate() {
   }
   wsPortfolio["!ref"] = "A1:F200";
 
-  const refRows = [
-    ["Column", "How to Fill", "Example", "", "Valid RBI Bank Names"],
-    ["COMPANY NAME", "Select from Dropdown (44 RBI Banks)", "State Bank of India", "", RBI_44_BANKS_ALPHABETICAL[0]],
-    ["AMOUNT", "Deposit Principal in Indian Rupees (₹)", 500000, "", RBI_44_BANKS_ALPHABETICAL[1]],
-    ["INT %", "Interest Rate %", 7.25, "", RBI_44_BANKS_ALPHABETICAL[2]],
-    ["Start Date", "Date <= Today (YYYY-MM-DD / Picker)", "2025-01-15", "", RBI_44_BANKS_ALPHABETICAL[3]],
-    ["MATURITY DATE", "Date > Start Date & > Today", "2028-01-15", "", RBI_44_BANKS_ALPHABETICAL[4]],
-    ["Depositor Name / Joint Name", "Primary / Joint Holder Name", "Rajesh Kumar", "", RBI_44_BANKS_ALPHABETICAL[5]]
+  const bankNames = getLiveBankNamesAlphabetical();
+  const guideRows = [
+    ["COMPANY NAME", `Select from Dropdown (${bankNames.length} RBI Banks)`, bankNames[0] || "State Bank of India"],
+    ["AMOUNT", "Deposit Principal in Indian Rupees (₹)", 500000],
+    ["INT %", "Interest Rate %", 7.25],
+    ["Start Date", "Date <= Today (YYYY-MM-DD / Picker)", "2025-01-15"],
+    ["MATURITY DATE", "Date > Start Date & > Today", "2028-01-15"],
+    ["Depositor Name / Joint Name", "Primary / Joint Holder Name", "Rajesh Kumar"]
   ];
-  for (let i = 6; i < RBI_44_BANKS_ALPHABETICAL.length; i++) {
-    refRows.push(["", "", "", "", RBI_44_BANKS_ALPHABETICAL[i]]);
+  const refRows = [["Column", "How to Fill", "Example", "", "Valid RBI Bank Names"]];
+  const maxRefLen = Math.max(guideRows.length, bankNames.length);
+  for (let i = 0; i < maxRefLen; i++) {
+    const g = guideRows[i] || ["", "", ""];
+    const bankName = i < bankNames.length ? bankNames[i] : "";
+    refRows.push([g[0], g[1], g[2], "", bankName]);
   }
   const wsRef = XLSX.utils.aoa_to_sheet(refRows);
   wsRef["!cols"] = [{ wch: 28 }, { wch: 36 }, { wch: 22 }, { wch: 4 }, { wch: 32 }];
@@ -3231,7 +3245,7 @@ async function downloadExcelTemplate() {
 
   try {
     const rawBytes = XLSX.write(wb, { bookType: "xlsx", type: "array" });
-    const finalBytes = await injectTemplateDataValidations(rawBytes, RBI_44_BANKS_ALPHABETICAL.length);
+    const finalBytes = await injectTemplateDataValidations(rawBytes, bankNames.length);
     const blob = new Blob([finalBytes], {
       type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     });
@@ -3250,7 +3264,7 @@ async function downloadExcelTemplate() {
 
   const statusEl = document.getElementById("fileStatusText");
   if (statusEl) {
-    statusEl.textContent = "✅ Downloaded 'FD_Portfolio_Template.xlsx' (44-bank dropdown, ₹ Indian currency, and date validation). Fill in your FDs, save, and upload it above.";
+    statusEl.textContent = `✅ Downloaded 'FD_Portfolio_Template.xlsx' (${bankNames.length}-bank dropdown, ₹ Indian currency, and date validation). Fill in your FDs, save, and upload it above.`;
   }
 }
 
