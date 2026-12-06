@@ -2642,6 +2642,21 @@ function initEventListeners() {
   }
 
   // Ingestion Method Toggle (Upload Excel vs Direct Entry)
+  const resetPortfolioInputs = () => {
+    const fInput = document.getElementById("fileInput");
+    const aCard = document.getElementById("attachedFileCard");
+    const dZone = document.getElementById("dropZone");
+    const sText = document.getElementById("fileStatusText");
+    const resSec = document.getElementById("resultsSection");
+    if (fInput) fInput.value = "";
+    state.portfolio = [];
+    state.analysisResults = null;
+    if (aCard) aCard.style.display = "none";
+    if (dZone) dZone.style.display = "flex";
+    if (sText) sText.textContent = "🔒 100% private — processed locally in your browser. Never enter real bank account numbers.";
+    if (resSec) resSec.style.display = "none";
+  };
+
   const setIngestionMode = (mode) => {
     if (getStep1ValidationErrors().length > 0) {
       if (radioOptionUpload) radioOptionUpload.checked = false;
@@ -2649,6 +2664,7 @@ function initEventListeners() {
       validateAllRequired();
       return;
     }
+    const enteringManualFirstTime = mode === "manual" && state.inputMode !== "manual";
     state.inputMode = mode;
     const up = document.getElementById("uploadTabContent");
     const man = document.getElementById("manualTabContent");
@@ -2662,6 +2678,9 @@ function initEventListeners() {
       if (up) up.style.display = "block";
       if (man) man.style.display = "none";
     } else if (mode === "manual") {
+      if (enteringManualFirstTime) {
+        resetPortfolioInputs();
+      }
       if (radioOptionManual) radioOptionManual.checked = true;
       if (lblMan) lblMan.classList.add("active");
       if (lblUp) lblUp.classList.remove("active");
@@ -2703,11 +2722,37 @@ function initEventListeners() {
     });
   }
 
-  // Choice 1: Upload Existing File -> opens file picker
+  const openExistingFileWithPicker = async () => {
+    if (typeof window.showOpenFilePicker === "function") {
+      try {
+        const [handle] = await window.showOpenFilePicker({
+          multiple: false,
+          types: [{
+            description: "Excel / CSV Files",
+            accept: {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"],
+              "application/vnd.ms-excel": [".xls"],
+              "text/csv": [".csv"]
+            }
+          }]
+        });
+        if (handle) {
+          const file = await handle.getFile();
+          handleFileUpload(file, handle);
+          return;
+        }
+      } catch (err) {
+        if (err && err.name === "AbortError") return;
+      }
+    }
+    if (fileInput) { fileInput.value = ""; fileInput.click(); }
+  };
+
+  // Choice 1: Upload Existing File -> opens file picker (with writable handle when supported)
   if (btnChoiceUploadExisting) {
     btnChoiceUploadExisting.addEventListener("click", () => {
       closeUploadChoiceModal();
-      if (fileInput) { fileInput.value = ""; fileInput.click(); }
+      openExistingFileWithPicker();
     });
   }
 
@@ -2722,7 +2767,7 @@ function initEventListeners() {
   if (btnUploadFilledTemplate) {
     btnUploadFilledTemplate.addEventListener("click", () => {
       closeUploadChoiceModal();
-      if (fileInput) { fileInput.value = ""; fileInput.click(); }
+      openExistingFileWithPicker();
     });
   }
 
@@ -2761,11 +2806,22 @@ function initEventListeners() {
       dropZone.classList.add("dragover");
     });
     dropZone.addEventListener("dragleave", () => dropZone.classList.remove("dragover"));
-    dropZone.addEventListener("drop", (e) => {
+    dropZone.addEventListener("drop", async (e) => {
       e.preventDefault();
       dropZone.classList.remove("dragover");
+      const items = e.dataTransfer.items;
+      if (items && items.length > 0 && typeof items[0].getAsFileSystemHandle === "function") {
+        try {
+          const handle = await items[0].getAsFileSystemHandle();
+          if (handle && handle.kind === "file") {
+            const droppedFile = await handle.getFile();
+            handleFileUpload(droppedFile, handle);
+            return;
+          }
+        } catch (_) {}
+      }
       if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-        handleFileUpload(e.dataTransfer.files[0]);
+        handleFileUpload(e.dataTransfer.files[0], null);
       }
     });
   }
@@ -3130,7 +3186,118 @@ function deleteAttachedFile() {
   if (resultsSection) resultsSection.style.display = "none";
 }
 
-function handleFileUpload(file) {
+async function annotateMaturedRowsInExcel(workbook, sheetName, headerRowIdx, maturedSheetRows, todayIso, fileName, fileHandle) {
+  if (!maturedSheetRows || maturedSheetRows.length === 0) return { annotated: false, inPlace: false };
+  const sheet = workbook.Sheets[sheetName];
+  const refRange = sheet["!ref"] ? XLSX.utils.decode_range(sheet["!ref"]) : { s: { r: 0, c: 0 }, e: { r: headerRowIdx, c: 6 } };
+
+  // Locate or append Remark column at the end of existing header row
+  let remarkColIdx = -1;
+  for (let c = refRange.s.c; c <= refRange.e.c; c++) {
+    const hdrCell = sheet[XLSX.utils.encode_cell({ r: headerRowIdx, c })];
+    const hdrText = hdrCell && hdrCell.v ? String(hdrCell.v).trim().toLowerCase() : "";
+    if (hdrText === "remark" || hdrText.startsWith("remark")) {
+      remarkColIdx = c;
+      break;
+    }
+  }
+  if (remarkColIdx < 0) {
+    remarkColIdx = refRange.e.c + 1;
+    refRange.e.c = remarkColIdx;
+  }
+
+  const headerAddr = XLSX.utils.encode_cell({ r: headerRowIdx, c: remarkColIdx });
+  sheet[headerAddr] = {
+    t: "s",
+    v: "Remark",
+    s: {
+      font: { bold: true, color: { rgb: "991B1B" } },
+      fill: { fgColor: { rgb: "FEE2E2" } }
+    }
+  };
+
+  const redUnderlineStyle = {
+    font: { color: { rgb: "DC2626" }, underline: true, bold: true },
+    fill: { fgColor: { rgb: "FEF2F2" } }
+  };
+
+  let maxDataRow = refRange.e.r;
+  maturedSheetRows.forEach(entry => {
+    const r = entry.sheetRowIdx;
+    if (r > maxDataRow) maxDataRow = r;
+    for (let c = refRange.s.c; c < remarkColIdx; c++) {
+      const addr = XLSX.utils.encode_cell({ r, c });
+      if (sheet[addr]) {
+        sheet[addr].s = {
+          ...(sheet[addr].s || {}),
+          font: { ...((sheet[addr].s && sheet[addr].s.font) || {}), color: { rgb: "DC2626" }, underline: true, bold: true },
+          fill: { fgColor: { rgb: "FEF2F2" } }
+        };
+      }
+    }
+    const remAddr = XLSX.utils.encode_cell({ r, c: remarkColIdx });
+    sheet[remAddr] = {
+      t: "s",
+      v: `FD is already matured (${entry.maturityDate}) — only for running FDs this program can be used.`,
+      s: redUnderlineStyle
+    };
+  });
+
+  // Final Remark row at the end of the sheet
+  const footerRow = maxDataRow + 2;
+  refRange.e.r = Math.max(refRange.e.r, footerRow);
+  sheet[XLSX.utils.encode_cell({ r: footerRow, c: 0 })] = {
+    t: "s",
+    v: "REMARK:",
+    s: redUnderlineStyle
+  };
+  sheet[XLSX.utils.encode_cell({ r: footerRow, c: 1 })] = {
+    t: "s",
+    v: `${maturedSheetRows.length} FD(s) highlighted in red underline above are already matured (Maturity Date <= ${todayIso}). Only for running FDs this FD Optimization Program can be used.`,
+    s: redUnderlineStyle
+  };
+  sheet["!ref"] = XLSX.utils.encode_range(refRange);
+  sheet["!cols"] = sheet["!cols"] || [];
+  sheet["!cols"][remarkColIdx] = { wch: 52 };
+
+  const outBytes = XLSX.write(workbook, { bookType: "xlsx", type: "array" });
+  const isXlsxFile = /\.xlsx$/i.test(fileName);
+
+  // Write directly back into the uploaded file if FileSystemFileHandle grant succeeds
+  if (fileHandle && isXlsxFile && typeof fileHandle.createWritable === "function") {
+    try {
+      let perm = typeof fileHandle.queryPermission === "function"
+        ? await fileHandle.queryPermission({ mode: "readwrite" })
+        : "prompt";
+      if (perm !== "granted" && typeof fileHandle.requestPermission === "function") {
+        perm = await fileHandle.requestPermission({ mode: "readwrite" });
+      }
+      if (perm === "granted") {
+        const writable = await fileHandle.createWritable();
+        await writable.write(new Blob([outBytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+        await writable.close();
+        return { annotated: true, inPlace: true, outFileName: fileName };
+      }
+    } catch (writeErr) {
+      console.warn("Direct in-place Excel write declined, downloading marked file:", writeErr);
+    }
+  }
+
+  // Fallback download of annotated .xlsx file when direct handle overwrite isn't permitted
+  const outName = fileName.replace(/\.[^.]+$/, "") + "_Matured_Marked.xlsx";
+  const blob = new Blob([outBytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+  const blobUrl = URL.createObjectURL(blob);
+  const dl = document.createElement("a");
+  dl.href = blobUrl;
+  dl.download = outName;
+  document.body.appendChild(dl);
+  dl.click();
+  document.body.removeChild(dl);
+  setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+  return { annotated: true, inPlace: false, outFileName: outName };
+}
+
+function handleFileUpload(file, fileHandle = null) {
   const status = document.getElementById("fileStatusText");
   if (status) status.textContent = `Reading ${file.name}...`;
 
@@ -3164,44 +3331,69 @@ function handleFileUpload(file) {
       alert("Excel parser is still loading. Please try again.");
       return;
     }
-    reader.onload = (e) => {
+    reader.onload = async (e) => {
       try {
         const data = new Uint8Array(e.target.result);
-        const workbook = XLSX.read(data, { type: "array", cellDates: true });
-        const sheet = workbook.Sheets[workbook.SheetNames[0]];
-        const json = XLSX.utils.sheet_to_json(sheet, { defval: "" });
+        const workbook = XLSX.read(data, { type: "array", cellDates: true, cellStyles: true });
+        const sheetName = workbook.SheetNames[0];
+        const sheet = workbook.Sheets[sheetName];
+        const aoa = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "" });
 
-        const parsed = json.map((row, idx) => {
-          const getVal = (...candidates) => {
-            for (const key of Object.keys(row)) {
-              const norm = key.trim().toUpperCase();
-              if (candidates.some(c => norm === c || norm.includes(c))) {
-                if (row[key] !== "" && row[key] !== null && row[key] !== undefined) return row[key];
-              }
-            }
-            return "";
-          };
+        let headerRowIdx = aoa.findIndex(r =>
+          Array.isArray(r) && r.some(cell => /COMPANY NAME|BANK|AMOUNT|MATURITY/i.test(String(cell || "")))
+        );
+        if (headerRowIdx < 0) headerRowIdx = 0;
+        const headers = (aoa[headerRowIdx] || []).map(h => String(h || "").trim().toUpperCase());
 
-          const rawCompany = String(getVal("COMPANY NAME", "BANK", "INSTITUTION", "COMPANY")).trim();
-          const rawAmt = String(getVal("AMOUNT", "PRINCIPAL")).replace(/[₹,\s]/g, "");
-          const amt = parseFloat(rawAmt) || 0;
-          const rawRate = String(getVal("INT %", "INTEREST", "RATE")).replace(/[%\s]/g, "");
-          const rate = parseFloat(rawRate) || 0;
-          const rawStart = normalizeExcelDate(getVal("START DATE", "START"));
-          const rawMat = normalizeExcelDate(getVal("MATURITY DATE", "MATURITY"));
-          const rawType = String(getVal("TYPE") || "DEPOSIT").trim() || "DEPOSIT";
-          const rawStatus = String(getVal("MATURITY STATUS", "STATUS") || "").trim();
-          const rawHolder = String(getVal("DEPOSIT FIRST NAME", "HOLDER", "NAME") || state.customerName || "").trim();
+        const findCol = (...candidates) => {
+          for (const c of candidates) {
+            const idx = headers.findIndex(h => h === c || h.includes(c));
+            if (idx >= 0) return idx;
+          }
+          return -1;
+        };
 
+        const cBank = findCol("COMPANY NAME", "BANK", "INSTITUTION", "COMPANY");
+        const cAmt = findCol("AMOUNT", "PRINCIPAL");
+        const cRate = findCol("INT %", "INTEREST", "RATE");
+        const cStart = findCol("START DATE", "START");
+        const cMat = findCol("MATURITY DATE", "MATURITY");
+        const cType = findCol("TYPE");
+        const cStatus = findCol("MATURITY STATUS", "STATUS");
+        const cHolder = findCol("DEPOSIT FIRST NAME", "HOLDER", "NAME");
+
+        const todayIso = getTodayLocalIso();
+        const parsed = [];
+        const maturedSheetRows = [];
+
+        for (let r = headerRowIdx + 1; r < aoa.length; r++) {
+          const rowArr = aoa[r] || [];
+          const getCol = (idx) => (idx >= 0 && idx < rowArr.length && rowArr[idx] !== null && rowArr[idx] !== undefined) ? rowArr[idx] : "";
+          const rawCompany = String(getCol(cBank)).trim();
+          const amt = parseFloat(String(getCol(cAmt)).replace(/[₹,\s]/g, "")) || 0;
+          if (!rawCompany || amt <= 0) continue;
+
+          const rate = parseFloat(String(getCol(cRate)).replace(/[%\s]/g, "")) || 0;
+          const rawStart = normalizeExcelDate(getCol(cStart));
+          const rawMat = normalizeExcelDate(getCol(cMat));
+          const rawType = String(getCol(cType) || "DEPOSIT").trim() || "DEPOSIT";
+          const rawStatus = String(getCol(cStatus) || "").trim();
+          const rawHolder = String(getCol(cHolder) || state.customerName || "").trim();
+
+          const isMatured = Boolean(rawMat && rawMat <= todayIso);
           let resolvedStatus = rawStatus;
           if (!resolvedStatus && rawMat) {
-            resolvedStatus = (new Date(rawMat) <= new Date(state.executionDate)) ? "Matured" : "On Going";
+            resolvedStatus = isMatured ? "Matured" : "On Going";
           } else if (!resolvedStatus) {
             resolvedStatus = "On Going";
           }
 
-          return {
-            rowNumber: idx + 2,
+          if (isMatured) {
+            maturedSheetRows.push({ sheetRowIdx: r, maturityDate: rawMat });
+          }
+
+          parsed.push({
+            rowNumber: r + 1,
             companyName: rawCompany,
             type: rawType,
             amount: amt,
@@ -3210,15 +3402,28 @@ function handleFileUpload(file) {
             maturityDate: rawMat,
             maturityStatus: resolvedStatus,
             depositFirstName: rawHolder
-          };
-        }).filter(item => item.companyName && item.amount > 0);
+          });
+        }
 
         if (parsed.length === 0) {
           alert("No valid FD rows found. Please fill in Bank Name and Amount in the template before uploading.");
           return;
         }
 
-        ingestParsedPortfolio(file.name, sizeStr, parsed);
+        let excelAnnotationResult = { annotated: false, inPlace: false };
+        if (maturedSheetRows.length > 0) {
+          excelAnnotationResult = await annotateMaturedRowsInExcel(
+            workbook,
+            sheetName,
+            headerRowIdx,
+            maturedSheetRows,
+            todayIso,
+            file.name,
+            fileHandle
+          );
+        }
+
+        ingestParsedPortfolio(file.name, sizeStr, parsed, excelAnnotationResult);
       } catch (err) {
         alert("Error parsing Excel file: " + err.message);
       }
@@ -3229,7 +3434,7 @@ function handleFileUpload(file) {
   }
 }
 
-function ingestParsedPortfolio(fileName, sizeStr, parsed) {
+function ingestParsedPortfolio(fileName, sizeStr, parsed, excelAnnotationResult = null) {
   runTaskWithProgress(`Reading ${fileName}`, [
     { percent: 40, detail: `Validated ${parsed.length} holdings...` },
     { percent: 100, detail: "Complete!" }
@@ -3243,10 +3448,13 @@ function ingestParsedPortfolio(fileName, sizeStr, parsed) {
     if (validateAllRequired()) {
       runOptimization();
     } else if (hasMaturedRow) {
-      showShareConfirmModal(
-        "⚠️ FD Already Matured",
-        "One or more uploaded FDs are already matured. Only for running FDs this program can be used — please use a maturity date after today's date."
-      );
+      let note = "One or more uploaded FDs are already matured. Only for running FDs this program can be used — please update or remove matured rows.";
+      if (excelAnnotationResult && excelAnnotationResult.annotated) {
+        note = excelAnnotationResult.inPlace
+          ? `Matured FD(s) have been marked with a red underline and a Remark at the end directly inside '${excelAnnotationResult.outFileName}'. Only for running FDs this program can be used.`
+          : `Matured FD(s) have been marked with a red underline and a Remark at the end in '${excelAnnotationResult.outFileName}' (downloaded because your browser blocked overwriting the original file directly). Only for running FDs this program can be used.`;
+      }
+      showShareConfirmModal("⚠️ FD Already Matured", note);
     }
   });
 }
