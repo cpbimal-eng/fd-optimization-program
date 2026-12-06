@@ -3162,7 +3162,7 @@ function resolveTemplateStyleIndices(stylesXml) {
         result.amtXf = xfIdx;
       } else if (result.intXf === null && id === "2") {
         result.intXf = xfIdx;
-      } else if (result.dateXf === null && code.toLowerCase() === "yyyy-mm-dd") {
+      } else if (result.dateXf === null && (code.toLowerCase() === "dd-mm-yyyy" || code.toLowerCase() === "yyyy-mm-dd")) {
         result.dateXf = xfIdx;
       }
     }
@@ -3217,10 +3217,10 @@ async function injectTemplateDataValidations(xlsxBytes, bankCount) {
       `<dataValidation type="decimal" operator="greaterThan" allowBlank="1" showInputMessage="1" showErrorMessage="1" promptTitle="FD Amount (INR)" prompt="Enter deposit principal in Indian Rupees (₹)." errorTitle="Invalid Amount" error="Amount must be greater than 0." sqref="B2:B200">` +
         `<formula1>0</formula1>` +
       `</dataValidation>` +
-      `<dataValidation type="date" operator="lessThanOrEqual" allowBlank="1" showInputMessage="1" showErrorMessage="1" promptTitle="FD Start Date" prompt="Pick or enter Start Date (&lt;= Today)." errorTitle="Invalid Start Date" error="Start Date must be less than or equal to Today." sqref="D2:D200">` +
+      `<dataValidation type="date" operator="lessThanOrEqual" allowBlank="1" showInputMessage="1" showErrorMessage="1" promptTitle="FD Start Date (DD-MM-YYYY)" prompt="Enter Start Date in DD-MM-YYYY (&lt;= Today), or double-click in Google Sheets for calendar picker." errorTitle="Invalid Start Date" error="Start Date must be less than or equal to Today." sqref="D2:D200">` +
         `<formula1>TODAY()</formula1>` +
       `</dataValidation>` +
-      `<dataValidation type="date" operator="greaterThan" allowBlank="1" showInputMessage="1" showErrorMessage="1" promptTitle="FD Maturity Date" prompt="Pick or enter Maturity Date (&gt; Start Date and &gt; Today)." errorTitle="Invalid Maturity Date" error="Maturity Date must be greater than Start Date and greater than Today." sqref="E2:E200">` +
+      `<dataValidation type="date" operator="greaterThan" allowBlank="1" showInputMessage="1" showErrorMessage="1" promptTitle="FD Maturity Date (DD-MM-YYYY)" prompt="Enter Maturity Date in DD-MM-YYYY (&gt; Start Date and &gt; Today), or double-click in Google Sheets for calendar picker." errorTitle="Invalid Maturity Date" error="Maturity Date must be greater than Start Date and greater than Today." sqref="E2:E200">` +
         `<formula1>MAX(D2,TODAY())</formula1>` +
       `</dataValidation>` +
     `</dataValidations>`;
@@ -3275,12 +3275,12 @@ async function downloadExcelTemplate() {
     if (wsPortfolio[addr]) wsPortfolio[addr].s = headerStyle;
   }
 
-  // Pre-format rows 2..200 with Indian Rupee currency, Interest %, and Date formats
+  // Pre-format rows 2..200 with Indian Rupee currency, Interest %, and Indian Date (dd-mm-yyyy) formats
   const colFormats = {
     1: "[$₹-4009]#,##,##0",
     2: "0.00",
-    3: "yyyy-mm-dd",
-    4: "yyyy-mm-dd"
+    3: "dd-mm-yyyy",
+    4: "dd-mm-yyyy"
   };
   for (let r = 1; r <= 199; r++) {
     Object.keys(colFormats).forEach(colIdxStr => {
@@ -3296,8 +3296,8 @@ async function downloadExcelTemplate() {
     ["COMPANY NAME", `Select from Dropdown (${bankNames.length} RBI Banks)`, bankNames[0] || "State Bank of India"],
     ["AMOUNT", "Deposit Principal in Indian Rupees (₹)", 500000],
     ["INT %", "Interest Rate %", 7.25],
-    ["Start Date", "Date <= Today (YYYY-MM-DD / Picker)", "2025-01-15"],
-    ["MATURITY DATE", "Date > Start Date & > Today", "2028-01-15"],
+    ["Start Date", "Indian Date DD-MM-YYYY (<= Today)", "15-01-2025"],
+    ["MATURITY DATE", "Indian Date DD-MM-YYYY (> Start Date & > Today)", "15-01-2028"],
     ["Depositor Name / Joint Name", "Primary / Joint Holder Name", "Rajesh Kumar"]
   ];
   const refRows = [["Column", "How to Fill", "Example", "", "Valid RBI Bank Names"]];
@@ -3312,7 +3312,9 @@ async function downloadExcelTemplate() {
   if (wsRef["C3"]) wsRef["C3"].s = { numFmt: "[$₹-4009]#,##,##0" };
   if (wsRef["C4"]) wsRef["C4"].s = { numFmt: "0.00" };
   const sampleDateSerial = Math.round((Date.UTC(2025, 0, 15) - Date.UTC(1899, 11, 30)) / 86400000);
-  wsRef["C5"] = { t: "n", v: sampleDateSerial, s: { numFmt: "yyyy-mm-dd" } };
+  wsRef["C5"] = { t: "n", v: sampleDateSerial, s: { numFmt: "dd-mm-yyyy" } };
+  const sampleMatSerial = Math.round((Date.UTC(2028, 0, 15) - Date.UTC(1899, 11, 30)) / 86400000);
+  wsRef["C6"] = { t: "n", v: sampleMatSerial, s: { numFmt: "dd-mm-yyyy" } };
 
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, wsPortfolio, "FD_Portfolio");
