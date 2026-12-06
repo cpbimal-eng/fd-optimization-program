@@ -4080,11 +4080,15 @@ function renderAllocationSubtable(item) {
   const totalSplit = rawList.reduce((sum, a) => sum + (Number(a.amount) || 0), 0);
   const rowsHtml = rawList.map(a => {
     const bankDisplay = String(a.bank || "").replace(" (Joint)", t("jointSuffix"));
+    const rateDisplay = typeof a.rate === "number" && !isNaN(a.rate)
+      ? `${(a.rate * 100).toFixed(2)}%`
+      : String(item.newRate || "—");
     const tenureDisplay = String(a.tenure || item.tenure || "—").trim();
     return `
       <tr>
         <td class="rep-sub-bank">${escapeHtml(bankDisplay)}</td>
         <td class="rep-sub-amt">${formatInr(a.amount)}</td>
+        <td class="rep-sub-rate">${escapeHtml(rateDisplay)}</td>
         <td class="rep-sub-tenure">${escapeHtml(tenureDisplay)}</td>
       </tr>
     `;
@@ -4096,6 +4100,7 @@ function renderAllocationSubtable(item) {
         <tr>
           <th class="rep-sub-bank">Bank Name</th>
           <th class="rep-sub-amt">Amount</th>
+          <th class="rep-sub-rate">Rate</th>
           <th class="rep-sub-tenure">Tenure</th>
         </tr>
       </thead>
@@ -4104,6 +4109,7 @@ function renderAllocationSubtable(item) {
         <tr class="rep-split-total-row">
           <td class="rep-sub-bank">Total</td>
           <td class="rep-sub-amt">${formatInr(totalSplit)}</td>
+          <td class="rep-sub-rate">—</td>
           <td class="rep-sub-tenure">${rawList.length} ${rawList.length === 1 ? "Bank" : "Splits"}</td>
         </tr>
       </tfoot>

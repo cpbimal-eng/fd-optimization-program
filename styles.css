@@ -2201,9 +2201,10 @@ table.rep-split-subtable thead th {
   letter-spacing: 0.2px;
 }
 
-table.rep-split-subtable .rep-sub-bank { width: 46%; text-align: left; font-weight: 700; color: #0F172A; }
-table.rep-split-subtable .rep-sub-amt { width: 28%; text-align: right; font-weight: 700; color: #0F172A; white-space: nowrap; }
-table.rep-split-subtable .rep-sub-tenure { width: 26%; text-align: left; font-weight: 600; color: #334155; }
+table.rep-split-subtable .rep-sub-bank { width: 39%; text-align: left; font-weight: 700; color: #0F172A; }
+table.rep-split-subtable .rep-sub-amt { width: 25%; text-align: right; font-weight: 700; color: #0F172A; white-space: nowrap; }
+table.rep-split-subtable .rep-sub-rate { width: 14%; text-align: center; font-weight: 700; color: #166534; white-space: nowrap; }
+table.rep-split-subtable .rep-sub-tenure { width: 22%; text-align: left; font-weight: 600; color: #334155; }
 
 table.rep-split-subtable tfoot tr.rep-split-total-row td {
   background-color: #F1F5F9;
