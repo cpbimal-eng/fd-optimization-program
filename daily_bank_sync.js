@@ -332,6 +332,7 @@ function parseJsonPayload(raw) {
 }
 
 let geminiQuotaExhausted = false;
+let consecutiveQuotaFailures = 0;
 
 async function callGeminiRaw(apiKey, body, retries = 1) {
   if (geminiQuotaExhausted) {
@@ -355,6 +356,7 @@ async function callGeminiRaw(apiKey, body, retries = 1) {
           body: JSON.stringify(body)
         });
         if (res.ok) {
+          consecutiveQuotaFailures = 0;
           const payload = await res.json();
           const parts = payload?.candidates?.[0]?.content?.parts || [];
           return parts.map(p => p.text || "").join("\n").trim();
@@ -388,7 +390,10 @@ async function callGeminiRaw(apiKey, body, retries = 1) {
   }
 
   if (sawQuota) {
-    geminiQuotaExhausted = true;
+    consecutiveQuotaFailures += 1;
+    if (consecutiveQuotaFailures >= 2) {
+      geminiQuotaExhausted = true;
+    }
   }
   throw new Error(lastError);
 }
