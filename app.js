@@ -4795,10 +4795,7 @@ function renderAllocationSubtable(item) {
 }
 
 function renderFdNoCell(item) {
-  const holderHtml = item.holderName
-    ? `<div class="rep-cell-holder">${escapeHtml(item.holderName)}</div>`
-    : "";
-  return `<td class="col-rep-fdno"><div class="rep-cell-bold">${escapeHtml(item.fdNo)}</div><div class="rep-cell-muted">${escapeHtml(fmt("lblRow", { row: item.rowNumber }))}</div>${holderHtml}</td>`;
+  return `<td class="col-rep-fdno"><div class="rep-cell-bold">${escapeHtml(item.fdNo)}</div><div class="rep-cell-muted">${escapeHtml(fmt("lblRow", { row: item.rowNumber }))}</div></td>`;
 }
 
 function renderSourceBankCell(item, metaHtml) {

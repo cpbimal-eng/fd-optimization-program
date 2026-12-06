@@ -2165,9 +2165,9 @@ table.rep-table th.sec2 { background-color: #174871; }
 table.rep-table th.sec3 { background-color: #8B1E22; }
 table.rep-table th.sec4 { background-color: #0F766E; }
 
-.col-rep-fdno { width: 8.5%; text-align: center; }
-.col-rep-bank { width: 13%; text-align: left; }
-.col-rep-amt { width: 11%; text-align: center; font-weight: 700; white-space: nowrap; }
+.col-rep-fdno { width: 6.5%; text-align: center; }
+.col-rep-bank { width: 13.5%; text-align: left; }
+.col-rep-amt { width: 12.5%; text-align: center; font-weight: 700; white-space: nowrap; }
 .col-rep-start { width: 8.5%; text-align: center; }
 .col-rep-mat { width: 9%; text-align: center; }
 .col-rep-action { width: 37%; text-align: left; }
