@@ -149,7 +149,7 @@ const TRANSLATIONS = {
     statFds: "FDs Entered",
     statPrincipal: "Total Principal",
     statMatured: "Already Matured",
-    btnRunOpt: "🚀 Run Optimization & Generate FD Checklist",
+    btnRunOpt: "📄 View FD Optimization Report ↓",
     resReadyTitle: "✅ Optimization Results Ready",
     btnDownloadPdf: "📥 Download FD Checklist (PDF)",
     btnViewPdf: "👁️ View FD Checklist (PDF)",
@@ -186,7 +186,7 @@ const TRANSLATIONS = {
     btnUploadFilled: "📂 Upload Filled Excel File",
     btnFillLater: "Fill Later",
     pdfModalTitle: "📑 FD Checklist — PDF Preview",
-    readyBanner: "Ready to optimize! Click below to generate your FD Checklist.",
+    readyBanner: "Report updated automatically below! Click the button to jump to your FD Checklist.",
     completeBefore: "Complete before running:",
     // Report translations
     repTitle: "FD Optimization Program — {category} Action Checklist",
@@ -201,7 +201,7 @@ const TRANSLATIONS = {
     repPrincipalEstGain: "Principal: {amt} | Est. Pre-Tax Gain: +{gain}",
     thRepFdNo: "FD No.",
     thRepBank: "Existing Bank",
-    thRepAmt: "FD Amount",
+    thRepAmt: "FD Amount & Dates",
     thRepStart: "Start Date",
     thRepMat: "Maturity Date",
     thRepActionMove: "Move To Bank (DICGC-Safe Split)",
@@ -2684,9 +2684,6 @@ function initEventListeners() {
       updateDynamicPrompt();
       validateAgeCategory();
       validateAllRequired();
-      if (state.portfolio.length > 0 && state.analysisResults) {
-        runOptimization();
-      }
     });
   }
 
@@ -2706,6 +2703,7 @@ function initEventListeners() {
     customerName.addEventListener("input", (e) => {
       state.customerName = e.target.value;
       updateDynamicPrompt();
+      validateAllRequired();
     });
   }
 
@@ -2719,9 +2717,6 @@ function initEventListeners() {
     updateStrategyHints();
     updateDynamicPrompt();
     validateAllRequired();
-    if (state.portfolio.length > 0 && state.analysisResults) {
-      runOptimization();
-    }
   };
 
   if (radioAccountSingle) {
@@ -2744,9 +2739,7 @@ function initEventListeners() {
     if (lblPartial) lblPartial.classList.toggle("active", state.riskMode === "partial_risk");
     updateStrategyHints();
     updateDynamicPrompt();
-    if (state.portfolio.length > 0 && state.analysisResults) {
-      runOptimization();
-    }
+    validateAllRequired();
   };
 
   if (radioRiskSafe) {
@@ -2767,9 +2760,6 @@ function initEventListeners() {
       updateStrategyHints();
       updateDynamicPrompt();
       validateAllRequired();
-      if (state.portfolio.length > 0 && state.analysisResults) {
-        runOptimization();
-      }
     });
   }
 
@@ -3035,22 +3025,18 @@ function initEventListeners() {
     });
   }
 
-  // Run Optimization Button
+  // Scroll to Report Button (report auto-calculates in real time on input changes)
   if (btnExecuteOptimization) {
     btnExecuteOptimization.addEventListener("click", () => {
-      if (!validateAllRequired()) {
-        alert("Please complete all required fields before generating the checklist.");
+      if (!validateAllRequired(true)) {
+        alert("Please complete all required fields before viewing the checklist.");
         return;
       }
-      runTaskWithProgress("Running Optimization Engine", [
-        { percent: 30, detail: "Evaluating holdings and premature penalty costs..." },
-        { percent: 70, detail: "Selecting top RBI banks by rate & financial strength..." },
-        { percent: 100, detail: "Optimization complete!" }
-      ], () => {
+      if (!state.analysisResults) {
         runOptimization();
-        const res = document.getElementById("resultsSection");
-        if (res) res.scrollIntoView({ behavior: "smooth" });
-      });
+      }
+      const res = document.getElementById("resultsSection");
+      if (res) res.scrollIntoView({ behavior: "smooth" });
     });
   }
 
@@ -3789,7 +3775,7 @@ function ingestParsedPortfolio(fileName, sizeStr, parsed, excelAnnotationResult 
     displayAttachedFile(fileName, sizeStr, state.portfolio.length);
     const todayIso = getTodayLocalIso();
     const hasMaturedRow = parsed.some(item => item.maturityDate && item.maturityDate <= todayIso);
-    if (validateAllRequired()) {
+    if (validateAllRequired(true)) {
       runOptimization();
     } else {
       state.analysisResults = null;
@@ -4106,7 +4092,7 @@ function setSection2Enabled(enabled, step1Errors) {
   }
 }
 
-function validateAllRequired() {
+function validateAllRequired(skipAutoSync = false) {
   const step1Errors = getStep1ValidationErrors();
   const step1Valid = step1Errors.length === 0;
   setSection2Enabled(step1Valid, step1Errors);
@@ -4191,6 +4177,16 @@ function validateAllRequired() {
           </ul>
         </div>
       `;
+    }
+  }
+
+  if (!skipAutoSync) {
+    if (isValid) {
+      runOptimization();
+    } else {
+      state.analysisResults = null;
+      const resultsSection = document.getElementById("resultsSection");
+      if (resultsSection) resultsSection.style.display = "none";
     }
   }
 
@@ -4747,6 +4743,58 @@ function formatLocalizedAllocations(allocations, fallbackText) {
   }).join(" + ");
 }
 
+function getBankProsConsOneLiner(bankNameOrObj, fdType = state.fdType) {
+  const cleanName = typeof bankNameOrObj === "string"
+    ? stripJointSuffix(bankNameOrObj)
+    : (bankNameOrObj && (bankNameOrObj.bank || bankNameOrObj.name) ? stripJointSuffix(bankNameOrObj.bank || bankNameOrObj.name) : "");
+  const raw = findRbiBankRecord(cleanName) || (typeof bankNameOrObj === "object" ? bankNameOrObj : null);
+  if (!raw) return "+ RBI-regulated bank | − Verify rating & exit terms";
+
+  const strength = getBankStrengthInfo(raw);
+  const rate = getCategoryRateForBank(raw, fdType);
+  const ratePct = `${(rate * 100).toFixed(2)}%`;
+  const cat = String(raw.category || "").toLowerCase();
+  const penStr = String(raw.penalty || "").toLowerCase();
+
+  const pros = [];
+  if (rate >= 0.08) pros.push(`High ${ratePct} yield`);
+  else if (cat.includes("public sector")) pros.push(`PSU safety`);
+  else pros.push(`${ratePct} rate`);
+
+  if (strength.rating === "CRISIL AAA" || strength.rating === "CRISIL AA+" || strength.rating === "CRISIL AA") {
+    pros.push(strength.rating);
+  }
+  if (strength.car >= 20 && pros.length < 2) {
+    pros.push(`${strength.car.toFixed(1)}% CAR`);
+  } else if (strength.gnpa <= 2.3 && pros.length < 2) {
+    pros.push(`Low ${strength.gnpa.toFixed(1)}% GNPA`);
+  }
+  if (penStr.includes("0%") && pros.length < 2) {
+    pros.push("0% pen >6m");
+  } else if (penStr.includes("0.5") && pros.length < 2) {
+    pros.push("Low 0.5% pen");
+  }
+
+  let minus = "";
+  if (strength.hasPoorRating) {
+    minus = `${strength.rating} (₹5L cap)`;
+  } else if (strength.gnpa >= 4.0) {
+    minus = `High ${strength.gnpa.toFixed(1)}% GNPA (₹5L cap)`;
+  } else if (strength.car < 14.0) {
+    minus = `Low ${strength.car.toFixed(1)}% CAR (₹5L cap)`;
+  } else if (cat.includes("public sector")) {
+    minus = "Lower FD rate";
+  } else if (cat.includes("small finance")) {
+    minus = penStr.includes("0%") ? "SFB concentration risk" : "1% pen., SFB tier";
+  } else if (penStr.includes("0.5")) {
+    minus = "Moderate yield vs SFBs";
+  } else {
+    minus = "1% exit pen., moderate yield";
+  }
+
+  return `+ ${pros.slice(0, 2).join(", ")} | − ${minus}`;
+}
+
 function renderAllocationSubtable(item) {
   const rawList = (item.allocations && item.allocations.length)
     ? item.allocations
@@ -4761,12 +4809,14 @@ function renderAllocationSubtable(item) {
       ? `${(a.rate * 100).toFixed(2)}%`
       : String(item.newRate || "—");
     const tenureDisplay = String(a.tenure || item.tenure || "—").trim();
+    const prosConsText = getBankProsConsOneLiner(rawBankName);
     return `
       <tr>
         <td class="rep-sub-bank"><div>${escapeHtml(bankDisplay)}</div>${crisilHtml}</td>
         <td class="rep-sub-amt">${formatInr(a.amount)}</td>
         <td class="rep-sub-rate">${escapeHtml(rateDisplay)}</td>
         <td class="rep-sub-tenure">${escapeHtml(tenureDisplay)}</td>
+        <td class="rep-sub-notes">${escapeHtml(prosConsText)}</td>
       </tr>
     `;
   }).join("");
@@ -4779,6 +4829,7 @@ function renderAllocationSubtable(item) {
           <th class="rep-sub-amt">Amount</th>
           <th class="rep-sub-rate">Rate</th>
           <th class="rep-sub-tenure">Tenure</th>
+          <th class="rep-sub-notes">Notes (+ / −)</th>
         </tr>
       </thead>
       <tbody>${rowsHtml}</tbody>
@@ -4788,10 +4839,15 @@ function renderAllocationSubtable(item) {
           <td class="rep-sub-amt">${formatInr(totalSplit)}</td>
           <td class="rep-sub-rate">—</td>
           <td class="rep-sub-tenure">${rawList.length} ${rawList.length === 1 ? "Bank" : "Splits"}</td>
+          <td class="rep-sub-notes">Verified RBI bank profile</td>
         </tr>
       </tfoot>
     </table>
   `;
+}
+
+function renderAmountAndDatesCell(item) {
+  return `<td class="col-rep-amt"><div class="rep-cell-bold">${formatInr(item.amount)}</div><div class="rep-cell-dates">Start: ${escapeHtml(item.startDate)}</div><div class="rep-cell-dates">Mat: ${escapeHtml(item.maturityDate)}</div></td>`;
 }
 
 function renderFdNoCell(item) {
@@ -4861,7 +4917,7 @@ function renderJustificationRow(type, item) {
   const bullets = getJustificationBullets(type, item);
   return `
     <tr class="rep-just-row">
-      <td colspan="7">
+      <td colspan="5">
         <div class="rep-just-heading">Justification</div>
         <ul class="rep-just-bullets">
           ${bullets.map(b => `<li>${escapeHtml(b)}</li>`).join("")}
@@ -4906,8 +4962,6 @@ function renderChecklistReport() {
             <th class="col-rep-fdno sec1">${escapeHtml(t("thRepFdNo"))}</th>
             <th class="col-rep-bank sec1">${escapeHtml(t("thRepBank"))}</th>
             <th class="col-rep-amt sec1">${escapeHtml(t("thRepAmt"))}</th>
-            <th class="col-rep-start sec1">${escapeHtml(t("thRepStart"))}</th>
-            <th class="col-rep-mat sec1">${escapeHtml(t("thRepMat"))}</th>
             <th class="col-rep-action sec1">${escapeHtml(t("thRepActionMove"))}</th>
             <th class="col-rep-benefit sec1">${escapeHtml(t("thRepBenefit"))}</th>
           </tr>
@@ -4917,9 +4971,7 @@ function renderChecklistReport() {
             <tr>
               ${renderFdNoCell(item)}
               ${renderSourceBankCell(item, `<div class="rep-cell-muted">${escapeHtml(fmt("lblCurrent", { rate: item.currentRate }))} | ${escapeHtml(fmt("lblPen", { pen: "0.0" }))}</div>`)}
-              <td class="col-rep-amt">${formatInr(item.amount)}</td>
-              <td class="col-rep-start"><div class="rep-cell-text">${escapeHtml(item.startDate)}</div></td>
-              <td class="col-rep-mat"><div class="rep-cell-text">${escapeHtml(item.maturityDate)}</div></td>
+              ${renderAmountAndDatesCell(item)}
               <td class="col-rep-action col-rep-action-subtable">${renderAllocationSubtable(item)}</td>
               <td class="col-rep-benefit"><div class="rep-cell-bold">${escapeHtml(item.newRate)}</div><div class="rep-cell-green">${escapeHtml(fmt("lblGain", { gain: item.gainFormatted }))}</div><div class="rep-cell-muted">${escapeHtml(fmt("lblGross", { gross: formatInr(item.totalEarn) }))}</div></td>
             </tr>
@@ -4945,8 +4997,6 @@ function renderChecklistReport() {
             <th class="col-rep-fdno sec2">${escapeHtml(t("thRepFdNo"))}</th>
             <th class="col-rep-bank sec2">${escapeHtml(t("thRepBank"))}</th>
             <th class="col-rep-amt sec2">${escapeHtml(t("thRepAmt"))}</th>
-            <th class="col-rep-start sec2">${escapeHtml(t("thRepStart"))}</th>
-            <th class="col-rep-mat sec2">${escapeHtml(t("thRepMat"))}</th>
             <th class="col-rep-action sec2">${escapeHtml(t("thRepActionMove"))}</th>
             <th class="col-rep-benefit sec2">${escapeHtml(t("thRepBenefit"))}</th>
           </tr>
@@ -4956,9 +5006,7 @@ function renderChecklistReport() {
             <tr>
               ${renderFdNoCell(item)}
               ${renderSourceBankCell(item, `<div class="rep-cell-muted">${escapeHtml(fmt("lblCurrent", { rate: item.currentRate }))} | ${escapeHtml(fmt("lblPen", { pen: (item.penaltyRate * 100).toFixed(1) }))}</div>`)}
-              <td class="col-rep-amt">${formatInr(item.amount)}</td>
-              <td class="col-rep-start"><div class="rep-cell-text">${escapeHtml(item.startDate)}</div></td>
-              <td class="col-rep-mat"><div class="rep-cell-text">${escapeHtml(item.maturityDate)}</div></td>
+              ${renderAmountAndDatesCell(item)}
               <td class="col-rep-action col-rep-action-subtable">${renderAllocationSubtable(item)}</td>
               <td class="col-rep-benefit"><div class="rep-cell-bold">${escapeHtml(item.newRate)}</div><div class="rep-cell-green">${escapeHtml(fmt("lblGain", { gain: item.gainFormatted }))}</div></td>
             </tr>
@@ -4982,8 +5030,6 @@ function renderChecklistReport() {
             <th class="col-rep-fdno sec3">${escapeHtml(t("thRepFdNo"))}</th>
             <th class="col-rep-bank sec3">${escapeHtml(t("thRepBank"))}</th>
             <th class="col-rep-amt sec3">${escapeHtml(t("thRepAmt"))}</th>
-            <th class="col-rep-start sec3">${escapeHtml(t("thRepStart"))}</th>
-            <th class="col-rep-mat sec3">${escapeHtml(t("thRepMat"))}</th>
             <th class="col-rep-action sec3">${escapeHtml(t("thRepActionRec"))}</th>
             <th class="col-rep-benefit sec3">${escapeHtml(t("thRepRateBenefit"))}</th>
           </tr>
@@ -4993,10 +5039,8 @@ function renderChecklistReport() {
             <tr>
               ${renderFdNoCell(item)}
               ${renderSourceBankCell(item, `<div class="rep-cell-muted">${escapeHtml(fmt("lblCurrent", { rate: item.currentRate }))}</div>`)}
-              <td class="col-rep-amt">${formatInr(item.amount)}</td>
-              <td class="col-rep-start"><div class="rep-cell-text">${escapeHtml(item.startDate)}</div></td>
-              <td class="col-rep-mat"><div class="rep-cell-text">${escapeHtml(item.maturityDate)}</div></td>
-              <td class="col-rep-action"><div class="rep-cell-bold" style="color: #1E293B;">${escapeHtml(t("justScssAction"))}</div></td>
+              ${renderAmountAndDatesCell(item)}
+              <td class="col-rep-action"><div class="rep-cell-bold" style="color: #1E293B;">${escapeHtml(t("justScssAction"))}</div><div class="rep-sub-notes" style="margin-top:2pt;">${escapeHtml(getBankProsConsOneLiner(item.bank))}</div></td>
               <td class="col-rep-benefit"><div class="rep-cell-bold">${item.currentRate.toFixed(2)}%</div><div class="rep-cell-navy-bold">${escapeHtml(t("lblSave45k"))}</div><div class="rep-cell-muted">${escapeHtml(t("lblKeepIfScss"))}</div></td>
             </tr>
             ${renderJustificationRow("sec3", item)}

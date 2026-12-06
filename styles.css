@@ -2165,13 +2165,11 @@ table.rep-table th.sec2 { background-color: #174871; }
 table.rep-table th.sec3 { background-color: #8B1E22; }
 table.rep-table th.sec4 { background-color: #0F766E; }
 
-.col-rep-fdno { width: 6.5%; text-align: center; }
+.col-rep-fdno { width: 7%; text-align: center; }
 .col-rep-bank { width: 13.5%; text-align: left; }
-.col-rep-amt { width: 12.5%; text-align: center; font-weight: 700; white-space: nowrap; }
-.col-rep-start { width: 8.5%; text-align: center; }
-.col-rep-mat { width: 9%; text-align: center; }
-.col-rep-action { width: 37%; text-align: left; }
-.col-rep-benefit { width: 13%; text-align: right; }
+.col-rep-amt { width: 13.5%; text-align: center; font-weight: 700; }
+.col-rep-action { width: 55%; text-align: left; }
+.col-rep-benefit { width: 11%; text-align: right; }
 
 table.rep-table td.col-rep-action-subtable {
   padding: 0;
@@ -2190,8 +2188,8 @@ table.rep-split-subtable td {
   border: 0;
   border-bottom: 0.5pt solid #E2E8F0;
   padding: 2.5pt 4pt;
-  font-size: 7.5pt;
-  line-height: 1.25;
+  font-size: 7.3pt;
+  line-height: 1.24;
   vertical-align: middle;
   overflow-wrap: break-word;
 }
@@ -2205,15 +2203,16 @@ table.rep-split-subtable thead th {
   background-color: #EFF6FF;
   color: #1E3A8A;
   font-weight: 700;
-  font-size: 7pt;
+  font-size: 6.8pt;
   text-transform: uppercase;
   letter-spacing: 0.2px;
 }
 
-table.rep-split-subtable .rep-sub-bank { width: 39%; text-align: left; font-weight: 700; color: #0F172A; }
-table.rep-split-subtable .rep-sub-amt { width: 25%; text-align: right; font-weight: 700; color: #0F172A; white-space: nowrap; }
-table.rep-split-subtable .rep-sub-rate { width: 14%; text-align: center; font-weight: 700; color: #166534; white-space: nowrap; }
-table.rep-split-subtable .rep-sub-tenure { width: 22%; text-align: left; font-weight: 600; color: #334155; }
+table.rep-split-subtable .rep-sub-bank { width: 22%; text-align: left; font-weight: 700; color: #0F172A; }
+table.rep-split-subtable .rep-sub-amt { width: 14%; text-align: right; font-weight: 700; color: #0F172A; white-space: nowrap; }
+table.rep-split-subtable .rep-sub-rate { width: 9%; text-align: center; font-weight: 700; color: #166534; white-space: nowrap; }
+table.rep-split-subtable .rep-sub-tenure { width: 16%; text-align: left; font-weight: 600; color: #334155; }
+table.rep-split-subtable .rep-sub-notes { width: 39%; text-align: left; font-size: 6.9pt; font-weight: 500; color: #334155; line-height: 1.22; }
 
 table.rep-split-subtable tfoot tr.rep-split-total-row td {
   background-color: #F1F5F9;
@@ -2225,7 +2224,7 @@ table.rep-split-subtable tfoot tr.rep-split-total-row td {
 
 .rep-cell-bold { font-weight: 700; font-size: 9pt; color: #0F172A; overflow-wrap: break-word; }
 .rep-cell-muted { color: #334155; font-size: 8pt; font-weight: 600; margin-top: 1pt; overflow-wrap: break-word; }
-.rep-cell-holder { color: #1E3A8A; font-size: 7.5pt; font-weight: 700; margin-top: 2pt; overflow-wrap: break-word; line-height: 1.2; }
+.rep-cell-dates { color: #475569; font-size: 7pt; font-weight: 600; margin-top: 1.5pt; white-space: nowrap; line-height: 1.22; }
 .rep-cell-rating,
 .rep-sub-rating { color: #475569; font-size: 7pt; font-weight: 600; margin-top: 1pt; letter-spacing: 0.1px; }
 .rep-cell-text { font-size: 8.5pt; color: #0F172A; font-weight: 500; overflow-wrap: break-word; }
