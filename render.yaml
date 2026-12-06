@@ -1,42 +1,26 @@
-# Render Blueprint for FD Optimization Program
-# Configures persistent SQLite disk storage and automated 2:00 AM IST daily cron refresh
+# Render Blueprint for FD Optimization Program (Free Tier + Private Auth)
 services:
-  # 1. Main Production Web Service with Attached Persistent SQLite Disk
   - type: web
     name: fd-optimization-service
     runtime: node
-    plan: starter
+    plan: free
     region: singapore # Closest low-latency region to India
     buildCommand: npm install
     startCommand: node server.js
-    disk:
-      name: sqlite_data
-      mountPath: /var/data
-      sizeGB: 1
+    healthCheckPath: /api/health
     envVars:
       - key: NODE_ENV
         value: production
-      - key: DB_PATH
-        value: /var/data/rates.db
       - key: PORT
         value: 10000
-      - key: GMAIL_USER
+      - key: AUTH_SECRET
+        generateValue: true
+      # Format: email1:password1,email2:password2 (configured in Render Dashboard)
+      - key: APP_USERS
         sync: false
-      - key: GMAIL_APP_PASSWORD
+      # Optional fallback shared password if not using per-user APP_USERS
+      - key: APP_ACCESS_PASSWORD
         sync: false
-
-  # 2. Automated Daily 2:00 AM IST Cron Job
-  - type: cron
-    name: daily-rbi-rate-sync
-    runtime: node
-    plan: starter
-    region: singapore
-    schedule: "30 20 * * *" # 20:30 UTC = 2:00 AM IST every single morning
-    buildCommand: npm install
-    startCommand: node sync_rates.js
-    envVars:
-      - key: DB_PATH
-        value: /var/data/rates.db
       - key: GMAIL_USER
         sync: false
       - key: GMAIL_APP_PASSWORD

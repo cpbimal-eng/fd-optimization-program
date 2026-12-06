@@ -1,14 +1,224 @@
 const express = require('express');
-const cors = require('cors');
+const crypto = require('crypto');
 const path = require('path');
 const fs = require('fs');
 
 const app = express();
+app.set('trust proxy', 1);
+
 const PORT = process.env.PORT || 3000;
 const DB_PATH = process.env.DB_PATH || path.join(__dirname, 'data', 'rates.db');
+const AUTH_SECRET = process.env.AUTH_SECRET || crypto.randomBytes(32).toString('hex');
+const SESSION_COOKIE_NAME = 'fd_auth_session';
+const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 
-app.use(cors());
+const PUBLIC_APP_FILES = new Set([
+  '/index.html',
+  '/styles.css',
+  '/app.js',
+  '/banks_data.js',
+  '/logo.png',
+  '/sample_portfolio.xlsx',
+  '/sample_portfolio.csv',
+  '/blank_template.csv',
+  '/FD_checklist_template.html',
+  '/FD checklist.pdf'
+]);
+
+const loginAttempts = new Map();
+
+function sha256Buffer(value) {
+  return crypto.createHash('sha256').update(String(value || ''), 'utf8').digest();
+}
+
+function safeEqual(a, b) {
+  return crypto.timingSafeEqual(sha256Buffer(a), sha256Buffer(b));
+}
+
+function getAuthConfig() {
+  const rawUsers = (process.env.APP_USERS || '').trim();
+  const sharedPassword = (process.env.APP_ACCESS_PASSWORD || '').trim();
+  const userMap = new Map();
+
+  if (rawUsers) {
+    rawUsers.split(/[\r\n,]+/).forEach(entry => {
+      const trimmed = entry.trim();
+      if (!trimmed) return;
+      const sepIndex = trimmed.indexOf(':');
+      if (sepIndex <= 0) return;
+      const username = trimmed.slice(0, sepIndex).trim().toLowerCase();
+      const password = trimmed.slice(sepIndex + 1).trim();
+      if (username && password) {
+        userMap.set(username, password);
+      }
+    });
+  }
+
+  const isConfigured = userMap.size > 0 || Boolean(sharedPassword);
+  const configDigest = crypto
+    .createHash('sha256')
+    .update(`${rawUsers}|${sharedPassword}`, 'utf8')
+    .digest('hex')
+    .slice(0, 16);
+
+  return { userMap, sharedPassword, isConfigured, configDigest };
+}
+
+function parseCookies(cookieHeader) {
+  const cookies = {};
+  if (!cookieHeader) return cookies;
+  cookieHeader.split(';').forEach(part => {
+    const idx = part.indexOf('=');
+    if (idx <= 0) return;
+    const key = part.slice(0, idx).trim();
+    const val = part.slice(idx + 1).trim();
+    cookies[key] = decodeURIComponent(val);
+  });
+  return cookies;
+}
+
+function signSessionToken(username, configDigest) {
+  const payload = Buffer.from(
+    JSON.stringify({ u: username, d: configDigest, exp: Date.now() + SESSION_TTL_MS }),
+    'utf8'
+  ).toString('base64url');
+  const signature = crypto
+    .createHmac('sha256', AUTH_SECRET)
+    .update(payload)
+    .digest('base64url');
+  return `${payload}.${signature}`;
+}
+
+function verifySessionToken(token, configDigest) {
+  if (!token || typeof token !== 'string') return null;
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [payloadB64, sigB64] = parts;
+  const expectedSig = crypto
+    .createHmac('sha256', AUTH_SECRET)
+    .update(payloadB64)
+    .digest('base64url');
+
+  if (!safeEqual(sigB64, expectedSig)) return null;
+
+  try {
+    const payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
+    if (!payload || typeof payload.exp !== 'number' || payload.exp <= Date.now()) return null;
+    if (payload.d !== configDigest) return null;
+    return payload;
+  } catch (_) {
+    return null;
+  }
+}
+
+function setSessionCookie(req, res, token) {
+  const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
+  const parts = [
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Lax',
+    `Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}`
+  ];
+  if (isHttps) parts.push('Secure');
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+function clearSessionCookie(req, res) {
+  const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
+  const parts = [
+    `${SESSION_COOKIE_NAME}=`,
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Lax',
+    'Max-Age=0'
+  ];
+  if (isHttps) parts.push('Secure');
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+function checkRateLimit(ip) {
+  const now = Date.now();
+  const windowMs = 15 * 60 * 1000;
+  const entry = loginAttempts.get(ip);
+  if (!entry || entry.resetAt <= now) {
+    return { blocked: false };
+  }
+  if (entry.count >= 10) {
+    return { blocked: true, retryAfterSec: Math.ceil((entry.resetAt - now) / 1000) };
+  }
+  return { blocked: false };
+}
+
+function recordFailedAttempt(ip) {
+  const now = Date.now();
+  const windowMs = 15 * 60 * 1000;
+  const entry = loginAttempts.get(ip);
+  if (!entry || entry.resetAt <= now) {
+    loginAttempts.set(ip, { count: 1, resetAt: now + windowMs });
+  } else {
+    entry.count += 1;
+  }
+}
+
+let db;
+
+function renderLoginPage({ configured, requireUsername = false, errorMessage = '' }) {
+  const setupBanner = configured
+    ? ''
+    : '<div class="notice warn">Access credentials are not configured yet. Set <strong>APP_USERS</strong> (e.g. <code>user@example.com:password</code>) or <strong>APP_ACCESS_PASSWORD</strong> in your Render Environment Variables.</div>';
+  const errBanner = errorMessage
+    ? `<div class="notice err">${errorMessage.replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]))}</div>`
+    : '';
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="data:,">
+  <title>Sign In — FD Optimization Program</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #0f172a; color: #0f172a; padding: 20px; }
+    .card { width: 100%; max-width: 410px; background: #ffffff; border-radius: 16px; padding: 28px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35); }
+    .badge { display: inline-block; font-size: 12px; font-weight: 700; color: #1d4ed8; background: #dbeafe; padding: 4px 10px; border-radius: 999px; margin-bottom: 12px; }
+    h1 { margin: 0 0 6px; font-size: 22px; }
+    p.sub { margin: 0 0 20px; font-size: 14px; color: #475569; }
+    label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; color: #1e293b; }
+    input { width: 100%; padding: 11px 12px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 15px; margin-bottom: 14px; }
+    input:focus { outline: 2px solid #2563eb; border-color: #2563eb; }
+    button { width: 100%; padding: 12px; border: 0; border-radius: 10px; background: #1d4ed8; color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; }
+    button:hover { background: #1e40af; }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    .notice { padding: 10px 12px; border-radius: 10px; font-size: 13px; margin-bottom: 14px; line-height: 1.4; }
+    .notice.err { background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; }
+    .notice.warn { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
+    .footer { margin-top: 16px; font-size: 12px; color: #64748b; text-align: center; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <span class="badge">Private Access</span>
+    <h1>FD Optimization Program</h1>
+    <p class="sub">Sign in with your authorized credentials to continue.</p>
+    ${setupBanner}
+    ${errBanner}
+    <form id="loginForm" method="POST" action="/api/login">
+      <label for="username">Username or Email</label>
+      <input id="username" name="username" type="text" autocomplete="username" placeholder="Enter your username or email" ${requireUsername ? 'required' : ''}>
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required>
+      <button type="submit" ${configured ? '' : 'disabled'}>Sign In</button>
+    </form>
+    <div class="footer">Protected by server-side authentication</div>
+  </div>
+</body>
+</html>`;
+}
+
 app.use(express.json({ limit: '15mb' }));
+app.use(express.urlencoded({ extended: false }));
 app.use((req, res, next) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   res.setHeader('Pragma', 'no-cache');
@@ -16,7 +226,134 @@ app.use((req, res, next) => {
   res.setHeader('Surrogate-Control', 'no-store');
   next();
 });
-app.use(express.static(path.join(__dirname), { etag: false, lastModified: false, maxAge: 0 }));
+
+// Health check endpoint (public for Render health checks)
+app.get('/api/health', (req, res) => {
+  res.json({
+    status: 'healthy',
+    timestamp: new Date().toISOString(),
+    connected: !!db
+  });
+});
+
+app.get('/login', (req, res) => {
+  const auth = getAuthConfig();
+  const cookies = parseCookies(req.headers.cookie);
+  const session = verifySessionToken(cookies[SESSION_COOKIE_NAME], auth.configDigest);
+  if (auth.isConfigured && session) {
+    return res.redirect('/');
+  }
+  const errorMap = {
+    invalid: 'Invalid username or password.',
+    ratelimit: 'Too many failed sign-in attempts. Please wait 15 minutes and try again.',
+    not_configured: 'Authentication environment variables are not configured yet.'
+  };
+  return res.status(200).send(renderLoginPage({
+    configured: auth.isConfigured,
+    requireUsername: auth.userMap.size > 0 && !auth.sharedPassword,
+    errorMessage: errorMap[req.query.err] || ''
+  }));
+});
+
+app.post('/api/login', (req, res) => {
+  const clientIp = req.ip || 'unknown';
+  const rate = checkRateLimit(clientIp);
+  const wantsHtml = (req.headers.accept || '').includes('text/html') && !req.is('application/json');
+
+  if (rate.blocked) {
+    if (wantsHtml) return res.redirect('/login?err=ratelimit');
+    return res.status(429).json({ error: `Too many failed attempts. Retry in ${rate.retryAfterSec}s.` });
+  }
+
+  const auth = getAuthConfig();
+  if (!auth.isConfigured) {
+    if (wantsHtml) return res.redirect('/login?err=not_configured');
+    return res.status(503).json({ error: 'Authentication is not configured on the server.' });
+  }
+
+  const username = String((req.body && req.body.username) || '').trim().toLowerCase();
+  const password = String((req.body && req.body.password) || '').trim();
+
+  let authenticatedUser = null;
+  if (auth.userMap.size > 0 && username && auth.userMap.has(username)) {
+    if (safeEqual(password, auth.userMap.get(username))) {
+      authenticatedUser = username;
+    }
+  } else if (auth.sharedPassword && password && safeEqual(password, auth.sharedPassword)) {
+    authenticatedUser = username || 'authorized-user';
+  }
+
+  if (!authenticatedUser) {
+    recordFailedAttempt(clientIp);
+    if (wantsHtml) return res.redirect('/login?err=invalid');
+    return res.status(401).json({ error: 'Invalid username or password.' });
+  }
+
+  loginAttempts.delete(clientIp);
+  const token = signSessionToken(authenticatedUser, auth.configDigest);
+  setSessionCookie(req, res, token);
+
+  if (wantsHtml) {
+    return res.redirect('/');
+  }
+  return res.json({ success: true, user: authenticatedUser });
+});
+
+app.post('/api/logout', (req, res) => {
+  clearSessionCookie(req, res);
+  res.json({ success: true });
+});
+
+app.get('/logout', (req, res) => {
+  clearSessionCookie(req, res);
+  res.redirect('/login');
+});
+
+function requireAuth(req, res, next) {
+  const auth = getAuthConfig();
+  if (!auth.isConfigured) {
+    if (req.path.startsWith('/api/')) {
+      return res.status(503).json({ error: 'Server authentication not configured.' });
+    }
+    return res.redirect('/login?err=not_configured');
+  }
+
+  const cookies = parseCookies(req.headers.cookie);
+  const session = verifySessionToken(cookies[SESSION_COOKIE_NAME], auth.configDigest);
+  if (!session) {
+    if (req.path.startsWith('/api/')) {
+      return res.status(401).json({ error: 'Authentication required.' });
+    }
+    const accept = req.headers.accept || '';
+    if (req.method === 'GET' && (accept.includes('text/html') || req.path === '/' || req.path === '/index.html')) {
+      return res.redirect('/login');
+    }
+    return res.status(401).type('text/plain').send('Authentication required.');
+  }
+
+  req.authUser = session.u;
+  return next();
+}
+
+app.use(requireAuth);
+
+// Serve only explicit frontend static files after authentication (never expose server.js/configs)
+app.use((req, res, next) => {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+  let decodedPath = req.path;
+  try {
+    decodedPath = decodeURIComponent(req.path);
+  } catch (_) {
+    return res.status(400).type('text/plain').send('Invalid request path.');
+  }
+  if (decodedPath === '/') {
+    return res.sendFile(path.join(__dirname, 'index.html'));
+  }
+  if (PUBLIC_APP_FILES.has(decodedPath)) {
+    return res.sendFile(path.join(__dirname, decodedPath.slice(1)));
+  }
+  return next();
+});
 
 // Ensure database directory exists
 const dbDir = path.dirname(DB_PATH);
@@ -25,7 +362,6 @@ if (!fs.existsSync(dbDir)) {
 }
 
 // Initialize SQLite database
-let db;
 try {
   const Database = require('better-sqlite3');
   db = new Database(DB_PATH);
@@ -154,18 +490,14 @@ app.post('/api/send-email', async (req, res) => {
   }
 });
 
-// Health check endpoint
-app.get('/api/health', (req, res) => {
-  res.json({
-    status: 'healthy',
-    timestamp: new Date().toISOString(),
-    dbPath: DB_PATH,
-    connected: !!db
-  });
-});
-
-// Catch-all route to serve index.html for SPA/Direct navigation
+// Catch-all route to serve index.html for SPA/Direct navigation (never expose non-app files)
 app.get('*', (req, res) => {
+  if (req.path.startsWith('/api/')) {
+    return res.status(404).json({ error: 'Not found' });
+  }
+  if (req.path.includes('.')) {
+    return res.status(404).type('text/plain').send('Not found');
+  }
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   res.sendFile(path.join(__dirname, 'index.html'));
 });
