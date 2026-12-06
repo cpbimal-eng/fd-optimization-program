@@ -2157,12 +2157,61 @@ table.rep-table th.sec3 { background-color: #8B1E22; }
 table.rep-table th.sec4 { background-color: #0F766E; }
 
 .col-rep-fdno { width: 7%; text-align: center; }
-.col-rep-bank { width: 15%; text-align: left; }
-.col-rep-amt { width: 10%; text-align: center; font-weight: 700; }
-.col-rep-start { width: 9%; text-align: center; }
-.col-rep-mat { width: 10%; text-align: center; }
-.col-rep-action { width: 34%; text-align: left; }
-.col-rep-benefit { width: 15%; text-align: right; }
+.col-rep-bank { width: 14%; text-align: left; }
+.col-rep-amt { width: 9%; text-align: center; font-weight: 700; }
+.col-rep-start { width: 8.5%; text-align: center; }
+.col-rep-mat { width: 9.5%; text-align: center; }
+.col-rep-action { width: 38%; text-align: left; }
+.col-rep-benefit { width: 14%; text-align: right; }
+
+table.rep-table td.col-rep-action-subtable {
+  padding: 0;
+  vertical-align: top;
+}
+
+table.rep-split-subtable {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  margin: 0;
+}
+
+table.rep-split-subtable th,
+table.rep-split-subtable td {
+  border: 0;
+  border-bottom: 0.5pt solid #E2E8F0;
+  padding: 2.5pt 4pt;
+  font-size: 7.5pt;
+  line-height: 1.25;
+  vertical-align: middle;
+  overflow-wrap: break-word;
+}
+
+table.rep-split-subtable th + th,
+table.rep-split-subtable td + td {
+  border-left: 0.5pt solid #E2E8F0;
+}
+
+table.rep-split-subtable thead th {
+  background-color: #EFF6FF;
+  color: #1E3A8A;
+  font-weight: 700;
+  font-size: 7pt;
+  text-transform: uppercase;
+  letter-spacing: 0.2px;
+}
+
+table.rep-split-subtable .rep-sub-bank { width: 46%; text-align: left; font-weight: 700; color: #0F172A; }
+table.rep-split-subtable .rep-sub-amt { width: 28%; text-align: right; font-weight: 700; color: #0F172A; white-space: nowrap; }
+table.rep-split-subtable .rep-sub-tenure { width: 26%; text-align: left; font-weight: 600; color: #334155; }
+
+table.rep-split-subtable tfoot tr.rep-split-total-row td {
+  background-color: #F1F5F9;
+  border-top: 0.8pt solid #94A3B8;
+  border-bottom: 0;
+  font-weight: 800;
+  color: #16325C;
+}
 
 .rep-cell-bold { font-weight: 700; font-size: 9pt; color: #0F172A; overflow-wrap: break-word; }
 .rep-cell-muted { color: #334155; font-size: 8pt; font-weight: 600; margin-top: 1pt; overflow-wrap: break-word; }

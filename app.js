@@ -4043,6 +4043,44 @@ function formatLocalizedAllocations(allocations, fallbackText) {
   }).join(" + ");
 }
 
+function renderAllocationSubtable(item) {
+  const rawList = (item.allocations && item.allocations.length)
+    ? item.allocations
+    : [{ bank: item.moveToBank, amount: item.amount, tenure: item.tenure }];
+  const totalSplit = rawList.reduce((sum, a) => sum + (Number(a.amount) || 0), 0);
+  const rowsHtml = rawList.map(a => {
+    const bankDisplay = String(a.bank || "").replace(" (Joint)", t("jointSuffix"));
+    const tenureDisplay = String(a.tenure || item.tenure || "—").trim();
+    return `
+      <tr>
+        <td class="rep-sub-bank">${escapeHtml(bankDisplay)}</td>
+        <td class="rep-sub-amt">${formatInr(a.amount)}</td>
+        <td class="rep-sub-tenure">${escapeHtml(tenureDisplay)}</td>
+      </tr>
+    `;
+  }).join("");
+
+  return `
+    <table class="rep-split-subtable">
+      <thead>
+        <tr>
+          <th class="rep-sub-bank">Bank Name</th>
+          <th class="rep-sub-amt">Amount</th>
+          <th class="rep-sub-tenure">Tenure</th>
+        </tr>
+      </thead>
+      <tbody>${rowsHtml}</tbody>
+      <tfoot>
+        <tr class="rep-split-total-row">
+          <td class="rep-sub-bank">Total</td>
+          <td class="rep-sub-amt">${formatInr(totalSplit)}</td>
+          <td class="rep-sub-tenure">${rawList.length} ${rawList.length === 1 ? "Bank" : "Splits"}</td>
+        </tr>
+      </tfoot>
+    </table>
+  `;
+}
+
 function getLocalizedItemJustification(type, item) {
   if (type === "sec1") {
     const safety = item.uninsuredAmount === 0 ? t("justSafetyFull") : t("justSafetySplit");
@@ -4119,7 +4157,7 @@ function renderChecklistReport() {
               <td class="col-rep-amt">${formatInr(item.amount)}</td>
               <td class="col-rep-start"><div class="rep-cell-text">${escapeHtml(item.startDate)}</div></td>
               <td class="col-rep-mat"><div class="rep-cell-text">${escapeHtml(item.maturityDate)}</div></td>
-              <td class="col-rep-action"><div class="rep-cell-bold">${escapeHtml(formatLocalizedAllocations(item.allocations, item.moveToBank))}</div><div class="rep-cell-muted">${escapeHtml(fmt("lblTenure", { tenure: item.tenure }))}</div></td>
+              <td class="col-rep-action col-rep-action-subtable">${renderAllocationSubtable(item)}</td>
               <td class="col-rep-benefit"><div class="rep-cell-bold">${escapeHtml(item.newRate)}</div><div class="rep-cell-green">${escapeHtml(fmt("lblGain", { gain: item.gainFormatted }))}</div><div class="rep-cell-muted">${escapeHtml(fmt("lblGross", { gross: formatInr(item.totalEarn) }))}</div></td>
             </tr>
             <tr class="rep-just-row">
@@ -4160,7 +4198,7 @@ function renderChecklistReport() {
               <td class="col-rep-amt">${formatInr(item.amount)}</td>
               <td class="col-rep-start"><div class="rep-cell-text">${escapeHtml(item.startDate)}</div></td>
               <td class="col-rep-mat"><div class="rep-cell-text">${escapeHtml(item.maturityDate)}</div></td>
-              <td class="col-rep-action"><div class="rep-cell-bold">${escapeHtml(formatLocalizedAllocations(item.allocations, item.moveToBank))}</div><div class="rep-cell-muted">${escapeHtml(fmt("lblTenure", { tenure: item.tenure }))}</div></td>
+              <td class="col-rep-action col-rep-action-subtable">${renderAllocationSubtable(item)}</td>
               <td class="col-rep-benefit"><div class="rep-cell-bold">${escapeHtml(item.newRate)}</div><div class="rep-cell-green">${escapeHtml(fmt("lblGain", { gain: item.gainFormatted }))}</div></td>
             </tr>
             <tr class="rep-just-row">
