@@ -4350,11 +4350,14 @@ function getDynamicDicgcSplit(
   let remaining = amount;
 
   if (bankSplitLimit === "auto") {
-    // Prefer single bank that can absorb the whole FD within its tiered cap (₹7.5L SFB / ₹9L Pvt / ∞ PSU)
-    const wholeBank = rankedBanks.find(b => getBankRemainingRoom(b) >= remaining);
-    if (wholeBank) {
-      const took = allocateIntoBank(wholeBank, remaining);
-      remaining -= took;
+    // Only consolidate into a single whole bank when the FD fits within safe insured capacity (prevents skipping high-yield SFBs onto PSU in Partial Risk)
+    const insuredWindow = state.riskMode === "partial_risk" ? DICGC_CAP : (isJointMode ? DICGC_CAP * 2 : DICGC_CAP);
+    if (remaining <= insuredWindow) {
+      const wholeBank = rankedBanks.find(b => getBankRemainingRoom(b) >= remaining);
+      if (wholeBank) {
+        const took = allocateIntoBank(wholeBank, remaining);
+        remaining -= took;
+      }
     }
 
     // Cascade across highest-rate banks within their respective tiered limits (SFB ₹7.5L -> Pvt ₹9L -> PSU ∞)
