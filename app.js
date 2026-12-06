@@ -2950,15 +2950,31 @@ function updateCategoryView() {
   }
 
   if (dobInput) {
-    dobInput.disabled = !isSenior;
-    dobInput.setAttribute("aria-disabled", isSenior ? "false" : "true");
-    dobInput.style.opacity = isSenior ? "1" : "0.55";
-    dobInput.style.backgroundColor = isSenior ? "" : "#E2E8F0";
-    dobInput.style.cursor = isSenior ? "default" : "not-allowed";
-    dobInput.style.pointerEvents = isSenior ? "auto" : "none";
     if (!isSenior) {
       state.dob = "";
-      dobInput.value = "";
+      dobInput.type = "text";
+      dobInput.value = "Not Required";
+      dobInput.disabled = true;
+      dobInput.setAttribute("aria-disabled", "true");
+      dobInput.style.opacity = "0.75";
+      dobInput.style.color = "#64748B";
+      dobInput.style.fontWeight = "600";
+      dobInput.style.backgroundColor = "#E2E8F0";
+      dobInput.style.cursor = "not-allowed";
+      dobInput.style.pointerEvents = "none";
+    } else {
+      if (dobInput.value === "Not Required") dobInput.value = "";
+      dobInput.type = "date";
+      dobInput.setAttribute("max", getTodayLocalIso());
+      dobInput.value = state.dob || "";
+      dobInput.disabled = false;
+      dobInput.setAttribute("aria-disabled", "false");
+      dobInput.style.opacity = "1";
+      dobInput.style.color = "";
+      dobInput.style.fontWeight = "";
+      dobInput.style.backgroundColor = "";
+      dobInput.style.cursor = "default";
+      dobInput.style.pointerEvents = "auto";
     }
     if (dobReq) dobReq.style.display = isSenior ? "inline" : "none";
     if (ageIndicator) {
