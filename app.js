@@ -11,6 +11,17 @@ function getTodayLocalIso() {
   return `${y}-${m}-${d}`;
 }
 
+function getYearsAgoLocalIso(years) {
+  const now = new Date();
+  const targetYear = now.getFullYear() - years;
+  const monthIndex = now.getMonth();
+  const maxDayInMonth = new Date(targetYear, monthIndex + 1, 0).getDate();
+  const day = Math.min(now.getDate(), maxDayInMonth);
+  const m = String(monthIndex + 1).padStart(2, "0");
+  const d = String(day).padStart(2, "0");
+  return `${targetYear}-${m}-${d}`;
+}
+
 // Application State
 const state = {
   language: "en",
@@ -3057,7 +3068,7 @@ function updateCategoryView() {
     } else {
       if (dobInput.value === "Not Required") dobInput.value = "";
       dobInput.type = "date";
-      dobInput.setAttribute("max", getTodayLocalIso());
+      dobInput.setAttribute("max", getYearsAgoLocalIso(60));
       dobInput.value = state.dob || "";
       dobInput.disabled = false;
       dobInput.setAttribute("aria-disabled", "false");
