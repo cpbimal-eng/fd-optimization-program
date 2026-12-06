@@ -61,7 +61,7 @@ const TRANSLATIONS = {
     popupTagline: "<em>Make your money work harder, with peace of mind.</em>",
     simpleHeading: "💡 What This App Does (In Simple Words)",
     welcomeHeadline: "Earn more interest on your Fixed Deposits safely — without the guesswork.",
-    simpleText: "Earn higher interest on your Fixed Deposits with peace of mind. Upload our Excel template or enter your FDs below — this app automatically picks the safest, highest-paying Indian banks and splits large deposits within ₹5 Lakh government insurance limits.",
+    simpleText: "Earn higher interest on your existing Fixed Deposits with peace of mind. Upload our Excel template or enter your FDs below — this app automatically picks top-performing RBI-scheduled Indian banks with the highest interest rates and splits large deposits within ₹5 Lakh government insurance limits.",
     legalEdu: "<strong>Educational Guidance:</strong> Results are for guidance only. Always verify live rates and terms directly with your bank before breaking or opening an FD.",
     legalPrivacy: "<strong>100% Private:</strong> Never enter real bank account numbers. All calculations run strictly inside your browser.",
     chkAcceptLabel: "I have read and accept the verification requirement and disclaimer above, and take full responsibility for my decisions.",
@@ -2342,9 +2342,9 @@ function getRankedTargetBanks(fdType = state.fdType) {
   });
 
   ranked.sort((a, b) => {
-    if (b.compositeScore !== a.compositeScore) return b.compositeScore - a.compositeScore;
-    if (b.rate !== a.rate) return b.rate - a.rate;
-    return b.strengthScore - a.strengthScore;
+    if (Math.abs(b.rate - a.rate) > 1e-6) return b.rate - a.rate;
+    if (b.strengthScore !== a.strengthScore) return b.strengthScore - a.strengthScore;
+    return b.compositeScore - a.compositeScore;
   });
 
   return ranked;
@@ -2997,7 +2997,7 @@ function updateDynamicPrompt() {
   promptBox.textContent = `# RBI Optimization Rules (${state.fdType ? state.fdType.toUpperCase() : "SELECT CATEGORY"})
 Account Mode: ${state.accountMode === "joint" ? "Joint Account (Single + Joint)" : (state.accountMode === "single" ? "Single Account Only" : "Not selected")}
 Bank Split Option: ${state.bankSplitLimit ? getSplitLabel(state.bankSplitLimit) : "Not selected"}
-Bank Selection: Top RBI-scheduled banks chosen automatically using FD Interest Rate + Financial Strength (CRISIL Rating, CAR %, GNPA %).
+Bank Selection: Top RBI-scheduled banks prioritized strictly by highest FD interest rate (performance), with Financial Strength (CRISIL Rating, CAR %, GNPA %) as tie-breaker.
 
 Top Eligible Banks Right Now:
 ${ranked.map((b, i) => `${i + 1}. ${b.bank} (${(b.rate * 100).toFixed(2)}%)`).join("\n")}
@@ -3347,7 +3347,7 @@ function renderManualTable() {
 
   if (!state.portfolio || state.portfolio.length === 0) {
     const emptyTr = document.createElement("tr");
-    emptyTr.innerHTML = `<td colspan="8" style="text-align: center; padding: 22px 16px; color: #475569; font-weight: 600;">No FDs added yet. Click <strong>➕ Add New Row</strong> above to add your first FD.</td>`;
+    emptyTr.innerHTML = `<td colspan="7" style="text-align: center; padding: 22px 16px; color: #475569; font-weight: 600;">No FDs added yet. Click <strong>➕ Add New Row</strong> above to add your first FD.</td>`;
     tbody.appendChild(emptyTr);
     validateAllRequired();
     return;
@@ -3406,10 +3406,6 @@ function renderManualTable() {
           value="${item.maturityDate || ""}" 
           onchange="updateRowField(${index}, 'maturityDate', this.value)">
         ${hasDateMismatch ? `<div class="date-error-msg">⚠️ Must be &gt; Start Date</div>` : ""}
-      </td>
-      <td>
-        <input type="text" class="data-table-input" placeholder="" value="${escapeHtml(item.depositFirstName || "")}" 
-          oninput="updateRowField(${index}, 'depositFirstName', this.value)">
       </td>
       <td style="text-align: center;"><button type="button" class="btn-del-row" onclick="deleteRow(${index})" title="Delete Row">&times;</button></td>
     `;
