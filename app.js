@@ -4174,6 +4174,22 @@ function getDynamicDicgcSplit(
   };
 
   const allocations = [];
+  const pushOrMergeAllocation = (bankLabel, rate, tenure, addAmount, capacityLabel) => {
+    if (addAmount <= 0) return;
+    const existing = allocations.find(a => a.bank === bankLabel);
+    if (existing) {
+      existing.amount += addAmount;
+    } else {
+      allocations.push({
+        bank: bankLabel,
+        rate,
+        tenure,
+        amount: addAmount,
+        capacity: capacityLabel
+      });
+    }
+  };
+
   let remaining = amount;
   let uninsuredAmount = 0;
 
@@ -4184,13 +4200,13 @@ function getDynamicDicgcSplit(
     if (amount <= DICGC_CAP) {
       const wholeFit = slots.find(s => getAvail(s.bankObj.bank, s.mode) >= amount);
       if (wholeFit) {
-        allocations.push({
-          bank: wholeFit.labelBank,
-          rate: wholeFit.bankObj.rate,
-          tenure: wholeFit.bankObj.tenure,
+        pushOrMergeAllocation(
+          wholeFit.labelBank,
+          wholeFit.bankObj.rate,
+          wholeFit.bankObj.tenure,
           amount,
-          capacity: wholeFit.mode === "Joint" ? jointCapLabel : singleCapLabel
-        });
+          wholeFit.mode === "Joint" ? jointCapLabel : singleCapLabel
+        );
         addUsed(wholeFit.bankObj.bank, wholeFit.mode, amount);
         remaining = 0;
       }
@@ -4202,28 +4218,28 @@ function getDynamicDicgcSplit(
       const avail = getAvail(s.bankObj.bank, s.mode);
       if (avail <= 0) continue;
       const take = Math.min(remaining, avail);
-      allocations.push({
-        bank: s.labelBank,
-        rate: s.bankObj.rate,
-        tenure: s.bankObj.tenure,
-        amount: take,
-        capacity: s.mode === "Joint" ? jointCapLabel : singleCapLabel
-      });
+      pushOrMergeAllocation(
+        s.labelBank,
+        s.bankObj.rate,
+        s.bankObj.tenure,
+        take,
+        s.mode === "Joint" ? jointCapLabel : singleCapLabel
+      );
       addUsed(s.bankObj.bank, s.mode, take);
       remaining -= take;
     }
 
-    // Fallback if portfolio exceeds total DICGC slots across all 44 banks
+    // Fallback if portfolio exceeds total DICGC slots across all banks (merge rather than duplicating rows)
     if (remaining > 0) {
       uninsuredAmount += remaining;
       const fallbackBank = rankedBanks[0];
-      allocations.push({
-        bank: isJointMode ? `${fallbackBank.bank} (Joint)` : fallbackBank.bank,
-        rate: fallbackBank.rate,
-        tenure: fallbackBank.tenure,
-        amount: remaining,
-        capacity: isJointMode ? jointCapLabel : singleCapLabel
-      });
+      pushOrMergeAllocation(
+        isJointMode ? `${fallbackBank.bank} (Joint)` : fallbackBank.bank,
+        fallbackBank.rate,
+        fallbackBank.tenure,
+        remaining,
+        isJointMode ? jointCapLabel : singleCapLabel
+      );
       remaining = 0;
     }
   } else {
@@ -4239,13 +4255,7 @@ function getDynamicDicgcSplit(
       if (remOdd > 0) remOdd--;
 
       if (!isJointMode) {
-        allocations.push({
-          bank: b.bank,
-          rate: b.rate,
-          tenure: b.tenure,
-          amount: bankTotal,
-          capacity: singleCapLabel
-        });
+        pushOrMergeAllocation(b.bank, b.rate, b.tenure, bankTotal, singleCapLabel);
         addUsed(b.bank, "Single", bankTotal);
         if (bankTotal > DICGC_CAP) {
           uninsuredAmount += (bankTotal - DICGC_CAP);
@@ -4258,24 +4268,24 @@ function getDynamicDicgcSplit(
 
         const singleTake = Math.min(remForBank, singleAvail);
         if (singleTake > 0) {
-          allocations.push({ bank: b.bank, rate: b.rate, tenure: b.tenure, amount: singleTake, capacity: singleCapLabel });
+          pushOrMergeAllocation(b.bank, b.rate, b.tenure, singleTake, singleCapLabel);
           addUsed(b.bank, "Single", singleTake);
           remForBank -= singleTake;
         }
 
         const jointTake = Math.min(remForBank, jointAvail);
         if (jointTake > 0) {
-          allocations.push({ bank: `${b.bank} (Joint)`, rate: b.rate, tenure: b.tenure, amount: jointTake, capacity: jointCapLabel });
+          pushOrMergeAllocation(`${b.bank} (Joint)`, b.rate, b.tenure, jointTake, jointCapLabel);
           addUsed(b.bank, "Joint", jointTake);
           remForBank -= jointTake;
         }
 
         if (remForBank > 0) {
-          // Excess beyond ₹10L total insured capacity across Single + Joint
+          // Merge any excess beyond ₹10L insured capacity into that bank's existing Single or Joint row (never a 3rd row)
           const excessTargetMode = singleAvail >= jointAvail ? "Single" : "Joint";
           const excessLabel = excessTargetMode === "Joint" ? `${b.bank} (Joint)` : b.bank;
           const excessCap = excessTargetMode === "Joint" ? jointCapLabel : singleCapLabel;
-          allocations.push({ bank: excessLabel, rate: b.rate, tenure: b.tenure, amount: remForBank, capacity: excessCap });
+          pushOrMergeAllocation(excessLabel, b.rate, b.tenure, remForBank, excessCap);
           addUsed(b.bank, excessTargetMode, remForBank);
           uninsuredAmount += remForBank;
         }
