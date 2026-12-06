@@ -2403,6 +2403,7 @@ function getRankedTargetBanks(fdType = state.fdType) {
 
     return {
       bank: b.name,
+      category: b.category || "Commercial Bank",
       rate,
       tenure: b.tenure,
       strengthScore,
@@ -4154,6 +4155,21 @@ function getOrderedCapacitySlots(rankedBanks, accountMode) {
   return slots;
 }
 
+function isSmallFinanceBank(bankObj) {
+  const cat = String((bankObj && bankObj.category) || "").toLowerCase();
+  const name = String((bankObj && (bankObj.bank || bankObj.name)) || "").toLowerCase();
+  return cat.includes("small finance") || name.includes("small finance");
+}
+
+function getSafestNonSfbBank(rankedBanks) {
+  const nonSfb = rankedBanks.filter(b => !isSmallFinanceBank(b));
+  if (nonSfb.length === 0) return rankedBanks[0];
+  return nonSfb.slice().sort((a, b) => {
+    if (b.strengthScore !== a.strengthScore) return b.strengthScore - a.strengthScore;
+    return b.rate - a.rate;
+  })[0];
+}
+
 function getDynamicDicgcSplit(
   amount,
   rankedBanks,
@@ -4165,20 +4181,25 @@ function getDynamicDicgcSplit(
 ) {
   const DICGC_CAP = 500000;
   const cleanHolder = (holderName || state.customerName || "Primary Investor").trim();
+  const holderKey = cleanHolder.toLowerCase();
   const isJointMode = accountMode === "joint";
   const singleCapLabel = `${cleanHolder} Single`;
   const jointCapLabel = `${cleanHolder} & Spouse Joint`;
   const usedTracker = dicgcUsed || {};
 
   const getAvail = (bankName, mode) => {
-    const key = `${bankName}::${mode}`;
+    const key = `${holderKey}::${bankName}::${mode}`;
     return Math.max(0, DICGC_CAP - (usedTracker[key] || 0));
   };
 
   const addUsed = (bankName, mode, val) => {
     if (!commitAllocation) return;
-    const key = `${bankName}::${mode}`;
+    const key = `${holderKey}::${bankName}::${mode}`;
     usedTracker[key] = (usedTracker[key] || 0) + val;
+  };
+
+  const getTotalBankAvail = (bankName) => {
+    return getAvail(bankName, "Single") + (isJointMode ? getAvail(bankName, "Joint") : 0);
   };
 
   const allocations = [];
@@ -4204,7 +4225,7 @@ function getDynamicDicgcSplit(
   if (bankSplitLimit === "auto") {
     const slots = getOrderedCapacitySlots(rankedBanks, accountMode);
 
-    // If deposit fits under ₹5L, pick the highest-ranked distinct bank with enough remaining DICGC room
+    // If deposit fits under ₹5L, pick the highest-ranked distinct bank with enough remaining DICGC room for this depositor
     if (amount <= DICGC_CAP) {
       const wholeFit = slots.find(s => getAvail(s.bankObj.bank, s.mode) >= amount);
       if (wholeFit) {
@@ -4237,10 +4258,11 @@ function getDynamicDicgcSplit(
       remaining -= take;
     }
 
-    // Fallback if portfolio exceeds total DICGC slots across all banks (merge rather than duplicating rows)
+    // Fallback if portfolio exceeds all 44 banks' DICGC slots: place uninsured excess in safest non-Small Finance Bank
     if (remaining > 0) {
       uninsuredAmount += remaining;
-      const fallbackBank = rankedBanks[0];
+      const fallbackBank = getSafestNonSfbBank(rankedBanks);
+      const fallbackMode = isJointMode ? "Joint" : "Single";
       pushOrMergeAllocation(
         isJointMode ? `${fallbackBank.bank} (Joint)` : fallbackBank.bank,
         fallbackBank.rate,
@@ -4248,27 +4270,46 @@ function getDynamicDicgcSplit(
         remaining,
         isJointMode ? jointCapLabel : singleCapLabel
       );
+      addUsed(fallbackBank.bank, fallbackMode, remaining);
       remaining = 0;
     }
   } else {
-    // Explicit bank split count N (1, 2, 3, 4, or 5)
+    // Explicit bank split count N (1, 2, 3, 4, or 5), skipping banks already full for this depositor
     const requestedN = Math.min(rankedBanks.length, Math.max(1, parseInt(bankSplitLimit, 10) || 1));
-    const chosenBanks = rankedBanks.slice(0, requestedN);
-    const totalPaise = Math.round(amount * 100);
-    const basePaise = Math.floor(totalPaise / requestedN);
-    let remPaise = totalPaise - basePaise * requestedN;
+    const openBanks = rankedBanks.filter(b => getTotalBankAvail(b.bank) > 0);
+    const chosenBanks = openBanks.slice(0, requestedN);
+    if (chosenBanks.length < requestedN) {
+      const nonSfbFill = rankedBanks.filter(b => !isSmallFinanceBank(b) && !chosenBanks.includes(b));
+      const restFill = rankedBanks.filter(b => !chosenBanks.includes(b) && !nonSfbFill.includes(b));
+      chosenBanks.push(...nonSfbFill, ...restFill);
+      chosenBanks.length = Math.min(requestedN, chosenBanks.length);
+    }
 
-    for (let i = 0; i < requestedN; i++) {
+    const totalPaise = Math.round(amount * 100);
+    const basePaise = Math.floor(totalPaise / chosenBanks.length);
+    let remPaise = totalPaise - basePaise * chosenBanks.length;
+    let sfbOverflowTotal = 0;
+
+    for (let i = 0; i < chosenBanks.length; i++) {
       const b = chosenBanks[i];
       const bankTotal = (basePaise + (remPaise > 0 ? 1 : 0)) / 100;
       if (remPaise > 0) remPaise--;
+      const isSfb = isSmallFinanceBank(b);
 
       if (!isJointMode) {
         const singleAvail = getAvail(b.bank, "Single");
-        pushOrMergeAllocation(b.bank, b.rate, b.tenure, bankTotal, singleCapLabel);
-        addUsed(b.bank, "Single", bankTotal);
-        if (bankTotal > singleAvail) {
-          uninsuredAmount += (bankTotal - singleAvail);
+        if (isSfb && bankTotal > singleAvail) {
+          if (singleAvail > 0) {
+            pushOrMergeAllocation(b.bank, b.rate, b.tenure, singleAvail, singleCapLabel);
+            addUsed(b.bank, "Single", singleAvail);
+          }
+          sfbOverflowTotal += (bankTotal - singleAvail);
+        } else {
+          pushOrMergeAllocation(b.bank, b.rate, b.tenure, bankTotal, singleCapLabel);
+          addUsed(b.bank, "Single", bankTotal);
+          if (bankTotal > singleAvail) {
+            uninsuredAmount += (bankTotal - singleAvail);
+          }
         }
       } else {
         // Always fill Single capacity first in a bank; only overflow into Joint after Single is used
@@ -4291,14 +4332,53 @@ function getDynamicDicgcSplit(
         }
 
         if (remForBank > 0) {
-          // Merge any excess beyond ₹10L insured capacity into that bank's existing Single or Joint row (never a 3rd row)
-          const excessTargetMode = singleAvail >= jointAvail ? "Single" : "Joint";
-          const excessLabel = excessTargetMode === "Joint" ? `${b.bank} (Joint)` : b.bank;
-          const excessCap = excessTargetMode === "Joint" ? jointCapLabel : singleCapLabel;
-          pushOrMergeAllocation(excessLabel, b.rate, b.tenure, remForBank, excessCap);
-          addUsed(b.bank, excessTargetMode, remForBank);
-          uninsuredAmount += remForBank;
+          if (isSfb) {
+            // Do not concentrate uninsured excess inside a Small Finance Bank; spill to safer banks below
+            sfbOverflowTotal += remForBank;
+          } else {
+            const excessTargetMode = singleAvail >= jointAvail ? "Single" : "Joint";
+            const excessLabel = excessTargetMode === "Joint" ? `${b.bank} (Joint)` : b.bank;
+            const excessCap = excessTargetMode === "Joint" ? jointCapLabel : singleCapLabel;
+            pushOrMergeAllocation(excessLabel, b.rate, b.tenure, remForBank, excessCap);
+            addUsed(b.bank, excessTargetMode, remForBank);
+            uninsuredAmount += remForBank;
+          }
         }
+      }
+    }
+
+    // Reallocate any excess prevented from concentrating in a Small Finance Bank onto open DICGC-safe banks
+    if (sfbOverflowTotal > 0) {
+      const allSlots = getOrderedCapacitySlots(rankedBanks, accountMode);
+      for (let i = 0; i < allSlots.length && sfbOverflowTotal > 0; i++) {
+        const s = allSlots[i];
+        const avail = getAvail(s.bankObj.bank, s.mode);
+        if (avail <= 0) continue;
+        const take = Math.min(sfbOverflowTotal, avail);
+        pushOrMergeAllocation(
+          s.labelBank,
+          s.bankObj.rate,
+          s.bankObj.tenure,
+          take,
+          s.mode === "Joint" ? jointCapLabel : singleCapLabel
+        );
+        addUsed(s.bankObj.bank, s.mode, take);
+        sfbOverflowTotal -= take;
+      }
+
+      if (sfbOverflowTotal > 0) {
+        uninsuredAmount += sfbOverflowTotal;
+        const safeBank = getSafestNonSfbBank(rankedBanks);
+        const safeMode = isJointMode ? "Joint" : "Single";
+        pushOrMergeAllocation(
+          isJointMode ? `${safeBank.bank} (Joint)` : safeBank.bank,
+          safeBank.rate,
+          safeBank.tenure,
+          sfbOverflowTotal,
+          isJointMode ? jointCapLabel : singleCapLabel
+        );
+        addUsed(safeBank.bank, safeMode, sfbOverflowTotal);
+        sfbOverflowTotal = 0;
       }
     }
   }
