@@ -3632,12 +3632,13 @@ function formatInr(val) {
 function getOrderedCapacitySlots(rankedBanks, accountMode) {
   const slots = [];
   if (accountMode === "joint") {
-    // Round 1: Spread across distinct top banks in Joint capacity first (never stacking in one bank prematurely)
-    rankedBanks.forEach(b => slots.push({ bankObj: b, mode: "Joint", labelBank: `${b.bank} (Joint)` }));
-    // Round 2: Pair top banks with 1 Single capacity slot (at most 1 Joint + 1 Single per bank)
-    rankedBanks.slice(0, 8).forEach(b => slots.push({ bankObj: b, mode: "Single", labelBank: b.bank }));
+    // Within each bank (ranked by highest rate), always prefer Single first, then Joint only after Single is full
+    rankedBanks.forEach(b => {
+      slots.push({ bankObj: b, mode: "Single", labelBank: b.bank });
+      slots.push({ bankObj: b, mode: "Joint", labelBank: `${b.bank} (Joint)` });
+    });
   } else {
-    // Single mode: Strictly 1 Single slot per distinct RBI bank across all 44 banks
+    // Single mode: Strictly 1 Single slot per distinct RBI bank across all active banks
     rankedBanks.forEach(b => slots.push({ bankObj: b, mode: "Single", labelBank: b.bank }));
   }
   return slots;
@@ -3748,32 +3749,33 @@ function getDynamicDicgcSplit(
           uninsuredAmount += (bankTotal - DICGC_CAP);
         }
       } else {
-        if (bankTotal <= DICGC_CAP) {
-          allocations.push({
-            bank: `${b.bank} (Joint)`,
-            rate: b.rate,
-            tenure: b.tenure,
-            amount: bankTotal,
-            capacity: jointCapLabel
-          });
-          addUsed(b.bank, "Joint", bankTotal);
-        } else if (bankTotal <= DICGC_CAP * 2) {
-          // 1 Single (₹5L) + 1 Joint (remainder <= ₹5L) -> 100% DICGC Insured
-          const singlePart = DICGC_CAP;
-          const jointPart = bankTotal - DICGC_CAP;
-          allocations.push({ bank: b.bank, rate: b.rate, tenure: b.tenure, amount: singlePart, capacity: singleCapLabel });
-          allocations.push({ bank: `${b.bank} (Joint)`, rate: b.rate, tenure: b.tenure, amount: jointPart, capacity: jointCapLabel });
-          addUsed(b.bank, "Single", singlePart);
-          addUsed(b.bank, "Joint", jointPart);
-        } else {
-          // Exceeds ₹10L Joint+Single capacity for this bank
-          const singlePart = Math.ceil(bankTotal / 2);
-          const jointPart = bankTotal - singlePart;
-          allocations.push({ bank: b.bank, rate: b.rate, tenure: b.tenure, amount: singlePart, capacity: singleCapLabel });
-          allocations.push({ bank: `${b.bank} (Joint)`, rate: b.rate, tenure: b.tenure, amount: jointPart, capacity: jointCapLabel });
-          addUsed(b.bank, "Single", singlePart);
-          addUsed(b.bank, "Joint", jointPart);
-          uninsuredAmount += (bankTotal - DICGC_CAP * 2);
+        // Always fill Single capacity first in a bank; only overflow into Joint after Single is used
+        const singleAvail = getAvail(b.bank, "Single");
+        const jointAvail = getAvail(b.bank, "Joint");
+        let remForBank = bankTotal;
+
+        const singleTake = Math.min(remForBank, singleAvail);
+        if (singleTake > 0) {
+          allocations.push({ bank: b.bank, rate: b.rate, tenure: b.tenure, amount: singleTake, capacity: singleCapLabel });
+          addUsed(b.bank, "Single", singleTake);
+          remForBank -= singleTake;
+        }
+
+        const jointTake = Math.min(remForBank, jointAvail);
+        if (jointTake > 0) {
+          allocations.push({ bank: `${b.bank} (Joint)`, rate: b.rate, tenure: b.tenure, amount: jointTake, capacity: jointCapLabel });
+          addUsed(b.bank, "Joint", jointTake);
+          remForBank -= jointTake;
+        }
+
+        if (remForBank > 0) {
+          // Excess beyond ₹10L total insured capacity across Single + Joint
+          const excessTargetMode = singleAvail >= jointAvail ? "Single" : "Joint";
+          const excessLabel = excessTargetMode === "Joint" ? `${b.bank} (Joint)` : b.bank;
+          const excessCap = excessTargetMode === "Joint" ? jointCapLabel : singleCapLabel;
+          allocations.push({ bank: excessLabel, rate: b.rate, tenure: b.tenure, amount: remForBank, capacity: excessCap });
+          addUsed(b.bank, excessTargetMode, remForBank);
+          uninsuredAmount += remForBank;
         }
       }
     }

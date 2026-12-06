@@ -331,16 +331,9 @@ function parseJsonPayload(raw) {
   }
 }
 
-let geminiQuotaExhausted = false;
-let consecutiveQuotaFailures = 0;
-
-async function callGeminiRaw(apiKey, body, retries = 1) {
-  if (geminiQuotaExhausted) {
-    throw new Error("Gemini API daily/minute quota exhausted (using deterministic fallback)");
-  }
-  const models = (await getCandidateModels(apiKey)).slice(0, 3);
+async function callGeminiRaw(apiKey, body, retries = 2) {
+  const models = (await getCandidateModels(apiKey)).slice(0, 4);
   let lastError = "No Gemini models available";
-  let sawQuota = false;
 
   for (const model of models) {
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
@@ -356,22 +349,18 @@ async function callGeminiRaw(apiKey, body, retries = 1) {
           body: JSON.stringify(body)
         });
         if (res.ok) {
-          consecutiveQuotaFailures = 0;
           const payload = await res.json();
           const parts = payload?.candidates?.[0]?.content?.parts || [];
           return parts.map(p => p.text || "").join("\n").trim();
         }
         const errText = await res.text().catch(() => "");
         lastError = `Gemini HTTP ${res.status} (${model}): ${errText.replace(/\s+/g, " ").slice(0, 120)}`;
-        if (res.status === 429 || /RESOURCE_EXHAUSTED|quota/i.test(errText)) {
-          sawQuota = true;
-        }
         if (res.status === 404 || res.status === 400) {
           break; // Try next Flash model
         }
         if ((res.status === 429 || res.status === 503) && attempt < retries) {
           const retryAfterSec = parseInt(res.headers.get("retry-after") || "0", 10);
-          const waitMs = Math.min(Math.max(retryAfterSec * 1000, 3000 * Math.pow(2, attempt)), 10000);
+          const waitMs = Math.min(Math.max(retryAfterSec * 1000, 4000 * Math.pow(2, attempt)), 18000);
           await sleep(waitMs);
           continue;
         }
@@ -389,12 +378,6 @@ async function callGeminiRaw(apiKey, body, retries = 1) {
     }
   }
 
-  if (sawQuota) {
-    consecutiveQuotaFailures += 1;
-    if (consecutiveQuotaFailures >= 2) {
-      geminiQuotaExhausted = true;
-    }
-  }
   throw new Error(lastError);
 }
 
@@ -716,7 +699,8 @@ async function processDirectAndBrowser(bank, nowIso, apiKey) {
 }
 
 async function fetchAggregatorCorpus() {
-  const chunks = [];
+  const aiChunks = [];
+  const fullChunks = [];
   for (const src of AGGREGATOR_SOURCES) {
     let page = await fetchPageText(src.url);
     if (!page.ok || page.text.length < 1500) {
@@ -724,10 +708,14 @@ async function fetchAggregatorCorpus() {
       if (pw.ok && pw.text.length >= 1000) page = pw;
     }
     if (page.ok && page.text) {
-      chunks.push(`=== SOURCE: ${src.name} (${src.url}) ===\n${page.text.slice(0, 15500)}`);
+      aiChunks.push(`=== SOURCE: ${src.name} (${src.url}) ===\n${page.text.slice(0, 15500)}`);
+      fullChunks.push(`=== SOURCE: ${src.name} (${src.url}) ===\n${page.text}`);
     }
   }
-  return chunks.join("\n\n");
+  return {
+    aiCorpus: aiChunks.join("\n\n"),
+    fullCorpus: fullChunks.join("\n\n")
+  };
 }
 
 const BANK_ALIASES = {
@@ -947,8 +935,7 @@ async function main() {
     if (directAiTargets.length > 0) {
       for (let i = 0; i < directAiTargets.length; i += 6) {
         const batch = directAiTargets.slice(i, i + 6);
-        let handledByAi = false;
-        if (apiKey && !geminiQuotaExhausted) {
+        if (apiKey) {
           try {
             const parsedList = await extractBatchDirectWithGemini(batch, apiKey);
             if (Array.isArray(parsedList) && parsedList.length > 0) {
@@ -962,15 +949,14 @@ async function main() {
                   delete target.aiError;
                 }
               }
-              handledByAi = true;
             }
           } catch (err) {
             batch.forEach(item => { item.aiError = sanitizeCell(err.message); });
           }
         }
-        // Deterministic fallback for any reachable live page missed by AI or when Gemini hits quota
+        // Deterministic fallback for any reachable live page missed by AI or when Gemini hits rate limits
         for (const item of batch) {
-          if (item.bankRef.last_verified !== nowIso && (!handledByAi || geminiQuotaExhausted || !apiKey)) {
+          if (item.bankRef.last_verified !== nowIso) {
             verifyDirectDeterministic(item.bankRef, item.rateText, nowIso, item, item.method);
           }
         }
@@ -980,13 +966,13 @@ async function main() {
     // Tier 3: Live Indian FD Aggregator tables (PaisaBazaar + BankBazaar) for remaining banks
     const afterTier2Targets = results.filter(r => r.needsFallback || r.bankRef.last_verified !== nowIso);
     if (afterTier2Targets.length > 0) {
-      const corpus = await fetchAggregatorCorpus();
-      if (corpus.length >= 1000) {
+      const { aiCorpus, fullCorpus } = await fetchAggregatorCorpus();
+      if (fullCorpus.length >= 1000) {
         for (let i = 0; i < afterTier2Targets.length; i += 8) {
           const batch = afterTier2Targets.slice(i, i + 8);
-          if (apiKey && !geminiQuotaExhausted) {
+          if (apiKey && aiCorpus.length >= 1000) {
             try {
-              const parsedList = await extractBatchFromAggregators(batch.map(x => x.bankRef), corpus, apiKey);
+              const parsedList = await extractBatchFromAggregators(batch.map(x => x.bankRef), aiCorpus, apiKey);
               if (Array.isArray(parsedList)) {
                 for (const entry of parsedList) {
                   const target = matchBankItem(entry.name, batch);
@@ -1005,7 +991,7 @@ async function main() {
           }
           for (const item of batch) {
             if (item.bankRef.last_verified !== nowIso) {
-              verifyFromAggregatorsDeterministic(item, corpus, nowIso);
+              verifyFromAggregatorsDeterministic(item, fullCorpus, nowIso);
             }
           }
         }
@@ -1015,11 +1001,10 @@ async function main() {
     await closePlaywrightBrowser();
   }
 
-  // Tier 4: Batched Gemini + Google Search Grounding for any remaining banks
+  // Tier 4: Batched Gemini + Google Search Grounding, then individual Tier 4b/4c per-bank fallback
   const afterTier3Targets = results.filter(r => r.needsFallback || r.bankRef.last_verified !== nowIso);
-  if (apiKey && !geminiQuotaExhausted && afterTier3Targets.length > 0) {
+  if (apiKey && afterTier3Targets.length > 0) {
     for (let i = 0; i < afterTier3Targets.length; i += 5) {
-      if (geminiQuotaExhausted) break;
       if (i > 0) await sleep(SEARCH_DELAY_MS);
       const batch = afterTier3Targets.slice(i, i + 5);
       try {
@@ -1044,7 +1029,6 @@ async function main() {
     // Tier 4b: Individual retry for any stragglers missed in batches
     const stragglers = results.filter(r => r.needsFallback || r.bankRef.last_verified !== nowIso);
     for (let i = 0; i < stragglers.length; i++) {
-      if (geminiQuotaExhausted) break;
       if (i > 0) await sleep(SEARCH_DELAY_MS);
       const item = stragglers[i];
       try {
@@ -1061,12 +1045,11 @@ async function main() {
       }
     }
 
-    // Tier 4c: Second backoff retry for any stubborn stragglers
+    // Tier 4c: Second cooldown retry individually for any stubborn stragglers
     const finalStragglers = results.filter(r => r.needsFallback || r.bankRef.last_verified !== nowIso);
-    if (!geminiQuotaExhausted && finalStragglers.length > 0) {
-      await sleep(6000);
+    if (finalStragglers.length > 0) {
+      await sleep(8000);
       for (const item of finalStragglers) {
-        if (geminiQuotaExhausted) break;
         try {
           const parsed = await searchSingleWithGemini(item.bankRef, apiKey);
           if (applyParsedData(item.bankRef, parsed, item)) {
