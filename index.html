@@ -6,7 +6,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
-  <meta name="app-build" content="20261206-28">
+  <meta name="app-build" content="20261206-29">
   <title>FD Optimization Program - RBI &amp; DICGC Compliant</title>
   <script>
     (function () {
@@ -46,7 +46,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261206-28">
+  <link rel="stylesheet" href="styles.css?v=20261206-29">
   <!-- SheetJS with cell styling support for in-file red underline & remarks -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
   <!-- JSZip for adding Excel dropdown & date-picker data validations to downloaded .xlsx templates -->
@@ -199,6 +199,27 @@
             <option value="auto" selected data-i18n="splitAuto">Maximum benefits with any number of banks (Recommended)</option>
           </select>
           <small class="card-subtitle" id="splitStrategyHint">Select Account Mode above (Bank Split defaults to Maximum benefits).</small>
+        </div>
+      </div>
+
+      <!-- SAFETY & RETURN PREFERENCE TOGGLE (100% DICGC SAFE VS PARTIAL RISK HIGHER RETURNS) -->
+      <div class="form-group" style="margin-top: 16px;">
+        <span class="form-label"><span data-i18n="lblRiskPreference">Safety &amp; Return Preference</span> <span class="req">*</span></span>
+        <div class="m3-radio-segment" role="radiogroup" aria-label="Safety and Return Preference">
+          <label class="m3-radio-card active" id="labelRiskSafe">
+            <input type="radio" name="riskMode" id="radioRiskSafe" value="safe" checked>
+            <div class="m3-radio-content">
+              <div class="m3-radio-title" data-i18n="optRiskSafeTitle">🛡️ 100% DICGC Safe</div>
+              <div class="m3-radio-desc" data-i18n="optRiskSafeDesc">Strict ₹5L Single / ₹10L Joint limit per bank (₹0 uninsured risk)</div>
+            </div>
+          </label>
+          <label class="m3-radio-card" id="labelRiskPartial">
+            <input type="radio" name="riskMode" id="radioRiskPartial" value="partial_risk">
+            <div class="m3-radio-content">
+              <div class="m3-radio-title" data-i18n="optRiskPartialTitle">📈 Partial Risk (Higher Returns)</div>
+              <div class="m3-radio-desc" data-i18n="optRiskPartialDesc">Up to ₹7.5L in Small Finance Banks, ₹9L in Private Banks, uncapped in Public Sector Banks</div>
+            </div>
+          </label>
         </div>
       </div>
     </div>
@@ -571,8 +592,8 @@
 </div>
 
 <!-- SCRIPTS -->
-<script src="banks_data.js?v=20261206-28"></script>
-<script src="app.js?v=20261206-28"></script>
+<script src="banks_data.js?v=20261206-29"></script>
+<script src="app.js?v=20261206-29"></script>
 
 </body>
 </html>
