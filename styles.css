@@ -455,6 +455,24 @@ body {
   font-weight: 700;
 }
 
+.simple-intro-list {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  color: #FFFFFF;
+  font-size: 13.5px;
+  line-height: 1.55;
+  font-weight: 500;
+}
+
+.simple-intro-list li + li {
+  margin-top: 4px;
+}
+
+.simple-intro-list strong {
+  color: #FFE4A0;
+  font-weight: 700;
+}
+
 /* ==========================================================================
    M3 CARDS & LAYOUT
    ========================================================================== */
