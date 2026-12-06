@@ -1,0 +1,32 @@
+{
+  "version": 2,
+  "builds": [
+    {
+      "src": "api/index.js",
+      "use": "@vercel/node",
+      "config": {
+        "includeFiles": [
+          "index.html",
+          "styles.css",
+          "app.js",
+          "banks_data.js",
+          "logo.png",
+          "sample_portfolio.xlsx",
+          "sample_portfolio.csv",
+          "blank_template.csv",
+          "FD_checklist_template.html",
+          "FD checklist.pdf",
+          "server.js",
+          "email_notifier.js",
+          "sync_rates.js"
+        ]
+      }
+    }
+  ],
+  "routes": [
+    {
+      "src": "/(.*)",
+      "dest": "/api/index.js"
+    }
+  ]
+}

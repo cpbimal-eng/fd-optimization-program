@@ -7,8 +7,12 @@ const app = express();
 app.set('trust proxy', 1);
 
 const PORT = process.env.PORT || 3000;
-const DB_PATH = process.env.DB_PATH || path.join(__dirname, 'data', 'rates.db');
-const AUTH_SECRET = process.env.AUTH_SECRET || crypto.randomBytes(32).toString('hex');
+const APP_ROOT = fs.existsSync(path.join(__dirname, 'index.html')) ? __dirname : process.cwd();
+const DB_PATH = process.env.DB_PATH || (process.env.VERCEL ? path.join('/tmp', 'rates.db') : path.join(APP_ROOT, 'data', 'rates.db'));
+const AUTH_SECRET = process.env.AUTH_SECRET || crypto
+  .createHmac('sha256', 'fd-opt-session-fallback-v1')
+  .update(`${process.env.APP_USERS || ''}|${process.env.APP_ACCESS_PASSWORD || ''}|${process.env.VERCEL_PROJECT_ID || ''}`)
+  .digest('hex');
 const SESSION_COOKIE_NAME = 'fd_auth_session';
 const ENTRY_COOKIE_NAME = 'fd_entry_ok';
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
@@ -405,18 +409,22 @@ app.use((req, res, next) => {
     return res.status(400).type('text/plain').send('Invalid request path.');
   }
   if (decodedPath === '/') {
-    return res.sendFile(path.join(__dirname, 'index.html'));
+    return res.sendFile(path.join(APP_ROOT, 'index.html'));
   }
   if (PUBLIC_APP_FILES.has(decodedPath)) {
-    return res.sendFile(path.join(__dirname, decodedPath.slice(1)));
+    return res.sendFile(path.join(APP_ROOT, decodedPath.slice(1)));
   }
   return next();
 });
 
 // Ensure database directory exists
-const dbDir = path.dirname(DB_PATH);
-if (!fs.existsSync(dbDir)) {
-  fs.mkdirSync(dbDir, { recursive: true });
+try {
+  const dbDir = path.dirname(DB_PATH);
+  if (!fs.existsSync(dbDir)) {
+    fs.mkdirSync(dbDir, { recursive: true });
+  }
+} catch (dirErr) {
+  console.warn('SQLite directory setup skipped:', dirErr.message);
 }
 
 // Initialize SQLite database
@@ -431,41 +439,46 @@ try {
 // Database schema initialization
 function initDatabase() {
   if (!db) return;
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS rbi_banks (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      bank_name TEXT UNIQUE NOT NULL,
-      bank_type TEXT NOT NULL,
-      senior_rate REAL NOT NULL,
-      general_rate REAL NOT NULL,
-      tenure_days INTEGER NOT NULL,
-      tenure_label TEXT NOT NULL,
-      penalty_senior REAL NOT NULL,
-      penalty_general REAL NOT NULL,
-      dicgc_insured INTEGER DEFAULT 1,
-      last_verified TEXT NOT NULL
-    );
+  try {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS rbi_banks (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        bank_name TEXT UNIQUE NOT NULL,
+        bank_type TEXT NOT NULL,
+        senior_rate REAL NOT NULL,
+        general_rate REAL NOT NULL,
+        tenure_days INTEGER NOT NULL,
+        tenure_label TEXT NOT NULL,
+        penalty_senior REAL NOT NULL,
+        penalty_general REAL NOT NULL,
+        dicgc_insured INTEGER DEFAULT 1,
+        last_verified TEXT NOT NULL
+      );
 
-    CREATE TABLE IF NOT EXISTS sync_logs (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      timestamp TEXT NOT NULL,
-      banks_count INTEGER NOT NULL,
-      status TEXT NOT NULL,
-      details TEXT
-    );
-  `);
+      CREATE TABLE IF NOT EXISTS sync_logs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        timestamp TEXT NOT NULL,
+        banks_count INTEGER NOT NULL,
+        status TEXT NOT NULL,
+        details TEXT
+      );
+    `);
 
-  // Seed default 44 banks if empty
-  const count = db.prepare('SELECT COUNT(*) as count FROM rbi_banks').get().count;
-  if (count === 0) {
-    console.log('Seeding initial 44 RBI-scheduled banks into SQLite...');
-    try {
-      const { syncDatabase } = require('./sync_rates');
-      const result = syncDatabase(DB_PATH);
-      console.log(`Successfully seeded ${result.banksCount} banks into SQLite.`);
-    } catch (seedErr) {
-      console.error('Error seeding SQLite data:', seedErr.message);
+    // Seed default 44 banks if empty
+    const count = db.prepare('SELECT COUNT(*) as count FROM rbi_banks').get().count;
+    if (count === 0) {
+      console.log('Seeding initial 44 RBI-scheduled banks into SQLite...');
+      try {
+        const { syncDatabase } = require('./sync_rates');
+        const result = syncDatabase(DB_PATH);
+        console.log(`Successfully seeded ${result.banksCount} banks into SQLite.`);
+      } catch (seedErr) {
+        console.error('Error seeding SQLite data:', seedErr.message);
+      }
     }
+  } catch (initErr) {
+    console.error('SQLite schema initialization fallback:', initErr.message);
+    db = null;
   }
 }
 
@@ -557,10 +570,14 @@ app.get('*', (req, res) => {
     return res.status(404).type('text/plain').send('Not found');
   }
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-  res.sendFile(path.join(__dirname, 'index.html'));
+  res.sendFile(path.join(APP_ROOT, 'index.html'));
 });
 
-app.listen(PORT, () => {
-  console.log(`FD Optimization Server running on port ${PORT}`);
-  console.log(`SQLite Database Path: ${DB_PATH}`);
-});
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`FD Optimization Server running on port ${PORT}`);
+    console.log(`SQLite Database Path: ${DB_PATH}`);
+  });
+}
+
+module.exports = app;
