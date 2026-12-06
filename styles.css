@@ -2165,9 +2165,9 @@ table.rep-table th.sec2 { background-color: #174871; }
 table.rep-table th.sec3 { background-color: #8B1E22; }
 table.rep-table th.sec4 { background-color: #0F766E; }
 
-.col-rep-fdno { width: 6.5%; text-align: center; }
-.col-rep-bank { width: 13.5%; text-align: left; }
-.col-rep-amt { width: 12.5%; text-align: center; font-weight: 700; white-space: nowrap; }
+.col-rep-fdno { width: 8.5%; text-align: center; }
+.col-rep-bank { width: 13%; text-align: left; }
+.col-rep-amt { width: 11%; text-align: center; font-weight: 700; white-space: nowrap; }
 .col-rep-start { width: 8.5%; text-align: center; }
 .col-rep-mat { width: 9%; text-align: center; }
 .col-rep-action { width: 37%; text-align: left; }
@@ -2225,6 +2225,9 @@ table.rep-split-subtable tfoot tr.rep-split-total-row td {
 
 .rep-cell-bold { font-weight: 700; font-size: 9pt; color: #0F172A; overflow-wrap: break-word; }
 .rep-cell-muted { color: #334155; font-size: 8pt; font-weight: 600; margin-top: 1pt; overflow-wrap: break-word; }
+.rep-cell-holder { color: #1E3A8A; font-size: 7.5pt; font-weight: 700; margin-top: 2pt; overflow-wrap: break-word; line-height: 1.2; }
+.rep-cell-rating,
+.rep-sub-rating { color: #475569; font-size: 7pt; font-weight: 600; margin-top: 1pt; letter-spacing: 0.1px; }
 .rep-cell-text { font-size: 8.5pt; color: #0F172A; font-weight: 500; overflow-wrap: break-word; }
 .rep-cell-green { color: #166534; font-weight: 800; font-size: 9pt; }
 .rep-cell-navy-bold { color: #16325C; font-weight: 800; font-size: 9pt; }
@@ -2235,9 +2238,35 @@ tr.rep-just-row td {
   color: #0F172A;
   line-height: 1.4;
   text-align: left;
-  padding: 3.5pt 6pt;
+  padding: 4pt 8pt;
   font-weight: 500;
   overflow-wrap: break-word;
+}
+
+.rep-just-heading {
+  font-weight: 800;
+  font-size: 7.8pt;
+  color: #16325C;
+  text-transform: uppercase;
+  letter-spacing: 0.35px;
+  margin-bottom: 2.5pt;
+}
+
+.rep-just-bullets {
+  margin: 0;
+  padding-left: 14pt;
+  list-style-type: disc;
+  font-size: 7.6pt;
+  line-height: 1.38;
+  color: #0F172A;
+}
+
+.rep-just-bullets li {
+  margin-bottom: 1.5pt;
+}
+
+.rep-just-bullets li:last-child {
+  margin-bottom: 0;
 }
 
 .rep-notes-box {

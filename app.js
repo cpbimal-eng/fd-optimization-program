@@ -111,7 +111,7 @@ const TRANSLATIONS = {
     optRiskSafeTitle: "🛡️ 100% DICGC Safe",
     optRiskSafeDesc: "Strict ₹5L Single / ₹10L Joint limit per bank (₹0 uninsured risk)",
     optRiskPartialTitle: "📈 Partial Risk (Higher Returns)",
-    optRiskPartialDesc: "Up to ₹7.5L in Small Finance Banks, ₹9L in Private Banks, uncapped in Public Sector Banks",
+    optRiskPartialDesc: "Up to ₹7.5L in strong SFBs, ₹9L in strong Private Banks, uncapped in strong Public Sector Banks (lower-rated / poor-performing banks kept within ₹5L DICGC limit)",
     lblSplitOption: "Bank Split Option",
     split1: "Split with one bank",
     split2: "Split with two banks",
@@ -2381,6 +2381,59 @@ function getPrematurePenaltyRate(companyName, amount, elapsedDays, originalTenur
   return 0.01;
 }
 
+function stripJointSuffix(bankName) {
+  let clean = String(bankName || "").trim();
+  clean = clean.replace(/\s*\(Joint\)\s*$/i, "");
+  const locSuffix = typeof t === "function" ? String(t("jointSuffix") || "") : "";
+  if (locSuffix && clean.endsWith(locSuffix)) {
+    clean = clean.slice(0, -locSuffix.length);
+  }
+  return clean.trim();
+}
+
+function getBankStrengthInfo(bankNameOrObj) {
+  let rawRecord = null;
+  if (bankNameOrObj && typeof bankNameOrObj === "object" && (bankNameOrObj.crisil_rating || typeof bankNameOrObj.car_percent === "number")) {
+    rawRecord = bankNameOrObj;
+  } else {
+    const lookupName = bankNameOrObj && typeof bankNameOrObj === "object"
+      ? (bankNameOrObj.bank || bankNameOrObj.name || "")
+      : stripJointSuffix(bankNameOrObj);
+    rawRecord = findRbiBankRecord(lookupName) || (bankNameOrObj && typeof bankNameOrObj === "object" ? bankNameOrObj : null);
+  }
+  const metrics = rawRecord ? computeBankStrengthMetrics(rawRecord) : {
+    rating: "CRISIL AA-",
+    car: 16.0,
+    gnpa: 3.2,
+    strengthScore: 70
+  };
+  const ratingScore = RATING_BASE_SCORES[metrics.rating] || 70;
+  const hasPoorRating = ratingScore < 76; // Below CRISIL AA- (A+, A, A-, etc.)
+  const hasPoorPerformance = metrics.gnpa >= 4.0 || metrics.car < 14.0 || metrics.strengthScore < 70;
+  const isPoorBank = hasPoorRating || hasPoorPerformance;
+  const poorReasons = [];
+  if (hasPoorRating) poorReasons.push(`lower ${metrics.rating} rating`);
+  if (metrics.gnpa >= 4.0) poorReasons.push(`high ${metrics.gnpa.toFixed(1)}% GNPA`);
+  if (metrics.car < 14.0) poorReasons.push(`low ${metrics.car.toFixed(1)}% CAR`);
+  if (metrics.strengthScore < 70 && !hasPoorRating && metrics.gnpa < 4.0 && metrics.car >= 14.0) {
+    poorReasons.push(`lower financial strength score (${metrics.strengthScore}/100)`);
+  }
+  return {
+    ...metrics,
+    ratingScore,
+    hasPoorRating,
+    hasPoorPerformance,
+    isPoorBank,
+    poorReasonText: poorReasons.join(" & "),
+    knownInDirectory: Boolean(rawRecord && rawRecord.crisil_rating)
+  };
+}
+
+function getBankCrisilRating(bankName) {
+  const rec = findRbiBankRecord(stripJointSuffix(bankName));
+  return rec && rec.crisil_rating ? rec.crisil_rating : "";
+}
+
 function getRankedTargetBanks(fdType = state.fdType) {
   const sourceList = (typeof RBI_BANKS !== "undefined" && Array.isArray(RBI_BANKS) && RBI_BANKS.length > 0)
     ? RBI_BANKS
@@ -2388,11 +2441,11 @@ function getRankedTargetBanks(fdType = state.fdType) {
 
   if (sourceList.length === 0) {
     return [
-      { bank: "Ujjivan Small Finance Bank", rate: 0.086, tenure: "3y 1d – 3y 6m", strengthScore: 83, compositeScore: 93 },
-      { bank: "Suryoday Small Finance Bank", rate: 0.085, tenure: "2y 1d – 3y", strengthScore: 78, compositeScore: 87 },
-      { bank: "Unity Small Finance Bank", rate: 0.085, tenure: "501d / 1001d", strengthScore: 77, compositeScore: 87 },
-      { bank: "Utkarsh Small Finance Bank", rate: 0.085, tenure: "666d / 1000d", strengthScore: 75, compositeScore: 86 },
-      { bank: "DCB Bank", rate: 0.0835, tenure: "25m–26m", strengthScore: 72, compositeScore: 79 }
+      { bank: "Ujjivan Small Finance Bank", category: "Small Finance Bank", crisil_rating: "CRISIL AA", car_percent: 23.4, gnpa_percent: 2.5, rate: 0.086, tenure: "3y 1d – 3y 6m", strengthScore: 83, compositeScore: 93 },
+      { bank: "Suryoday Small Finance Bank", category: "Small Finance Bank", crisil_rating: "CRISIL A+", car_percent: 26.8, gnpa_percent: 3.0, rate: 0.085, tenure: "2y 1d – 3y", strengthScore: 77, compositeScore: 87 },
+      { bank: "Unity Small Finance Bank", category: "Small Finance Bank", crisil_rating: "CRISIL A+", car_percent: 30.2, gnpa_percent: 4.5, rate: 0.085, tenure: "501d / 1001d", strengthScore: 77, compositeScore: 87 },
+      { bank: "Utkarsh Small Finance Bank", category: "Small Finance Bank", crisil_rating: "CRISIL AA-", car_percent: 21.5, gnpa_percent: 3.9, rate: 0.085, tenure: "666d / 1000d", strengthScore: 75, compositeScore: 86 },
+      { bank: "DCB Bank", category: "Private Sector Bank", crisil_rating: "CRISIL AA-", car_percent: 16.6, gnpa_percent: 3.3, rate: 0.0835, tenure: "25m–26m", strengthScore: 72, compositeScore: 79 }
     ];
   }
 
@@ -2403,13 +2456,16 @@ function getRankedTargetBanks(fdType = state.fdType) {
 
   const ranked = sourceList.map(b => {
     const rate = getCategoryRateForBank(b, fdType);
-    const { strengthScore } = computeBankStrengthMetrics(b);
+    const { rating, car, gnpa, strengthScore } = computeBankStrengthMetrics(b);
     const rateScore = ((rate - minRate) / rateSpan) * 100;
     const compositeScore = Math.round((0.60 * rateScore + 0.40 * strengthScore) * 10) / 10;
 
     return {
       bank: b.name,
       category: b.category || "Commercial Bank",
+      crisil_rating: rating,
+      car_percent: car,
+      gnpa_percent: gnpa,
       rate,
       tenure: b.tenure,
       strengthScore,
@@ -3172,7 +3228,7 @@ ${ranked.map((b, i) => `${i + 1}. ${b.bank} (${(b.rate * 100).toFixed(2)}%)`).jo
 
 Break & Move Rule: Only break existing active FDs when Net Pre-Tax Gain >= ₹1,500 after premature exit penalty.
 ${state.riskMode === "partial_risk"
-  ? "Safety & Return Mode: Partial Risk (Higher Returns) — Small Finance Banks up to ₹7,50,000 (+₹2.5L uninsured), Private Sector Banks up to ₹9,00,000 (+₹4.0L uninsured), Public Sector Banks uncapped."
+  ? "Safety & Return Mode: Partial Risk (Higher Returns) — Strong AA-/+ SFBs up to ₹7,50,000, strong AA-/+ Private Banks up to ₹9,00,000, strong Public Sector Banks uncapped; lower-rated (< AA-) or poor-performing (GNPA >= 4% / CAR < 14%) banks strictly capped within ₹5,00,000 DICGC limit."
   : "Safety & Return Mode: 100% DICGC Safe — Strict ₹5,00,000 DICGC limit per ownership capacity per bank."}`;
 }
 
@@ -4204,28 +4260,34 @@ function getBankTierRule(bankObj, riskMode = state.riskMode) {
   const name = String((bankObj && (bankObj.bank || bankObj.name)) || "").toLowerCase();
   const isSfb = cat.includes("small finance") || name.includes("small finance");
   const isPublic = cat.includes("public sector");
+  const strength = getBankStrengthInfo(bankObj);
 
-  if (riskMode !== "partial_risk") {
+  // Enforce strict ₹5L DICGC insurance limit for 100% Safe mode AND for any bank with poor rating/performance
+  if (riskMode !== "partial_risk" || strength.isPoorBank) {
     return {
       tier: isSfb ? "sfb" : (isPublic ? "public" : "private"),
       riskAllowance: 0,
-      isUnlimited: false
+      isUnlimited: false,
+      cappedByPoorQuality: riskMode === "partial_risk" && strength.isPoorBank,
+      strength
     };
   }
   if (isSfb) {
-    return { tier: "sfb", riskAllowance: 250000, isUnlimited: false };
+    return { tier: "sfb", riskAllowance: 250000, isUnlimited: false, cappedByPoorQuality: false, strength };
   }
   if (isPublic) {
-    return { tier: "public", riskAllowance: Infinity, isUnlimited: true };
+    return { tier: "public", riskAllowance: Infinity, isUnlimited: true, cappedByPoorQuality: false, strength };
   }
-  return { tier: "private", riskAllowance: 400000, isUnlimited: false };
+  return { tier: "private", riskAllowance: 400000, isUnlimited: false, cappedByPoorQuality: false, strength };
 }
 
 function getSafestPublicOrNonSfbBank(rankedBanks) {
-  const publicBanks = rankedBanks.filter(b => getBankTierRule(b).tier === "public");
-  const candidates = publicBanks.length > 0
-    ? publicBanks
-    : rankedBanks.filter(b => getBankTierRule(b).tier !== "sfb");
+  const strongPublic = rankedBanks.filter(b => getBankTierRule(b, "partial_risk").tier === "public" && !getBankStrengthInfo(b).isPoorBank);
+  const publicBanks = rankedBanks.filter(b => getBankTierRule(b, "partial_risk").tier === "public");
+  const strongNonSfb = rankedBanks.filter(b => getBankTierRule(b, "partial_risk").tier !== "sfb" && !getBankStrengthInfo(b).isPoorBank);
+  const candidates = strongPublic.length > 0
+    ? strongPublic
+    : (publicBanks.length > 0 ? publicBanks : strongNonSfb);
   const pool = candidates.length > 0 ? candidates : rankedBanks;
   return pool.slice().sort((a, b) => {
     if (Math.abs(b.rate - a.rate) > 1e-6) return b.rate - a.rate;
@@ -4464,6 +4526,7 @@ function runOptimization() {
       sec3Verify.push({
         fdNo: `FD-${String(index + 1).padStart(2, "0")}`,
         rowNumber: item.rowNumber || (index + 2),
+        holderName: (item.depositFirstName || state.customerName || "").trim(),
         bank: item.companyName,
         amount: item.amount,
         startDate: item.startDate,
@@ -4487,7 +4550,8 @@ function runOptimization() {
       return;
     }
 
-    const holderBase = (item.depositFirstName || state.customerName || "Primary Investor").trim();
+    const rawHolderName = (item.depositFirstName || state.customerName || "").trim();
+    const holderBase = rawHolderName || "Primary Investor";
 
     // 1. SECTION 1: OVERDUE / ALREADY MATURED (Commit to portfolio-wide DICGC tracker)
     if (matDate <= execDate || (item.maturityStatus && item.maturityStatus.toLowerCase().includes("matured"))) {
@@ -4506,6 +4570,7 @@ function runOptimization() {
       sec1Matured.push({
         fdNo: `FD-${String(index + 1).padStart(2, "0")}`,
         rowNumber: item.rowNumber || (index + 2),
+        holderName: rawHolderName,
         bank: item.companyName,
         amount: item.amount,
         startDate: item.startDate,
@@ -4583,6 +4648,7 @@ function runOptimization() {
       sec2BreakMove.push({
         fdNo: `FD-${String(index + 1).padStart(2, "0")}`,
         rowNumber: item.rowNumber || (index + 2),
+        holderName: rawHolderName,
         bank: item.companyName,
         amount: item.amount,
         startDate: item.startDate,
@@ -4595,6 +4661,7 @@ function runOptimization() {
         rateSpread,
         moveToBank: splitPlan.bank,
         allocations: splitPlan.allocations,
+        uninsuredAmount: splitPlan.uninsuredAmount,
         tenure: splitPlan.tenure,
         newRate: `${(targetRate * 100).toFixed(2)}%`,
         gain: netGain,
@@ -4686,14 +4753,17 @@ function renderAllocationSubtable(item) {
     : [{ bank: item.moveToBank, amount: item.amount, tenure: item.tenure }];
   const totalSplit = rawList.reduce((sum, a) => sum + (Number(a.amount) || 0), 0);
   const rowsHtml = rawList.map(a => {
-    const bankDisplay = String(a.bank || "").replace(" (Joint)", t("jointSuffix"));
+    const rawBankName = String(a.bank || "");
+    const bankDisplay = rawBankName.replace(" (Joint)", t("jointSuffix"));
+    const crisil = getBankCrisilRating(rawBankName);
+    const crisilHtml = crisil ? `<div class="rep-sub-rating">${escapeHtml(crisil)}</div>` : "";
     const rateDisplay = typeof a.rate === "number" && !isNaN(a.rate)
       ? `${(a.rate * 100).toFixed(2)}%`
       : String(item.newRate || "—");
     const tenureDisplay = String(a.tenure || item.tenure || "—").trim();
     return `
       <tr>
-        <td class="rep-sub-bank">${escapeHtml(bankDisplay)}</td>
+        <td class="rep-sub-bank"><div>${escapeHtml(bankDisplay)}</div>${crisilHtml}</td>
         <td class="rep-sub-amt">${formatInr(a.amount)}</td>
         <td class="rep-sub-rate">${escapeHtml(rateDisplay)}</td>
         <td class="rep-sub-tenure">${escapeHtml(tenureDisplay)}</td>
@@ -4724,35 +4794,88 @@ function renderAllocationSubtable(item) {
   `;
 }
 
-function getLocalizedItemJustification(type, item) {
+function renderFdNoCell(item) {
+  const holderHtml = item.holderName
+    ? `<div class="rep-cell-holder">${escapeHtml(item.holderName)}</div>`
+    : "";
+  return `<td class="col-rep-fdno"><div class="rep-cell-bold">${escapeHtml(item.fdNo)}</div><div class="rep-cell-muted">${escapeHtml(fmt("lblRow", { row: item.rowNumber }))}</div>${holderHtml}</td>`;
+}
+
+function renderSourceBankCell(item, metaHtml) {
+  const crisil = getBankCrisilRating(item.bank);
+  const ratingHtml = crisil ? `<div class="rep-cell-rating">${escapeHtml(crisil)}</div>` : "";
+  return `<td class="col-rep-bank"><div class="rep-cell-bold">${escapeHtml(item.bank)}</div>${ratingHtml}${metaHtml}</td>`;
+}
+
+function getJustificationBullets(type, item) {
+  if (type === "sec3") {
+    const srcRating = getBankCrisilRating(item.bank) || "Sovereign/PSU";
+    return [
+      `Matches Senior Citizens Savings Scheme (SCSS): exact ₹30,00,000 principal, 5-year tenure (${item.startDate} to ${item.maturityDate}), and 8.20% interest at ${item.bank} (${srcRating}).`,
+      "Action — Verify & Retain: Premature closure incurs a mandatory 1.5% exit penalty (₹45,000 loss); retaining preserves sovereign backing and full contracted yield."
+    ];
+  }
+
+  const bullets = [];
   if (type === "sec1") {
-    const safety = item.uninsuredAmount === 0 ? t("justSafetyFull") : t("justSafetySplit");
-    return fmt("justMatured", {
-      matDate: item.maturityDate,
-      days: item.daysOverdue,
-      amt: formatInr(item.amount),
-      gain: formatInr(item.gain),
-      safety
-    });
+    bullets.push(`Matured Deposit Action: Matured on ${item.maturityDate} (${item.daysOverdue} days overdue, earning ~3.0% savings rate with 0% exit penalty); reinvesting ${formatInr(item.amount)} earns +${formatInr(item.gain)} net extra interest.`);
+  } else {
+    bullets.push(`Break & Move Economics: Elapsed ${item.elapsedDays} days with ${item.remainingDays} days (${(item.remainingDays / 365).toFixed(2)} yrs) remaining; ${(item.penaltyRate * 100).toFixed(1)}% exit penalty (${formatInr(item.penaltyCost)}) is recouped by +${item.rateSpread.toFixed(2)}% rate spread for +${formatInr(item.gain)} net pre-tax gain.`);
   }
-  if (type === "sec2") {
-    let splitNote = "";
-    if (item.allocations && item.allocations.length > 1) {
-      const details = formatLocalizedAllocations(item.allocations, item.moveToBank);
-      splitNote = fmt("justSplitAddon", { count: item.allocations.length, details });
+
+  const rawAllocs = (item.allocations && item.allocations.length)
+    ? item.allocations
+    : [{ bank: item.moveToBank, amount: item.amount }];
+
+  const groupedByBaseBank = new Map();
+  rawAllocs.forEach(a => {
+    const baseName = stripJointSuffix(a.bank);
+    const existing = groupedByBaseBank.get(baseName) || { baseName, totalAmt: 0, jointAmt: 0, rate: a.rate };
+    existing.totalAmt += Number(a.amount) || 0;
+    if (String(a.bank || "").includes("(Joint)")) existing.jointAmt += Number(a.amount) || 0;
+    groupedByBaseBank.set(baseName, existing);
+  });
+
+  groupedByBaseBank.forEach(entry => {
+    const strength = getBankStrengthInfo(entry.baseName);
+    const rateTxt = typeof entry.rate === "number" ? `${(entry.rate * 100).toFixed(2)}%` : String(item.newRate || "");
+    const metricsSummary = `${strength.rating}, CAR ${strength.car.toFixed(1)}%, GNPA ${strength.gnpa.toFixed(1)}%`;
+    const insuredCap = entry.jointAmt > 0 ? 1000000 : 500000;
+
+    if (strength.isPoorBank) {
+      bullets.push(`${entry.baseName} (${metricsSummary}): Allocation capped at ${formatInr(entry.totalAmt)} strictly within the ₹5,00,000 DICGC insurance limit per ownership capacity due to ${strength.poorReasonText || "weaker bank credit/performance metrics"}.`);
+    } else if (state.riskMode === "partial_risk" && entry.totalAmt > insuredCap) {
+      const uninsuredPart = entry.totalAmt - insuredCap;
+      bullets.push(`${entry.baseName} (${metricsSummary}, ${rateTxt}): Allocated ${formatInr(entry.totalAmt)} under Partial Risk mode (${formatInr(insuredCap)} DICGC-insured + ${formatInr(uninsuredPart)} yield boost supported by strong ${strength.rating} rating and low ${strength.gnpa.toFixed(1)}% GNPA).`);
+    } else {
+      bullets.push(`${entry.baseName} (${metricsSummary}, ${rateTxt}): Selected for top category rate and strong credit metrics; principal of ${formatInr(entry.totalAmt)} stays 100% DICGC-insured within ₹5,00,000 per-capacity coverage.`);
     }
-    return fmt("justSwitch", {
-      elapsed: item.elapsedDays,
-      remDays: item.remainingDays,
-      remYrs: (item.remainingDays / 365).toFixed(2),
-      pen: (item.penaltyRate * 100).toFixed(1),
-      penCost: formatInr(item.penaltyCost),
-      spread: item.rateSpread.toFixed(2),
-      gain: formatInr(item.gain),
-      splitNote
-    });
+  });
+
+  if (rawAllocs.length > 1) {
+    const details = formatLocalizedAllocations(rawAllocs, item.moveToBank);
+    bullets.push(`Diversified Allocation: Split across ${rawAllocs.length} tranches (${details}) to enforce safety caps and avoid concentrating funds in a single bank.`);
   }
-  return t("justScssBody");
+
+  return bullets;
+}
+
+function renderJustificationRow(type, item) {
+  const bullets = getJustificationBullets(type, item);
+  return `
+    <tr class="rep-just-row">
+      <td colspan="7">
+        <div class="rep-just-heading">Justification</div>
+        <ul class="rep-just-bullets">
+          ${bullets.map(b => `<li>${escapeHtml(b)}</li>`).join("")}
+        </ul>
+      </td>
+    </tr>
+  `;
+}
+
+function getLocalizedItemJustification(type, item) {
+  return getJustificationBullets(type, item).join(" ");
 }
 
 function renderChecklistReport() {
@@ -4795,17 +4918,15 @@ function renderChecklistReport() {
         ${items.map(item => `
           <tbody class="rep-row-group">
             <tr>
-              <td class="col-rep-fdno"><div class="rep-cell-bold">${escapeHtml(item.fdNo)}</div><div class="rep-cell-muted">${escapeHtml(fmt("lblRow", { row: item.rowNumber }))}</div></td>
-              <td class="col-rep-bank"><div class="rep-cell-bold">${escapeHtml(item.bank)}</div><div class="rep-cell-muted">${escapeHtml(fmt("lblCurrent", { rate: item.currentRate }))} | ${escapeHtml(fmt("lblPen", { pen: "0.0" }))}</div></td>
+              ${renderFdNoCell(item)}
+              ${renderSourceBankCell(item, `<div class="rep-cell-muted">${escapeHtml(fmt("lblCurrent", { rate: item.currentRate }))} | ${escapeHtml(fmt("lblPen", { pen: "0.0" }))}</div>`)}
               <td class="col-rep-amt">${formatInr(item.amount)}</td>
               <td class="col-rep-start"><div class="rep-cell-text">${escapeHtml(item.startDate)}</div></td>
               <td class="col-rep-mat"><div class="rep-cell-text">${escapeHtml(item.maturityDate)}</div></td>
               <td class="col-rep-action col-rep-action-subtable">${renderAllocationSubtable(item)}</td>
               <td class="col-rep-benefit"><div class="rep-cell-bold">${escapeHtml(item.newRate)}</div><div class="rep-cell-green">${escapeHtml(fmt("lblGain", { gain: item.gainFormatted }))}</div><div class="rep-cell-muted">${escapeHtml(fmt("lblGross", { gross: formatInr(item.totalEarn) }))}</div></td>
             </tr>
-            <tr class="rep-just-row">
-              <td colspan="7"><strong>${escapeHtml(t("lblJustification"))}</strong> ${escapeHtml(getLocalizedItemJustification("sec1", item))}</td>
-            </tr>
+            ${renderJustificationRow("sec1", item)}
           </tbody>
         `).join("")}
       </table>
@@ -4836,17 +4957,15 @@ function renderChecklistReport() {
         ${items.map(item => `
           <tbody class="rep-row-group">
             <tr>
-              <td class="col-rep-fdno"><div class="rep-cell-bold">${escapeHtml(item.fdNo)}</div><div class="rep-cell-muted">${escapeHtml(fmt("lblRow", { row: item.rowNumber }))}</div></td>
-              <td class="col-rep-bank"><div class="rep-cell-bold">${escapeHtml(item.bank)}</div><div class="rep-cell-muted">${escapeHtml(fmt("lblCurrent", { rate: item.currentRate }))} | ${escapeHtml(fmt("lblPen", { pen: (item.penaltyRate * 100).toFixed(1) }))}</div></td>
+              ${renderFdNoCell(item)}
+              ${renderSourceBankCell(item, `<div class="rep-cell-muted">${escapeHtml(fmt("lblCurrent", { rate: item.currentRate }))} | ${escapeHtml(fmt("lblPen", { pen: (item.penaltyRate * 100).toFixed(1) }))}</div>`)}
               <td class="col-rep-amt">${formatInr(item.amount)}</td>
               <td class="col-rep-start"><div class="rep-cell-text">${escapeHtml(item.startDate)}</div></td>
               <td class="col-rep-mat"><div class="rep-cell-text">${escapeHtml(item.maturityDate)}</div></td>
               <td class="col-rep-action col-rep-action-subtable">${renderAllocationSubtable(item)}</td>
               <td class="col-rep-benefit"><div class="rep-cell-bold">${escapeHtml(item.newRate)}</div><div class="rep-cell-green">${escapeHtml(fmt("lblGain", { gain: item.gainFormatted }))}</div></td>
             </tr>
-            <tr class="rep-just-row">
-              <td colspan="7"><strong>${escapeHtml(t("lblJustification"))}</strong> ${escapeHtml(getLocalizedItemJustification("sec2", item))}</td>
-            </tr>
+            ${renderJustificationRow("sec2", item)}
           </tbody>
         `).join("")}
       </table>
@@ -4875,17 +4994,15 @@ function renderChecklistReport() {
         ${items.map(item => `
           <tbody class="rep-row-group">
             <tr>
-              <td class="col-rep-fdno"><div class="rep-cell-bold">${escapeHtml(item.fdNo)}</div><div class="rep-cell-muted">${escapeHtml(fmt("lblRow", { row: item.rowNumber }))}</div></td>
-              <td class="col-rep-bank"><div class="rep-cell-bold">${escapeHtml(item.bank)}</div><div class="rep-cell-muted">${escapeHtml(fmt("lblCurrent", { rate: item.currentRate }))}</div></td>
+              ${renderFdNoCell(item)}
+              ${renderSourceBankCell(item, `<div class="rep-cell-muted">${escapeHtml(fmt("lblCurrent", { rate: item.currentRate }))}</div>`)}
               <td class="col-rep-amt">${formatInr(item.amount)}</td>
               <td class="col-rep-start"><div class="rep-cell-text">${escapeHtml(item.startDate)}</div></td>
               <td class="col-rep-mat"><div class="rep-cell-text">${escapeHtml(item.maturityDate)}</div></td>
               <td class="col-rep-action"><div class="rep-cell-bold" style="color: #1E293B;">${escapeHtml(t("justScssAction"))}</div></td>
               <td class="col-rep-benefit"><div class="rep-cell-bold">${item.currentRate.toFixed(2)}%</div><div class="rep-cell-navy-bold">${escapeHtml(t("lblSave45k"))}</div><div class="rep-cell-muted">${escapeHtml(t("lblKeepIfScss"))}</div></td>
             </tr>
-            <tr class="rep-just-row">
-              <td colspan="7"><strong>${escapeHtml(t("lblJustification"))}</strong> ${escapeHtml(getLocalizedItemJustification("sec3", item))}</td>
-            </tr>
+            ${renderJustificationRow("sec3", item)}
           </tbody>
         `).join("")}
       </table>
