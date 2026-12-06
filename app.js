@@ -2940,14 +2940,26 @@ function validateAgeCategory() {
 
 function updateCategoryView() {
   const isSenior = state.fdType === "senior citizen FD";
+  const dobGroup = document.getElementById("dobFormGroup");
   const dobInput = document.getElementById("customerDob");
   const dobReq = document.getElementById("dobReqAsterisk");
   const ageIndicator = document.getElementById("ageIndicator");
 
+  if (dobGroup) {
+    dobGroup.style.opacity = isSenior ? "1" : "0.6";
+  }
+
   if (dobInput) {
     dobInput.disabled = !isSenior;
-    dobInput.style.opacity = isSenior ? "1" : "0.5";
+    dobInput.setAttribute("aria-disabled", isSenior ? "false" : "true");
+    dobInput.style.opacity = isSenior ? "1" : "0.55";
+    dobInput.style.backgroundColor = isSenior ? "" : "#E2E8F0";
     dobInput.style.cursor = isSenior ? "default" : "not-allowed";
+    dobInput.style.pointerEvents = isSenior ? "auto" : "none";
+    if (!isSenior) {
+      state.dob = "";
+      dobInput.value = "";
+    }
     if (dobReq) dobReq.style.display = isSenior ? "inline" : "none";
     if (ageIndicator) {
       if (isSenior && state.dob) {
