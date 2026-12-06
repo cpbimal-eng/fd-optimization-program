@@ -10,7 +10,10 @@ const PORT = process.env.PORT || 3000;
 const DB_PATH = process.env.DB_PATH || path.join(__dirname, 'data', 'rates.db');
 const AUTH_SECRET = process.env.AUTH_SECRET || crypto.randomBytes(32).toString('hex');
 const SESSION_COOKIE_NAME = 'fd_auth_session';
+const ENTRY_COOKIE_NAME = 'fd_entry_ok';
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+const ENTRY_TTL_MS = 60 * 1000;
+const usedEntryTokens = new Map();
 
 const PUBLIC_APP_FILES = new Set([
   '/index.html',
@@ -89,6 +92,33 @@ function signSessionToken(username, configDigest) {
   return `${payload}.${signature}`;
 }
 
+function signEntryToken(username, configDigest) {
+  const jti = crypto.randomBytes(12).toString('hex');
+  const payload = Buffer.from(
+    JSON.stringify({ u: username, d: configDigest, jti, exp: Date.now() + ENTRY_TTL_MS }),
+    'utf8'
+  ).toString('base64url');
+  const signature = crypto
+    .createHmac('sha256', AUTH_SECRET)
+    .update(payload)
+    .digest('base64url');
+  return `${payload}.${signature}`;
+}
+
+function consumeEntryToken(token, configDigest) {
+  const now = Date.now();
+  for (const [key, exp] of usedEntryTokens.entries()) {
+    if (exp <= now) usedEntryTokens.delete(key);
+  }
+
+  const payload = verifySessionToken(token, configDigest);
+  if (!payload || !payload.jti || usedEntryTokens.has(payload.jti)) {
+    return null;
+  }
+  usedEntryTokens.set(payload.jti, payload.exp);
+  return payload;
+}
+
 function verifySessionToken(token, configDigest) {
   if (!token || typeof token !== 'string') return null;
   const parts = token.split('.');
@@ -111,30 +141,37 @@ function verifySessionToken(token, configDigest) {
   }
 }
 
-function setSessionCookie(req, res, token) {
+function buildCookie(req, name, value, maxAgeSec = null) {
   const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
   const parts = [
-    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
+    `${name}=${encodeURIComponent(value)}`,
     'Path=/',
     'HttpOnly',
-    'SameSite=Lax',
-    `Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}`
+    'SameSite=Lax'
   ];
+  if (typeof maxAgeSec === 'number') {
+    parts.push(`Max-Age=${maxAgeSec}`);
+  }
   if (isHttps) parts.push('Secure');
-  res.setHeader('Set-Cookie', parts.join('; '));
+  return parts.join('; ');
 }
 
-function clearSessionCookie(req, res) {
-  const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
-  const parts = [
-    `${SESSION_COOKIE_NAME}=`,
-    'Path=/',
-    'HttpOnly',
-    'SameSite=Lax',
-    'Max-Age=0'
-  ];
-  if (isHttps) parts.push('Secure');
-  res.setHeader('Set-Cookie', parts.join('; '));
+function setLoginCookies(req, res, sessionToken, entryToken) {
+  res.setHeader('Set-Cookie', [
+    buildCookie(req, SESSION_COOKIE_NAME, sessionToken, null),
+    buildCookie(req, ENTRY_COOKIE_NAME, entryToken, Math.floor(ENTRY_TTL_MS / 1000))
+  ]);
+}
+
+function clearEntryCookie(req, res) {
+  res.setHeader('Set-Cookie', buildCookie(req, ENTRY_COOKIE_NAME, '', 0));
+}
+
+function clearSessionCookies(req, res) {
+  res.setHeader('Set-Cookie', [
+    buildCookie(req, SESSION_COOKIE_NAME, '', 0),
+    buildCookie(req, ENTRY_COOKIE_NAME, '', 0)
+  ]);
 }
 
 function checkRateLimit(ip) {
@@ -238,11 +275,7 @@ app.get('/api/health', (req, res) => {
 
 app.get('/login', (req, res) => {
   const auth = getAuthConfig();
-  const cookies = parseCookies(req.headers.cookie);
-  const session = verifySessionToken(cookies[SESSION_COOKIE_NAME], auth.configDigest);
-  if (auth.isConfigured && session) {
-    return res.redirect('/');
-  }
+  clearSessionCookies(req, res);
   const errorMap = {
     invalid: 'Invalid username or password.',
     ratelimit: 'Too many failed sign-in attempts. Please wait 15 minutes and try again.',
@@ -290,8 +323,9 @@ app.post('/api/login', (req, res) => {
   }
 
   loginAttempts.delete(clientIp);
-  const token = signSessionToken(authenticatedUser, auth.configDigest);
-  setSessionCookie(req, res, token);
+  const sessionToken = signSessionToken(authenticatedUser, auth.configDigest);
+  const entryToken = signEntryToken(authenticatedUser, auth.configDigest);
+  setLoginCookies(req, res, sessionToken, entryToken);
 
   if (wantsHtml) {
     return res.redirect('/');
@@ -300,12 +334,12 @@ app.post('/api/login', (req, res) => {
 });
 
 app.post('/api/logout', (req, res) => {
-  clearSessionCookie(req, res);
+  clearSessionCookies(req, res);
   res.json({ success: true });
 });
 
 app.get('/logout', (req, res) => {
-  clearSessionCookie(req, res);
+  clearSessionCookies(req, res);
   res.redirect('/login');
 });
 
@@ -329,6 +363,30 @@ function requireAuth(req, res, next) {
       return res.redirect('/login');
     }
     return res.status(401).type('text/plain').send('Authentication required.');
+  }
+
+  let decodedPath = req.path;
+  try {
+    decodedPath = decodeURIComponent(req.path);
+  } catch (_) {
+    return res.status(400).type('text/plain').send('Invalid request path.');
+  }
+
+  // Require a fresh single-use entry token on every top-level document visit (/ or /index.html)
+  const isDocumentEntry = (req.method === 'GET' || req.method === 'HEAD') &&
+    (decodedPath === '/' || decodedPath === '/index.html' || (!decodedPath.startsWith('/api/') && !decodedPath.includes('.')));
+
+  if (isDocumentEntry) {
+    const acceptHeader = req.headers.accept || '';
+    if (!acceptHeader.includes('text/html')) {
+      return res.status(401).type('text/plain').send('Login required for document access.');
+    }
+    const entry = consumeEntryToken(cookies[ENTRY_COOKIE_NAME], auth.configDigest);
+    if (!entry) {
+      clearSessionCookies(req, res);
+      return res.redirect('/login');
+    }
+    clearEntryCookie(req, res);
   }
 
   req.authUser = session.u;
