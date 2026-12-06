@@ -22,6 +22,13 @@ function getYearsAgoLocalIso(years) {
   return `${targetYear}-${m}-${d}`;
 }
 
+function addDaysLocalIso(isoStr, days) {
+  const m = String(isoStr || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return getTodayLocalIso();
+  const d = new Date(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10) + days);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 // Application State
 const state = {
   language: "en",
@@ -3113,7 +3120,44 @@ DICGC Safety: Capped at ₹5,00,000 per capacity per bank.`;
 // EXCEL TEMPLATE GENERATION & UPLOAD PARSING
 // ============================================================================
 
-function downloadExcelTemplate() {
+async function injectTemplateDataValidations(xlsxBytes, bankCount) {
+  if (typeof JSZip === "undefined") return xlsxBytes;
+  const zip = await JSZip.loadAsync(xlsxBytes);
+  const sheetFile = zip.file("xl/worksheets/sheet1.xml");
+  if (!sheetFile) return xlsxBytes;
+
+  let xml = await sheetFile.async("string");
+  const lastBankRow = 1 + bankCount;
+  const dataValidationsXml =
+    `<dataValidations count="4">` +
+      `<dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="1" promptTitle="Select RBI Bank" prompt="Choose one of the ${bankCount} RBI-scheduled banks from the dropdown." errorTitle="Invalid Bank" error="Please select a bank from the dropdown list." sqref="A2:A200">` +
+        `<formula1>Bank_Names!$E$2:$E$${lastBankRow}</formula1>` +
+      `</dataValidation>` +
+      `<dataValidation type="decimal" operator="greaterThan" allowBlank="1" showInputMessage="1" showErrorMessage="1" promptTitle="FD Amount (INR)" prompt="Enter deposit principal in Indian Rupees (₹)." errorTitle="Invalid Amount" error="Amount must be greater than 0." sqref="B2:B200">` +
+        `<formula1>0</formula1>` +
+      `</dataValidation>` +
+      `<dataValidation type="date" operator="lessThanOrEqual" allowBlank="1" showInputMessage="1" showErrorMessage="1" promptTitle="FD Start Date" prompt="Pick or enter Start Date (&lt;= Today)." errorTitle="Invalid Start Date" error="Start Date must be less than or equal to Today." sqref="D2:D200">` +
+        `<formula1>TODAY()</formula1>` +
+      `</dataValidation>` +
+      `<dataValidation type="date" operator="greaterThan" allowBlank="1" showInputMessage="1" showErrorMessage="1" promptTitle="FD Maturity Date" prompt="Pick or enter Maturity Date (&gt; Start Date and &gt; Today)." errorTitle="Invalid Maturity Date" error="Maturity Date must be greater than Start Date and greater than Today." sqref="E2:E200">` +
+        `<formula1>MAX(D2,TODAY())</formula1>` +
+      `</dataValidation>` +
+    `</dataValidations>`;
+
+  // Place <dataValidations> in valid OOXML order before <pageMargins or </worksheet>
+  if (xml.includes("<dataValidations")) {
+    xml = xml.replace(/<dataValidations[\s\S]*?<\/dataValidations>/, dataValidationsXml);
+  } else if (xml.includes("<pageMargins")) {
+    xml = xml.replace("<pageMargins", `${dataValidationsXml}<pageMargins`);
+  } else {
+    xml = xml.replace("</worksheet>", `${dataValidationsXml}</worksheet>`);
+  }
+
+  zip.file("xl/worksheets/sheet1.xml", xml);
+  return await zip.generateAsync({ type: "uint8array" });
+}
+
+async function downloadExcelTemplate() {
   if (typeof XLSX === "undefined") {
     alert("Excel library is still loading. Please try again in a moment.");
     return;
@@ -3121,47 +3165,92 @@ function downloadExcelTemplate() {
 
   const headers = [
     "COMPANY NAME",
-    "TYPE",
     "AMOUNT",
     "INT %",
     "Start Date",
     "MATURITY DATE",
-    "Maturity Status",
-    "Deposit First Name"
+    "Depositor Name / Joint Name"
   ];
 
   const wsPortfolio = XLSX.utils.aoa_to_sheet([headers]);
   wsPortfolio["!cols"] = [
-    { wch: 28 }, { wch: 12 }, { wch: 16 }, { wch: 10 },
-    { wch: 15 }, { wch: 15 }, { wch: 16 }, { wch: 20 }
+    { wch: 32 },
+    { wch: 18 },
+    { wch: 10 },
+    { wch: 16 },
+    { wch: 18 },
+    { wch: 28 }
   ];
+
+  const headerStyle = {
+    font: { bold: true, color: { rgb: "FFFFFF" } },
+    fill: { fgColor: { rgb: "1E3A8A" } },
+    alignment: { horizontal: "center", vertical: "center" }
+  };
+  for (let c = 0; c < headers.length; c++) {
+    const addr = XLSX.utils.encode_cell({ r: 0, c });
+    if (wsPortfolio[addr]) wsPortfolio[addr].s = headerStyle;
+  }
+
+  // Pre-format rows 2..200 with Indian Rupee currency, Interest %, and Date formats
+  const colFormats = {
+    1: "[$₹-4009]#,##,##0",
+    2: "0.00",
+    3: "yyyy-mm-dd",
+    4: "yyyy-mm-dd"
+  };
+  for (let r = 1; r <= 199; r++) {
+    Object.keys(colFormats).forEach(colIdxStr => {
+      const c = parseInt(colIdxStr, 10);
+      const addr = XLSX.utils.encode_cell({ r, c });
+      wsPortfolio[addr] = { t: "z", s: { numFmt: colFormats[c] } };
+    });
+  }
+  wsPortfolio["!ref"] = "A1:F200";
 
   const refRows = [
     ["Column", "How to Fill", "Example", "", "Valid RBI Bank Names"],
-    ["COMPANY NAME", "Issuing Bank Name (Column E)", "State Bank of India", "", RBI_44_BANKS_ALPHABETICAL[0]],
-    ["TYPE", "Enter DEPOSIT", "DEPOSIT", "", RBI_44_BANKS_ALPHABETICAL[1]],
-    ["AMOUNT", "Deposit Principal in Rupees", 500000, "", RBI_44_BANKS_ALPHABETICAL[2]],
-    ["INT %", "Interest Rate %", 7.25, "", RBI_44_BANKS_ALPHABETICAL[3]],
-    ["Start Date", "YYYY-MM-DD", "2025-01-15", "", RBI_44_BANKS_ALPHABETICAL[4]],
-    ["MATURITY DATE", "YYYY-MM-DD", "2028-01-15", "", RBI_44_BANKS_ALPHABETICAL[5]],
-    ["Maturity Status", "On Going or Matured", "On Going", "", RBI_44_BANKS_ALPHABETICAL[6]],
-    ["Deposit First Name", "Holder Name / Single / Joint", "Primary Single", "", RBI_44_BANKS_ALPHABETICAL[7]]
+    ["COMPANY NAME", "Select from Dropdown (44 RBI Banks)", "State Bank of India", "", RBI_44_BANKS_ALPHABETICAL[0]],
+    ["AMOUNT", "Deposit Principal in Indian Rupees (₹)", 500000, "", RBI_44_BANKS_ALPHABETICAL[1]],
+    ["INT %", "Interest Rate %", 7.25, "", RBI_44_BANKS_ALPHABETICAL[2]],
+    ["Start Date", "Date <= Today (YYYY-MM-DD / Picker)", "2025-01-15", "", RBI_44_BANKS_ALPHABETICAL[3]],
+    ["MATURITY DATE", "Date > Start Date & > Today", "2028-01-15", "", RBI_44_BANKS_ALPHABETICAL[4]],
+    ["Depositor Name / Joint Name", "Primary / Joint Holder Name", "Rajesh Kumar", "", RBI_44_BANKS_ALPHABETICAL[5]]
   ];
-  for (let i = 8; i < RBI_44_BANKS_ALPHABETICAL.length; i++) {
+  for (let i = 6; i < RBI_44_BANKS_ALPHABETICAL.length; i++) {
     refRows.push(["", "", "", "", RBI_44_BANKS_ALPHABETICAL[i]]);
   }
   const wsRef = XLSX.utils.aoa_to_sheet(refRows);
-  wsRef["!cols"] = [{ wch: 18 }, { wch: 30 }, { wch: 22 }, { wch: 4 }, { wch: 32 }];
+  wsRef["!cols"] = [{ wch: 28 }, { wch: 36 }, { wch: 22 }, { wch: 4 }, { wch: 32 }];
+  if (wsRef["C3"]) wsRef["C3"].s = { numFmt: "[$₹-4009]#,##,##0" };
+  if (wsRef["C4"]) wsRef["C4"].s = { numFmt: "0.00" };
 
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, wsPortfolio, "FD_Portfolio");
   XLSX.utils.book_append_sheet(wb, wsRef, "Bank_Names");
 
-  XLSX.writeFile(wb, "FD_Portfolio_Template.xlsx");
+  try {
+    const rawBytes = XLSX.write(wb, { bookType: "xlsx", type: "array" });
+    const finalBytes = await injectTemplateDataValidations(rawBytes, RBI_44_BANKS_ALPHABETICAL.length);
+    const blob = new Blob([finalBytes], {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "FD_Portfolio_Template.xlsx";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  } catch (err) {
+    console.warn("Falling back to standard XLSX writeFile:", err);
+    XLSX.writeFile(wb, "FD_Portfolio_Template.xlsx");
+  }
 
   const statusEl = document.getElementById("fileStatusText");
   if (statusEl) {
-    statusEl.textContent = "✅ Downloaded 'FD_Portfolio_Template.xlsx'. Fill in your FDs, save the file, and upload it above.";
+    statusEl.textContent = "✅ Downloaded 'FD_Portfolio_Template.xlsx' (44-bank dropdown, ₹ Indian currency, and date validation). Fill in your FDs, save, and upload it above.";
   }
 }
 
@@ -3274,7 +3363,17 @@ async function annotateMaturedRowsInExcel(workbook, sheetName, headerRowIdx, mat
     fill: { fgColor: { rgb: "FEF2F2" } }
   };
 
-  let maxDataRow = refRange.e.r;
+  let maxDataRow = headerRowIdx;
+  for (let r = headerRowIdx + 1; r <= refRange.e.r; r++) {
+    for (let c = refRange.s.c; c < remarkColIdx; c++) {
+      const addr = XLSX.utils.encode_cell({ r, c });
+      const cell = sheet[addr];
+      if (cell && cell.v !== undefined && cell.v !== null && String(cell.v).trim() !== "") {
+        maxDataRow = r;
+        break;
+      }
+    }
+  }
   maturedSheetRows.forEach(entry => {
     const r = entry.sheetRowIdx;
     if (r > maxDataRow) maxDataRow = r;
@@ -3413,7 +3512,7 @@ function handleFileUpload(file, fileHandle = null) {
         const cMat = findCol("MATURITY DATE", "MATURITY");
         const cType = findCol("TYPE");
         const cStatus = findCol("MATURITY STATUS", "STATUS");
-        const cHolder = findCol("DEPOSIT FIRST NAME", "HOLDER", "NAME");
+        const cHolder = findCol("DEPOSITOR NAME / JOINT NAME", "DEPOSITOR NAME", "JOINT NAME", "DEPOSIT FIRST NAME", "HOLDER", "NAME");
 
         const todayIso = getTodayLocalIso();
         const parsed = [];
@@ -3557,27 +3656,31 @@ function parseCsvData(csvText) {
   const startIdx = headers.findIndex(h => h.includes("START"));
   const matIdx = headers.findIndex(h => h.includes("MATURITY") && !h.includes("STATUS"));
   const statusIdx = headers.findIndex(h => h.includes("STATUS"));
-  const holderIdx = headers.findIndex(h => h.includes("NAME") || h.includes("HOLDER"));
+  const holderIdx = headers.findIndex(h => h.includes("DEPOSITOR") || h.includes("JOINT") || h.includes("NAME") || h.includes("HOLDER"));
 
+  const todayIso = getTodayLocalIso();
   state.portfolio = [];
   for (let i = 1; i < lines.length; i++) {
     const cols = lines[i].split(",").map(c => c.trim().replace(/^"|"$/g, ""));
     const comp = cols[compIdx !== -1 ? compIdx : 0] || "";
-    const amt = parseFloat((cols[amtIdx !== -1 ? amtIdx : 2] || "0").replace(/[₹,\s]/g, "")) || 0;
+    const amt = parseFloat((cols[amtIdx !== -1 ? amtIdx : 1] || "0").replace(/[₹,\s]/g, "")) || 0;
     if (!comp || amt <= 0) continue;
 
-    const rate = parseFloat((cols[rateIdx !== -1 ? rateIdx : 3] || "0").replace(/[%\s]/g, "")) || 0;
+    const rate = parseFloat((cols[rateIdx !== -1 ? rateIdx : 2] || "0").replace(/[%\s]/g, "")) || 0;
+    const rawStart = normalizeExcelDate(cols[startIdx !== -1 ? startIdx : 3]);
+    const rawMat = normalizeExcelDate(cols[matIdx !== -1 ? matIdx : 4]);
+    const derivedStatus = rawMat && rawMat <= todayIso ? "Matured" : "On Going";
 
     state.portfolio.push({
       rowNumber: i + 1,
       companyName: comp,
-      type: cols[typeIdx !== -1 ? typeIdx : 1] || "DEPOSIT",
+      type: typeIdx !== -1 ? (cols[typeIdx] || "DEPOSIT") : "DEPOSIT",
       amount: amt,
       interestRate: rate,
-      startDate: normalizeExcelDate(cols[startIdx !== -1 ? startIdx : 4]),
-      maturityDate: normalizeExcelDate(cols[matIdx !== -1 ? matIdx : 5]),
-      maturityStatus: cols[statusIdx !== -1 ? statusIdx : 6] || "On Going",
-      depositFirstName: cols[holderIdx !== -1 ? holderIdx : 7] || ""
+      startDate: rawStart,
+      maturityDate: rawMat,
+      maturityStatus: statusIdx !== -1 ? (cols[statusIdx] || derivedStatus) : derivedStatus,
+      depositFirstName: cols[holderIdx !== -1 ? holderIdx : 5] || ""
     });
   }
 }
@@ -3625,6 +3728,8 @@ function renderManualTable() {
     const hasPastOrTodayMaturity = Boolean(item.maturityDate && item.maturityDate <= todayIso);
     const hasDateMismatch = Boolean(item.startDate && item.maturityDate && new Date(item.maturityDate) <= new Date(item.startDate));
     const hasMatError = hasPastOrTodayMaturity || hasDateMismatch;
+    const minMatBase = item.startDate && item.startDate > todayIso ? item.startDate : todayIso;
+    const minMatIso = addDaysLocalIso(minMatBase, 1);
 
     tr.innerHTML = `
       <td style="text-align: center; font-weight: 700; color: #64748B;">${index + 1}</td>
@@ -3667,6 +3772,7 @@ function renderManualTable() {
       </td>
       <td>
         <input type="date" class="data-table-input ${hasMatError ? "input-date-error" : ""}" 
+          min="${minMatIso}"
           value="${item.maturityDate || ""}" 
           onchange="updateRowField(${index}, 'maturityDate', this.value)">
         ${hasPastOrTodayMaturity
