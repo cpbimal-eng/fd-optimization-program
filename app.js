@@ -3085,7 +3085,11 @@ function updateCategoryView() {
     } else {
       if (dobInput.value === "Not Required") dobInput.value = "";
       dobInput.type = "date";
+      dobInput.placeholder = "YYYY-MM-DD";
       dobInput.setAttribute("max", getYearsAgoLocalIso(60));
+      dobInput.onclick = () => {
+        try { if (dobInput.showPicker) dobInput.showPicker(); } catch (_) {}
+      };
       dobInput.value = state.dob || "";
       dobInput.disabled = false;
       dobInput.setAttribute("aria-disabled", "false");
@@ -3130,13 +3134,79 @@ DICGC Safety: Capped at ₹5,00,000 per capacity per bank.`;
 // EXCEL TEMPLATE GENERATION & UPLOAD PARSING
 // ============================================================================
 
+function resolveTemplateStyleIndices(stylesXml) {
+  const result = { amtXf: null, intXf: null, dateXf: null };
+  if (!stylesXml) return result;
+
+  const numFmtMap = {};
+  const numFmtRegex = /<numFmt\s+numFmtId="(\d+)"\s+formatCode="([^"]+)"\s*\/>/g;
+  let m;
+  while ((m = numFmtRegex.exec(stylesXml)) !== null) {
+    numFmtMap[m[1]] = m[2];
+  }
+
+  const cellXfsMatch = stylesXml.match(/<cellXfs[^>]*>([\s\S]*?)<\/cellXfs>/);
+  if (!cellXfsMatch) return result;
+
+  const xfRegex = /<xf\b[^>]*?(?:\/>|>[\s\S]*?<\/xf>)/g;
+  let xfIdx = 0;
+  let xfMatch;
+  while ((xfMatch = xfRegex.exec(cellXfsMatch[1])) !== null) {
+    const tag = xfMatch[0];
+    const fmtIdMatch = tag.match(/numFmtId="(\d+)"/);
+    if (fmtIdMatch) {
+      const id = fmtIdMatch[1];
+      const code = numFmtMap[id] || "";
+      if (result.amtXf === null && (code.includes("4009") || code.includes("#,##,##0"))) {
+        result.amtXf = xfIdx;
+      } else if (result.intXf === null && id === "2") {
+        result.intXf = xfIdx;
+      } else if (result.dateXf === null && code.toLowerCase() === "yyyy-mm-dd") {
+        result.dateXf = xfIdx;
+      }
+    }
+    xfIdx++;
+  }
+  return result;
+}
+
 async function injectTemplateDataValidations(xlsxBytes, bankCount) {
   if (typeof JSZip === "undefined") return xlsxBytes;
   const zip = await JSZip.loadAsync(xlsxBytes);
   const sheetFile = zip.file("xl/worksheets/sheet1.xml");
   if (!sheetFile) return xlsxBytes;
 
+  const stylesFile = zip.file("xl/styles.xml");
+  const stylesXml = stylesFile ? await stylesFile.async("string") : "";
+  const { amtXf, intXf, dateXf } = resolveTemplateStyleIndices(stylesXml);
+
   let xml = await sheetFile.async("string");
+
+  // Apply column & cell styles to rows 2..200 so INR currency, %, and Date formats persist
+  if (amtXf !== null) {
+    xml = xml.replace(/(<col\s+min="2"\s+max="2"[^>]*?)\/>/, `$1 style="${amtXf}"/>`);
+  }
+  if (intXf !== null) {
+    xml = xml.replace(/(<col\s+min="3"\s+max="3"[^>]*?)\/>/, `$1 style="${intXf}"/>`);
+  }
+  if (dateXf !== null) {
+    xml = xml.replace(/(<col\s+min="4"\s+max="4"[^>]*?)\/>/, `$1 style="${dateXf}"/>`);
+    xml = xml.replace(/(<col\s+min="5"\s+max="5"[^>]*?)\/>/, `$1 style="${dateXf}"/>`);
+  }
+
+  xml = xml.replace(/<row r="(\d+)"><\/row>/g, (_, rowNumStr) => {
+    const r = parseInt(rowNumStr, 10);
+    if (r < 2 || r > 200) return `<row r="${r}"></row>`;
+    const cells = [];
+    if (amtXf !== null) cells.push(`<c r="B${r}" s="${amtXf}"/>`);
+    if (intXf !== null) cells.push(`<c r="C${r}" s="${intXf}"/>`);
+    if (dateXf !== null) {
+      cells.push(`<c r="D${r}" s="${dateXf}"/>`);
+      cells.push(`<c r="E${r}" s="${dateXf}"/>`);
+    }
+    return `<row r="${r}">${cells.join("")}</row>`;
+  });
+
   const lastBankRow = 1 + bankCount;
   const dataValidationsXml =
     `<dataValidations count="4">` +
@@ -3154,9 +3224,11 @@ async function injectTemplateDataValidations(xlsxBytes, bankCount) {
       `</dataValidation>` +
     `</dataValidations>`;
 
-  // Place <dataValidations> in valid OOXML order before <pageMargins or </worksheet>
+  // Place <dataValidations> in valid OOXML order BEFORE <ignoredErrors> / <pageMargins> / </worksheet>
   if (xml.includes("<dataValidations")) {
     xml = xml.replace(/<dataValidations[\s\S]*?<\/dataValidations>/, dataValidationsXml);
+  } else if (xml.includes("<ignoredErrors")) {
+    xml = xml.replace("<ignoredErrors", `${dataValidationsXml}<ignoredErrors`);
   } else if (xml.includes("<pageMargins")) {
     xml = xml.replace("<pageMargins", `${dataValidationsXml}<pageMargins`);
   } else {
@@ -3238,6 +3310,8 @@ async function downloadExcelTemplate() {
   wsRef["!cols"] = [{ wch: 28 }, { wch: 36 }, { wch: 22 }, { wch: 4 }, { wch: 32 }];
   if (wsRef["C3"]) wsRef["C3"].s = { numFmt: "[$₹-4009]#,##,##0" };
   if (wsRef["C4"]) wsRef["C4"].s = { numFmt: "0.00" };
+  const sampleDateSerial = Math.round((Date.UTC(2025, 0, 15) - Date.UTC(1899, 11, 30)) / 86400000);
+  wsRef["C5"] = { t: "n", v: sampleDateSerial, s: { numFmt: "yyyy-mm-dd" } };
 
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, wsPortfolio, "FD_Portfolio");
@@ -3781,6 +3855,7 @@ function renderManualTable() {
         <input type="date" class="data-table-input ${hasFutureStartDate ? "input-date-error" : ""}"
           max="${todayIso}"
           value="${item.startDate || ""}"
+          onclick="if(this.showPicker){try{this.showPicker()}catch(_){}}"
           onchange="updateRowField(${index}, 'startDate', this.value)">
         ${hasFutureStartDate ? `<div class="date-error-msg">⚠️ Must be &le; Today (${todayIso})</div>` : ""}
       </td>
@@ -3788,6 +3863,7 @@ function renderManualTable() {
         <input type="date" class="data-table-input ${hasMatError ? "input-date-error" : ""}" 
           min="${minMatIso}"
           value="${item.maturityDate || ""}" 
+          onclick="if(this.showPicker){try{this.showPicker()}catch(_){}}"
           onchange="updateRowField(${index}, 'maturityDate', this.value)">
         ${hasPastOrTodayMaturity
           ? `<div class="date-error-msg">⚠️ FD is already matured (must be &gt; Today)</div>`

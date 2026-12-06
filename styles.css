@@ -1251,48 +1251,38 @@ body {
   color: #FFFFFF;
 }
 
-/* High-Contrast Amount & Interest Overwrite Highlighting */
+/* Clean, Aligned Amount & Interest Placeholders & Focus States */
 .amount-input-field::placeholder {
-  font-size: 15px !important;
-  font-weight: 600 !important;
-  color: #0369A1 !important;
+  font-size: 14px !important;
+  font-weight: 500 !important;
+  color: #64748B !important;
   opacity: 0.9 !important;
   letter-spacing: 0.1px;
-  transition: all 0.15s ease;
+  transition: color 0.15s ease;
 }
 
 .interest-input-field::placeholder {
-  font-size: 14.5px !important;
-  font-weight: 600 !important;
-  color: #0D9488 !important;
+  font-size: 14px !important;
+  font-weight: 500 !important;
+  color: #64748B !important;
   opacity: 0.9 !important;
-  transition: all 0.15s ease;
+  transition: color 0.15s ease;
 }
 
 .amount-input-field:focus,
 .interest-input-field:focus {
-  background-color: #FEF9C3 !important;
-  border-color: #0284C7 !important;
-  box-shadow: 0 0 0 3.5px rgba(2, 132, 199, 0.28) !important;
+  background-color: #FFFBEB !important;
+  border-color: var(--m3-primary) !important;
+  box-shadow: 0 0 0 3.5px rgba(27, 59, 130, 0.2) !important;
   outline: none !important;
   color: #0F172A !important;
   font-weight: 800 !important;
 }
 
-.amount-input-field:focus::placeholder {
-  color: #075985 !important;
-  background-color: #FDE047 !important;
-  padding: 2px 6px !important;
-  border-radius: 6px !important;
-  font-weight: 700 !important;
-}
-
+.amount-input-field:focus::placeholder,
 .interest-input-field:focus::placeholder {
-  color: #115E59 !important;
-  background-color: #99F6E4 !important;
-  padding: 2px 6px !important;
-  border-radius: 6px !important;
-  font-weight: 700 !important;
+  color: #475569 !important;
+  font-weight: 600 !important;
 }
 
 .amount-input-field::selection,
@@ -2372,6 +2362,16 @@ table.rep-notes-table td.note-desc {
 /* ==========================================================================
    RESPONSIVE BREAKPOINTS
    ========================================================================== */
+@media (min-width: 1400px) {
+  .app-container {
+    max-width: 1360px;
+    padding: 28px 32px 76px 32px;
+  }
+  .form-grid {
+    gap: 24px;
+  }
+}
+
 @media (max-width: 960px) {
   .strategy-grid {
     grid-template-columns: 1fr;
@@ -2441,6 +2441,29 @@ table.rep-notes-table td.note-desc {
   .simple-intro-banner {
     padding: 14px;
     gap: 10px;
+    flex-direction: column;
+  }
+  .attached-card {
+    padding: 14px;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .attached-card-actions {
+    width: 100%;
+    flex-direction: column;
+  }
+  .attached-card-actions .btn {
+    width: 100%;
+  }
+  .manual-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .manual-toolbar > div:last-child {
+    width: 100%;
+  }
+  .manual-toolbar .btn {
+    flex: 1 1 140px;
   }
   .simple-intro-heading {
     font-size: 15.5px;
