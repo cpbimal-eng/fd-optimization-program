@@ -6,7 +6,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
-  <meta name="app-build" content="20261206-33">
+  <meta name="app-build" content="20261207-34">
   <title>FD Optimization Program - RBI &amp; DICGC Compliant</title>
   <script>
     (function () {
@@ -46,7 +46,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261206-33">
+  <link rel="stylesheet" href="styles.css?v=20261207-34">
   <!-- SheetJS with cell styling support for in-file red underline & remarks -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
   <!-- JSZip for adding Excel dropdown & date-picker data validations to downloaded .xlsx templates -->
@@ -148,16 +148,9 @@
         </select>
       </div>
 
-      <!-- Date of Birth -->
-      <div class="form-group" id="dobFormGroup">
-        <label class="form-label" for="customerDob"><span data-i18n="lblDob">Date of Birth</span> <span class="req" id="dobReqAsterisk" style="display: none;">*</span></label>
-        <input type="text" id="customerDob" class="form-input" value="Not Required" disabled>
-        <div id="ageIndicator" class="age-indicator-pill" style="display: none;"></div>
-      </div>
-
-      <!-- Primary Holder Name -->
-      <div class="form-group">
-        <label class="form-label" for="customerName" data-i18n="lblInvestorName">Investor Name (Optional)</label>
+      <!-- Primary Holder Name (shown in Single Account mode; replaced by Joint Holder inputs in Joint mode) -->
+      <div class="form-group" id="customerNameFormGroup">
+        <label class="form-label" for="customerName" data-i18n="lblInvestorName">Account Holder Name</label>
         <input type="text" id="customerName" class="form-input" value="" placeholder="e.g. Rajesh Kumar">
       </div>
     </div>
@@ -200,6 +193,25 @@
           </select>
           <small class="card-subtitle" id="splitStrategyHint">Select Account Mode above (Bank Split defaults to Maximum benefits).</small>
         </div>
+      </div>
+
+      <!-- JOINT ACCOUNT HOLDER COUNT & ACTUAL NAMES (VISIBLE ONLY IN JOINT MODE) -->
+      <div id="jointHolderConfigPanel" class="joint-holders-panel" style="display: none;">
+        <div class="joint-holders-top-row">
+          <div class="form-group" style="min-width: 240px; max-width: 340px;">
+            <label class="form-label" for="jointHolderCountSelect">How many joint holders? <span class="req">*</span></label>
+            <select id="jointHolderCountSelect" class="form-select m3-select-elevated">
+              <option value="2" selected>2 Account Holders (Default)</option>
+              <option value="3">3 Account Holders</option>
+              <option value="4">4 Account Holders</option>
+              <option value="5">5 Account Holders (Max)</option>
+            </select>
+            <small class="card-subtitle">Select maximum holders (2–5). Blank fields are not counted; actual holder count equals entered names.</small>
+          </div>
+          <div id="jointHolderActualBadge" class="joint-holder-count-badge">Active Holders: 0 (Sequential entry required)</div>
+        </div>
+        <div id="jointHolderNamesGrid" class="joint-holders-grid"></div>
+        <div id="jointHolderSeqWarning" class="date-error-msg" style="display: none; margin-top: 8px;"></div>
       </div>
 
       <!-- SAFETY & RETURN PREFERENCE TOGGLE (100% DICGC SAFE VS PARTIAL RISK HIGHER RETURNS) -->
@@ -592,8 +604,8 @@
 </div>
 
 <!-- SCRIPTS -->
-<script src="banks_data.js?v=20261206-33"></script>
-<script src="app.js?v=20261206-33"></script>
+<script src="banks_data.js?v=20261207-34"></script>
+<script src="app.js?v=20261207-34"></script>
 
 </body>
 </html>

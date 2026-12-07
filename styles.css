@@ -2324,6 +2324,192 @@ table.rep-notes-table td.note-desc {
   flex-shrink: 0;
 }
 
+/* Joint Account Holder Selection & Sequential Validation */
+.joint-holders-panel {
+  margin-top: 16px;
+  padding: 14px 16px;
+  background: #F8FAFC;
+  border: 1.5px solid #CBD5E1;
+  border-radius: 12px;
+}
+
+.joint-holders-top-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.joint-holder-count-badge {
+  background: #DBEAFE;
+  color: #1E3A8A;
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 6px 12px;
+  border-radius: 9999px;
+  border: 1px solid #93C5FD;
+}
+
+.joint-holders-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.joint-holder-field-box.locked input {
+  background: #E2E8F0;
+  color: #64748B;
+  cursor: not-allowed;
+}
+
+.input-seq-hint {
+  font-size: 11px;
+  color: #B45309;
+  font-weight: 600;
+  margin-top: 3px;
+}
+
+/* B&B Innovators Report Header, Page 2 Input Data & CRISIL Rating Table */
+.rep-brand-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12pt;
+  padding-bottom: 8pt;
+  margin-bottom: 8pt;
+  border-bottom: 1.5pt solid #16325C;
+}
+
+.rep-brand-left {
+  display: flex;
+  align-items: center;
+  gap: 10pt;
+}
+
+.rep-brand-logo {
+  width: 34pt;
+  height: 34pt;
+  object-fit: contain;
+  border-radius: 4pt;
+  border: 0.5pt solid #CBD5E1;
+  background: #FFFFFF;
+  padding: 2pt;
+}
+
+.rep-brand-name {
+  font-size: 13pt;
+  font-weight: 800;
+  color: #16325C;
+  letter-spacing: 0.2px;
+}
+
+.rep-brand-tagline {
+  font-size: 8pt;
+  font-weight: 600;
+  color: #475569;
+  margin-top: 1pt;
+}
+
+.rep-brand-right {
+  text-align: right;
+  font-size: 8pt;
+  font-weight: 700;
+  color: #334155;
+}
+
+.rep-page-break {
+  page-break-before: always;
+  break-before: page;
+  border-top: 2pt dashed #CBD5E1;
+  margin-top: 16pt;
+  padding-top: 12pt;
+}
+
+.rep-verify-heading {
+  font-size: 12pt;
+  font-weight: 800;
+  color: #16325C;
+  margin-bottom: 6pt;
+}
+
+.rep-input-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6pt;
+  background: #F8FAFC;
+  border: 0.5pt solid #CBD5E1;
+  border-radius: 4px;
+  padding: 6pt 10pt;
+  margin-bottom: 8pt;
+  font-size: 8pt;
+}
+
+.rep-input-summary-item strong {
+  color: #16325C;
+}
+
+table.rep-input-table th {
+  background-color: #1E3A8A;
+}
+
+.rep-crisil-box {
+  width: 100%;
+  box-sizing: border-box;
+  background: #F8FAFC;
+  border: 0.5pt solid #CBD5E1;
+  border-left: 3.5pt solid #1D4ED8;
+  border-radius: 3px;
+  padding: 8pt 12pt;
+  margin-top: 10pt;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.rep-crisil-title {
+  font-size: 10.5pt;
+  font-weight: 800;
+  color: #16325C;
+  margin-bottom: 3pt;
+}
+
+.rep-crisil-intro {
+  font-size: 8pt;
+  line-height: 1.4;
+  color: #1E293B;
+  margin: 0 0 6pt 0;
+}
+
+table.rep-crisil-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: #FFFFFF;
+}
+
+table.rep-crisil-table th,
+table.rep-crisil-table td {
+  border: 0.5pt solid #CBD5E1;
+  padding: 3.5pt 6pt;
+  font-size: 7.8pt;
+  line-height: 1.35;
+  text-align: left;
+  vertical-align: top;
+}
+
+table.rep-crisil-table thead th {
+  background-color: #16325C;
+  color: #FFFFFF;
+  font-weight: 700;
+}
+
+table.rep-crisil-table td.crisil-col-rating {
+  width: 22%;
+  font-weight: 800;
+  color: #16325C;
+  white-space: nowrap;
+}
+
 /* Print Rules (supports both direct Print button and Modal Print button cleanly) */
 @media print {
   @page {
@@ -2385,6 +2571,13 @@ table.rep-notes-table td.note-desc {
     padding: 0 !important;
     box-shadow: none !important;
     margin-bottom: 0 !important;
+  }
+  .rep-page-break {
+    page-break-before: always !important;
+    break-before: page !important;
+    border-top: none !important;
+    margin-top: 0 !important;
+    padding-top: 0 !important;
   }
 }
 
