@@ -3312,6 +3312,81 @@ ${state.riskMode === "partial_risk"
 // EXCEL TEMPLATE GENERATION & UPLOAD PARSING
 // ============================================================================
 
+async function finalizeExcelTemplateXml(xlsxBuffer, bankCount, holderColsCount = 1) {
+  if (typeof JSZip === "undefined") return xlsxBuffer;
+  const zip = await JSZip.loadAsync(xlsxBuffer);
+
+  // Normalize sheetFormatPr dyDescent and pageSetup DPI across worksheets
+  const sheet2File = zip.file("xl/worksheets/sheet2.xml");
+  if (sheet2File) {
+    let xml2 = await sheet2File.async("string");
+    xml2 = xml2
+      .replace(/x14ac:dyDescent="55"/g, 'x14ac:dyDescent="0.25"')
+      .replace(/horizontalDpi="4294967295"/g, 'horizontalDpi="300"')
+      .replace(/verticalDpi="4294967295"/g, 'verticalDpi="300"');
+    zip.file("xl/worksheets/sheet2.xml", xml2);
+  }
+
+  const sheet1File = zip.file("xl/worksheets/sheet1.xml");
+  if (!sheet1File) return xlsxBuffer;
+
+  let xml1 = await sheet1File.async("string");
+  xml1 = xml1
+    .replace(/x14ac:dyDescent="55"/g, 'x14ac:dyDescent="0.25"')
+    .replace(/horizontalDpi="4294967295"/g, 'horizontalDpi="300"')
+    .replace(/verticalDpi="4294967295"/g, 'verticalDpi="300"');
+
+  const lastBankRow = 1 + bankCount;
+  const validations = [
+    `<dataValidation type="list" allowBlank="1" showInputMessage="1" promptTitle="Select RBI Bank" prompt="Choose one of the ${bankCount} RBI-scheduled banks from the dropdown list." showErrorMessage="1" errorStyle="stop" errorTitle="Invalid Bank Name" error="Please select a valid bank from the dropdown list." sqref="A2:A60">` +
+      `<formula1>Bank_Names!$E$2:$E$${lastBankRow}</formula1>` +
+    `</dataValidation>`,
+    `<dataValidation type="decimal" operator="greaterThan" allowBlank="1" showInputMessage="1" promptTitle="FD Amount (INR)" prompt="Enter deposit principal in Indian Rupees (greater than 0)." showErrorMessage="1" errorStyle="stop" errorTitle="Invalid Amount" error="FD Amount must be greater than 0." sqref="B2:B60">` +
+      `<formula1>0</formula1>` +
+    `</dataValidation>`,
+    `<dataValidation type="decimal" operator="between" allowBlank="1" showInputMessage="1" promptTitle="Interest Rate (%)" prompt="Enter annual FD interest rate % (0.01 to 25.00)." showErrorMessage="1" errorStyle="stop" errorTitle="Invalid Interest Rate" error="Interest Rate must be between 0.01% and 25.00%." sqref="C2:C60">` +
+      `<formula1>0.01</formula1>` +
+      `<formula2>25</formula2>` +
+    `</dataValidation>`,
+    `<dataValidation type="custom" allowBlank="1" showInputMessage="1" promptTitle="Start Date (DD/MM/YYYY)" prompt="Enter valid Start Date on or before today (DD/MM/YYYY)." showErrorMessage="1" errorStyle="stop" errorTitle="Invalid Start Date" error="Start Date must be a valid DD/MM/YYYY date on or before today." sqref="D2:D60">` +
+      `<formula1>IF(ISNUMBER(D2),D2,DATE(VALUE(RIGHT(TRIM(D2),4)),VALUE(MID(TRIM(D2),4,2)),VALUE(LEFT(TRIM(D2),2))))&lt;=TODAY()</formula1>` +
+    `</dataValidation>`,
+    `<dataValidation type="custom" allowBlank="1" showInputMessage="1" promptTitle="Maturity Date (DD/MM/YYYY)" prompt="Enter Maturity Date strictly after Start Date (DD/MM/YYYY)." showErrorMessage="1" errorStyle="stop" errorTitle="Invalid Maturity Date" error="Enter Start Date first, and make sure Maturity Date is after Start Date." sqref="E2:E60">` +
+      `<formula1>AND(D2&lt;&gt;&quot;&quot;,IF(ISNUMBER(E2),E2,DATE(VALUE(RIGHT(TRIM(E2),4)),VALUE(MID(TRIM(E2),4,2)),VALUE(LEFT(TRIM(E2),2))))&gt;IF(ISNUMBER(D2),D2,DATE(VALUE(RIGHT(TRIM(D2),4)),VALUE(MID(TRIM(D2),4,2)),VALUE(LEFT(TRIM(D2),2)))))</formula1>` +
+    `</dataValidation>`
+  ];
+
+  const colLetters = ["F", "G", "H", "I", "J"];
+  const clampedHolders = Math.max(1, Math.min(5, holderColsCount));
+  for (let h = 1; h < clampedHolders; h++) {
+    const curCol = colLetters[h];
+    const prereqs = [];
+    for (let p = 0; p < h; p++) {
+      prereqs.push(`LEN(TRIM(${colLetters[p]}2))&gt;0`);
+    }
+    const seqFormula = prereqs.length === 1 ? prereqs[0] : `AND(${prereqs.join(",")})`;
+    validations.push(
+      `<dataValidation type="custom" allowBlank="1" showInputMessage="1" promptTitle="Holder ${h + 1} Name (Sequential)" prompt="Enter Holder ${h} Name before entering Holder ${h + 1} Name." showErrorMessage="1" errorStyle="stop" errorTitle="Holder ${h} Name Required" error="Please enter Holder ${h} Name before entering Holder ${h + 1} Name." sqref="${curCol}2:${curCol}60">` +
+        `<formula1>${seqFormula}</formula1>` +
+      `</dataValidation>`
+    );
+  }
+
+  const dvXml = `<dataValidations count="${validations.length}">${validations.join("")}</dataValidations>`;
+  if (xml1.includes("<dataValidations")) {
+    xml1 = xml1.replace(/<dataValidations[\s\S]*?<\/dataValidations>/, dvXml);
+  } else if (xml1.includes("<pageMargins")) {
+    xml1 = xml1.replace("<pageMargins", `${dvXml}<pageMargins`);
+  } else if (xml1.includes("<pageSetup")) {
+    xml1 = xml1.replace("<pageSetup", `${dvXml}<pageSetup`);
+  } else {
+    xml1 = xml1.replace("</worksheet>", `${dvXml}</worksheet>`);
+  }
+
+  zip.file("xl/worksheets/sheet1.xml", xml1);
+  return await zip.generateAsync({ type: "uint8array" });
+}
+
 async function downloadExcelTemplate() {
   const bankNames = getLiveBankNamesAlphabetical();
   const holderColsCount = state.accountMode === "joint"
@@ -3350,12 +3425,13 @@ async function downloadExcelTemplate() {
       wb.created = new Date();
 
       const wsPortfolio = wb.addWorksheet("FD_Portfolio", {
-        views: [{ state: "frozen", ySplit: 1 }]
+        views: [{ state: "frozen", ySplit: 1 }],
+        pageSetup: { orientation: "landscape", paperSize: 9, fitToPage: true, horizontalDpi: 300, verticalDpi: 300 }
       });
 
       const colSpecs = [
         { header: headers[0], width: 32 },
-        { header: headers[1], width: 18, numFmt: "#,##,##0" },
+        { header: headers[1], width: 18, numFmt: "#,##0" },
         { header: headers[2], width: 11, numFmt: "0.00" },
         { header: headers[3], width: 24, numFmt: "dd/mm/yyyy" },
         { header: headers[4], width: 26, numFmt: "dd/mm/yyyy" }
@@ -3381,9 +3457,6 @@ async function downloadExcelTemplate() {
         };
       }
 
-      const lastBankRow = 1 + bankNames.length;
-      const bankListFormula = `=Bank_Names!$E$2:$E$${lastBankRow}`;
-      const colLetters = ["F", "G", "H", "I", "J"];
       const thinCellBorder = {
         top: { style: "thin", color: { argb: "FFE2E8F0" } },
         bottom: { style: "thin", color: { argb: "FFE2E8F0" } },
@@ -3391,7 +3464,7 @@ async function downloadExcelTemplate() {
         right: { style: "thin", color: { argb: "FFE2E8F0" } }
       };
 
-      // Style & attach clean OOXML data validations on rows 2..60
+      // Pre-format rows 2..60 cleanly (non-overlapping range validations injected in finalizeExcelTemplateXml)
       for (let r = 2; r <= 60; r++) {
         const row = wsPortfolio.getRow(r);
         row.height = 22;
@@ -3399,118 +3472,39 @@ async function downloadExcelTemplate() {
         const cBank = row.getCell(1);
         cBank.border = thinCellBorder;
         cBank.alignment = { vertical: "middle" };
-        cBank.dataValidation = {
-          type: "list",
-          allowBlank: true,
-          formulae: [bankListFormula],
-          showInputMessage: true,
-          promptTitle: "Select RBI Bank",
-          prompt: `Choose one of the ${bankNames.length} RBI-scheduled banks from the list.`,
-          showErrorMessage: true,
-          errorStyle: "stop",
-          errorTitle: "Invalid Bank Name",
-          error: "Please select a valid bank from the dropdown list."
-        };
 
         const cAmt = row.getCell(2);
-        cAmt.numFmt = "#,##,##0";
+        cAmt.numFmt = "#,##0";
         cAmt.border = thinCellBorder;
         cAmt.alignment = { horizontal: "right", vertical: "middle" };
-        cAmt.dataValidation = {
-          type: "decimal",
-          operator: "greaterThan",
-          allowBlank: true,
-          formulae: [0],
-          showInputMessage: true,
-          promptTitle: "FD Amount (₹)",
-          prompt: "Enter deposit principal in Indian Rupees (greater than 0).",
-          showErrorMessage: true,
-          errorStyle: "stop",
-          errorTitle: "Invalid Amount",
-          error: "FD Amount must be greater than 0."
-        };
 
         const cRate = row.getCell(3);
         cRate.numFmt = "0.00";
         cRate.border = thinCellBorder;
         cRate.alignment = { horizontal: "center", vertical: "middle" };
-        cRate.dataValidation = {
-          type: "decimal",
-          operator: "between",
-          allowBlank: true,
-          formulae: [0.01, 25],
-          showInputMessage: true,
-          promptTitle: "Interest Rate (%)",
-          prompt: "Enter annual FD interest rate % (0.01 to 25.00).",
-          showErrorMessage: true,
-          errorStyle: "stop",
-          errorTitle: "Invalid Interest Rate",
-          error: "Interest Rate must be between 0.01% and 25.00%."
-        };
 
         const cStart = row.getCell(4);
         cStart.numFmt = "dd/mm/yyyy";
         cStart.border = thinCellBorder;
         cStart.alignment = { horizontal: "center", vertical: "middle" };
-        cStart.dataValidation = {
-          type: "custom",
-          allowBlank: true,
-          formulae: [`AND(ISNUMBER(D${r}),D${r}<=TODAY())`],
-          showInputMessage: true,
-          promptTitle: "Start Date (DD/MM/YYYY)",
-          prompt: "Enter a valid Start Date on or before today.",
-          showErrorMessage: true,
-          errorStyle: "stop",
-          errorTitle: "Invalid Start Date",
-          error: "Start Date must be a valid date on or before today."
-        };
 
         const cMat = row.getCell(5);
         cMat.numFmt = "dd/mm/yyyy";
         cMat.border = thinCellBorder;
         cMat.alignment = { horizontal: "center", vertical: "middle" };
-        cMat.dataValidation = {
-          type: "custom",
-          allowBlank: true,
-          formulae: [`AND(ISNUMBER(E${r}),ISNUMBER(D${r}),E${r}>D${r})`],
-          showInputMessage: true,
-          promptTitle: "Maturity Date (DD/MM/YYYY)",
-          prompt: "Enter a valid running Maturity Date strictly after Start Date.",
-          showErrorMessage: true,
-          errorStyle: "stop",
-          errorTitle: "Invalid Maturity Date",
-          error: "Maturity Date must be strictly after Start Date."
-        };
 
         for (let h = 0; h < holderColsCount; h++) {
           const cHolder = row.getCell(6 + h);
           cHolder.numFmt = "@";
           cHolder.border = thinCellBorder;
           cHolder.alignment = { vertical: "middle" };
-          if (h > 0) {
-            const prereqs = [];
-            for (let p = 0; p < h; p++) {
-              prereqs.push(`LEN(TRIM(${colLetters[p]}${r}))>0`);
-            }
-            const seqFormula = prereqs.length === 1 ? prereqs[0] : `AND(${prereqs.join(",")})`;
-            cHolder.dataValidation = {
-              type: "custom",
-              allowBlank: true,
-              formulae: [seqFormula],
-              showInputMessage: true,
-              promptTitle: `Holder ${h + 1} Name`,
-              prompt: `Enter Holder ${h} Name before entering Holder ${h + 1} Name.`,
-              showErrorMessage: true,
-              errorStyle: "stop",
-              errorTitle: `Holder ${h} Name Required`,
-              error: `Please enter Holder ${h} Name before entering Holder ${h + 1} Name.`
-            };
-          }
         }
       }
 
       // Sheet 2: Bank_Names (Instructions & 44 RBI-Scheduled Banks lookup table)
-      const wsRef = wb.addWorksheet("Bank_Names");
+      const wsRef = wb.addWorksheet("Bank_Names", {
+        pageSetup: { orientation: "landscape", paperSize: 9, fitToPage: true, horizontalDpi: 300, verticalDpi: 300 }
+      });
       wsRef.columns = [
         { header: "Column", width: 28 },
         { header: "How to Fill", width: 46 },
@@ -3531,8 +3525,8 @@ async function downloadExcelTemplate() {
         ["COMPANY NAME", `Select from Dropdown (${bankNames.length} RBI Banks)`, bankNames[0] || "State Bank of India"],
         ["AMOUNT", "Deposit Principal in Indian Rupees (₹)", 500000],
         ["INT %", "Annual Interest Rate %", 7.25],
-        ["Start Date (DD/MM/YYYY)", "DD/MM/YYYY format (<= Today)", new Date(2025, 0, 15)],
-        ["MATURITY DATE (DD/MM/YYYY)", "DD/MM/YYYY format (> Start Date)", new Date(2028, 0, 15)],
+        ["Start Date (DD/MM/YYYY)", "DD/MM/YYYY format (<= Today)", new Date(Date.UTC(2025, 0, 15))],
+        ["MATURITY DATE (DD/MM/YYYY)", "DD/MM/YYYY format (> Start Date)", new Date(Date.UTC(2028, 0, 15))],
         ["Holder 1 Name", "Primary / 1st Account Holder (required)", "Rajesh Kumar"]
       ];
       for (let h = 2; h <= holderColsCount; h++) {
@@ -3545,13 +3539,14 @@ async function downloadExcelTemplate() {
         const bankName = i < bankNames.length ? bankNames[i] : "";
         const refRow = wsRef.addRow([g[0], g[1], g[2], "", bankName]);
         refRow.height = 20;
-        if (i === 1) refRow.getCell(3).numFmt = "#,##,##0";
+        if (i === 1) refRow.getCell(3).numFmt = "#,##0";
         if (i === 2) refRow.getCell(3).numFmt = "0.00";
         if (i === 3 || i === 4) refRow.getCell(3).numFmt = "dd/mm/yyyy";
       }
 
-      const buffer = await wb.xlsx.writeBuffer();
-      downloadBlob(buffer, "FD_Portfolio_Template.xlsx");
+      const rawBuffer = await wb.xlsx.writeBuffer();
+      const finalBytes = await finalizeExcelTemplateXml(rawBuffer, bankNames.length, holderColsCount);
+      downloadBlob(finalBytes, "FD_Portfolio_Template.xlsx");
 
       const statusEl = document.getElementById("fileStatusText");
       if (statusEl) {
