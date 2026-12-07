@@ -3038,6 +3038,18 @@ function initEventListeners() {
   // Manual Entry Controls
   if (btnAddRow) {
     btnAddRow.addEventListener("click", () => {
+      for (let i = 0; i < state.portfolio.length; i++) {
+        const rowErr = getFirstManualRowError(i);
+        if (rowErr) {
+          const targetEl = document.querySelector(`#manualTableBody tr[data-row-idx="${i}"] [data-field="${rowErr.fieldKey}"]`);
+          showManualTabError(rowErr.message, targetEl);
+          if (targetEl && typeof targetEl.scrollIntoView === "function") {
+            targetEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          }
+          return;
+        }
+      }
+      clearManualTabError();
       const newIdx = state.portfolio.length;
       state.portfolio.push({
         rowNumber: newIdx + 1,
@@ -4152,72 +4164,99 @@ function clearManualTabError(el = null) {
   }
 }
 
+function validateManualFieldValue(idx, fieldKey, rawVal, item = state.portfolio[idx]) {
+  const rowNum = idx + 1;
+  const todayIso = getTodayLocalIso();
+  const todayDmy = formatIsoToDdmmyyyy(todayIso);
+  const valStr = String(rawVal ?? "").trim();
+
+  if (fieldKey === "companyName") {
+    if (!valStr) {
+      return `⚠️ Row #${rowNum}: Select a Bank Name before moving on.`;
+    }
+  } else if (fieldKey === "amount") {
+    const cleanNum = parseFloat(valStr.replace(/[₹,\s]/g, "")) || 0;
+    if (!valStr || cleanNum <= 0) {
+      return `⚠️ Row #${rowNum}: Enter a valid FD Amount (₹ greater than 0) before moving on.`;
+    }
+  } else if (fieldKey === "interestRate") {
+    const rateNum = parseFloat(valStr);
+    if (!valStr || isNaN(rateNum) || rateNum <= 0 || rateNum > 25) {
+      return `⚠️ Row #${rowNum}: Enter a valid Interest Rate % (0.01–25) before moving on.`;
+    }
+  } else if (fieldKey === "startDate") {
+    const iso = parseDdmmyyyyToIso(valStr) || (/^\d{4}-\d{2}-\d{2}$/.test(valStr) ? valStr : "");
+    if (!valStr || !iso) {
+      return `⚠️ Row #${rowNum}: Enter a valid FD Start Date (DD/MM/YYYY) before moving on.`;
+    }
+    if (iso > todayIso) {
+      return `⚠️ Row #${rowNum}: Start Date must be on or before today (${todayDmy}) before moving on.`;
+    }
+  } else if (fieldKey === "maturityDate") {
+    const iso = parseDdmmyyyyToIso(valStr) || (/^\d{4}-\d{2}-\d{2}$/.test(valStr) ? valStr : "");
+    if (!valStr || !iso) {
+      return `⚠️ Row #${rowNum}: Enter a valid FD Maturity Date (DD/MM/YYYY) before moving on.`;
+    }
+    if (iso <= todayIso) {
+      return `⚠️ Row #${rowNum}: FD Maturity Date must be after today (${todayDmy}) — only running FDs are accepted.`;
+    }
+    const startIso = item && item.startDate ? item.startDate : "";
+    if (startIso && new Date(iso) <= new Date(startIso)) {
+      return `⚠️ Row #${rowNum}: Maturity Date must be strictly after Start Date before moving on.`;
+    }
+  } else if (fieldKey === "holder_0") {
+    if (!valStr) {
+      return `⚠️ Row #${rowNum}: Enter Holder 1 Name before moving on.`;
+    }
+  }
+  return "";
+}
+
+function getFirstManualRowError(idx) {
+  const item = state.portfolio[idx];
+  if (!item) return null;
+  const startRaw = item.startDateDisplay || item.startDate || "";
+  const matRaw = item.maturityDateDisplay || item.maturityDate || "";
+  const holders = Array.isArray(item.holders)
+    ? item.holders
+    : (item.depositFirstName ? [String(item.depositFirstName).trim()] : []);
+
+  const checks = [
+    ["companyName", item.companyName],
+    ["amount", item.amount],
+    ["interestRate", item.interestRate],
+    ["startDate", startRaw],
+    ["maturityDate", matRaw],
+    ["holder_0", holders[0] || item.depositFirstName || ""]
+  ];
+
+  for (const [fieldKey, val] of checks) {
+    const msg = validateManualFieldValue(idx, fieldKey, val, item);
+    if (msg) {
+      return { fieldKey, message: msg.replace("before moving on.", "before adding a new row.") };
+    }
+  }
+
+  const seq = evaluateSequentialHolders(holders, getManualHolderColCount());
+  if (seq.seqError) {
+    return {
+      fieldKey: `holder_${Math.max(0, seq.firstBlankIdx)}`,
+      message: `⚠️ Row #${idx + 1}: ${seq.seqError}`
+    };
+  }
+  return null;
+}
+
 window.handleManualCellKeydown = function(ev, idx, fieldKey, el) {
   if (!ev || ev.key !== "Tab" || ev.shiftKey) return;
   const item = state.portfolio[idx];
   if (!item) return;
-  const rowNum = idx + 1;
-  const todayIso = getTodayLocalIso();
-  const todayDmy = formatIsoToDdmmyyyy(todayIso);
-  const rawVal = String(el.value || "").trim();
-
-  if (fieldKey === "companyName") {
-    if (!rawVal) {
-      ev.preventDefault();
-      showManualTabError(`⚠️ Row #${rowNum}: Select a Bank Name before moving to the next field.`, el);
-      return;
-    }
-  } else if (fieldKey === "amount") {
-    const cleanNum = parseFloat(rawVal.replace(/[₹,\s]/g, "")) || 0;
-    if (!rawVal || cleanNum <= 0) {
-      ev.preventDefault();
-      showManualTabError(`⚠️ Row #${rowNum}: Enter a valid FD Amount (₹ greater than 0) before moving to the next field.`, el);
-      return;
-    }
-  } else if (fieldKey === "interestRate") {
-    const rateNum = parseFloat(rawVal);
-    if (!rawVal || isNaN(rateNum) || rateNum <= 0 || rateNum > 25) {
-      ev.preventDefault();
-      showManualTabError(`⚠️ Row #${rowNum}: Enter a valid Interest Rate % (0.01–25) before moving to the next field.`, el);
-      return;
-    }
-  } else if (fieldKey === "startDate") {
-    const iso = parseDdmmyyyyToIso(rawVal);
-    if (!rawVal || !iso) {
-      ev.preventDefault();
-      showManualTabError(`⚠️ Row #${rowNum}: Enter a valid FD Start Date (DD/MM/YYYY) before moving to the next field.`, el);
-      return;
-    }
-    if (iso > todayIso) {
-      ev.preventDefault();
-      showManualTabError(`⚠️ Row #${rowNum}: Start Date must be on or before today (${todayDmy}) before moving on.`, el);
-      return;
-    }
-  } else if (fieldKey === "maturityDate") {
-    const iso = parseDdmmyyyyToIso(rawVal);
-    if (!rawVal || !iso) {
-      ev.preventDefault();
-      showManualTabError(`⚠️ Row #${rowNum}: Enter a valid FD Maturity Date (DD/MM/YYYY) before moving to the next field.`, el);
-      return;
-    }
-    if (iso <= todayIso) {
-      ev.preventDefault();
-      showManualTabError(`⚠️ Row #${rowNum}: FD Maturity Date must be after today (${todayDmy}) — only running FDs are accepted.`, el);
-      return;
-    }
-    if (item.startDate && new Date(iso) <= new Date(item.startDate)) {
-      ev.preventDefault();
-      showManualTabError(`⚠️ Row #${rowNum}: Maturity Date must be strictly after Start Date before moving on.`, el);
-      return;
-    }
-  } else if (fieldKey === "holder_0") {
-    if (!rawVal) {
-      ev.preventDefault();
-      showManualTabError(`⚠️ Row #${rowNum}: Enter Holder 1 Name before moving to the next field.`, el);
-      return;
-    }
+  const msg = validateManualFieldValue(idx, fieldKey, el.value, item);
+  if (msg) {
+    ev.preventDefault();
+    showManualTabError(msg, el);
+    return;
   }
-
   clearManualTabError(el);
 };
 
@@ -4340,6 +4379,7 @@ function renderManualTable() {
         <td>
           <input type="text"
             class="data-table-input manual-cell-input ${isLocked ? "holder-locked-input" : ""}"
+            data-field="holder_${h}"
             data-holder-idx="${h}"
             placeholder="${placeholder}"
             value="${escapeHtml(hVal)}"
@@ -4354,6 +4394,7 @@ function renderManualTable() {
       <td style="text-align: center; font-weight: 700; color: #64748B;">${index + 1}</td>
       <td>
         <select class="form-select-table manual-cell-input"
+          data-field="companyName"
           onchange="clearManualTabError(this); updateRowField(${index}, 'companyName', this.value)"
           onkeydown="handleManualCellKeydown(event, ${index}, 'companyName', this)">
           ${getBankDropdownOptions(item.companyName)}
@@ -4363,6 +4404,7 @@ function renderManualTable() {
         <div class="currency-input-wrap">
           <span class="currency-symbol-prefix">₹</span>
           <input type="text" inputmode="numeric" class="data-table-input manual-cell-input amount-input-field"
+            data-field="amount"
             placeholder="e.g. 5,00,000"
             value="${amtFormatted}"
             onfocus="handleInputAutoSelect(this)"
@@ -4376,6 +4418,7 @@ function renderManualTable() {
       <td>
         <div class="percent-input-wrap">
           <input type="number" step="0.01" min="0" max="25" class="data-table-input manual-cell-input interest-input-field"
+            data-field="interestRate"
             placeholder="e.g. 7.50"
             value="${intVal}"
             onfocus="handleInputAutoSelect(this)"
@@ -4389,6 +4432,7 @@ function renderManualTable() {
       <td>
         <input type="text" inputmode="numeric" maxlength="10"
           class="data-table-input manual-cell-input ${hasStartError ? "input-date-error" : ""}"
+          data-field="startDate"
           placeholder="DD/MM/YYYY"
           value="${escapeHtml(startDisplay)}"
           oninput="clearManualTabError(this); handleMaskedDateInput(${index}, 'startDate', this, event)"
@@ -4399,6 +4443,7 @@ function renderManualTable() {
       <td>
         <input type="text" inputmode="numeric" maxlength="10"
           class="data-table-input manual-cell-input ${hasMatError ? "input-date-error" : ""}"
+          data-field="maturityDate"
           placeholder="DD/MM/YYYY"
           value="${escapeHtml(matDisplay)}"
           oninput="clearManualTabError(this); handleMaskedDateInput(${index}, 'maturityDate', this, event)"
