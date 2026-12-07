@@ -5416,9 +5416,151 @@ function getJustificationBullets(type, item) {
   return bullets;
 }
 
-function renderJustificationColumn(type, item) {
-  const bullets = getJustificationBullets(type, item);
-  return `<ul class="rep-just-col-list">${bullets.map(b => `<li>${escapeHtml(b)}</li>`).join("")}</ul>`;
+function buildJustBankAndSafetyCells(allocs, fallbackBank, fallbackAmt, fallbackRate) {
+  const rawAllocs = (allocs && allocs.length)
+    ? allocs
+    : [{ bank: fallbackBank, amount: fallbackAmt, rate: fallbackRate }];
+
+  const grouped = new Map();
+  rawAllocs.forEach(a => {
+    const baseName = stripJointSuffix(a.baseBank || a.bank);
+    const prev = grouped.get(baseName) || { baseName, totalAmt: 0, slotCount: 0, rate: a.rate };
+    prev.totalAmt += Number(a.amount) || 0;
+    prev.slotCount += 1;
+    if (typeof a.rate === "number" && !isNaN(a.rate)) prev.rate = a.rate;
+    grouped.set(baseName, prev);
+  });
+
+  const targetLines = [];
+  const safetyLines = [];
+
+  grouped.forEach(entry => {
+    const strength = getBankStrengthInfo(entry.baseName);
+    const rateTxt = typeof entry.rate === "number" && !isNaN(entry.rate)
+      ? `${(entry.rate * 100).toFixed(2)}%`
+      : String(fallbackRate || "—");
+    const insuredCap = Math.max(1, entry.slotCount) * 500000;
+
+    targetLines.push(
+      `<div class="just-target-line"><strong>${escapeHtml(entry.baseName)}</strong> (${formatInr(entry.totalAmt)} @ ${escapeHtml(rateTxt)})<br><span class="rep-cell-muted">${escapeHtml(strength.rating)}, CAR ${strength.car.toFixed(1)}%, GNPA ${strength.gnpa.toFixed(1)}%</span></div>`
+    );
+
+    if (strength.isPoorBank) {
+      safetyLines.push(
+        `<div class="just-target-line"><strong>Capped ≤ ₹5L DICGC:</strong> Lower credit/ratio (${escapeHtml(strength.rating)}) restricted strictly within ₹5L/capacity.</div>`
+      );
+    } else if (state.riskMode === "partial_risk" && entry.totalAmt > insuredCap) {
+      const uninsured = entry.totalAmt - insuredCap;
+      safetyLines.push(
+        `<div class="just-target-line"><strong>Partial Risk:</strong> ${formatInr(insuredCap)} DICGC-insured + ${formatInr(uninsured)} yield boost (${escapeHtml(strength.rating)}).</div>`
+      );
+    } else {
+      safetyLines.push(
+        `<div class="just-target-line"><strong>100% DICGC Safe:</strong> Fully covered within ${formatInr(insuredCap)} insurance limit (${entry.slotCount} capacity slot${entry.slotCount > 1 ? "s" : ""}).</div>`
+      );
+    }
+  });
+
+  return {
+    targetHtml: targetLines.join(""),
+    safetyHtml: safetyLines.join("")
+  };
+}
+
+function renderJustificationTableSection(res) {
+  const rows = [];
+
+  (res.sec1Matured || []).forEach(item => {
+    const { targetHtml, safetyHtml } = buildJustBankAndSafetyCells(item.allocations, item.moveToBank, item.amount, item.newRate);
+    const splitNote = (item.allocations && item.allocations.length > 1)
+      ? ` Split across ${item.allocations.length} tranches to stay within safety limits.`
+      : "";
+    rows.push(`
+      <tr>
+        <td class="just-col-fd"><div class="rep-cell-bold">${escapeHtml(item.fdNo)}</div><div class="rep-cell-muted">Row ${item.rowNumber}</div><span class="just-action-pill just-pill-matured">Matured — Move</span></td>
+        <td class="just-col-existing"><div class="rep-cell-bold">${escapeHtml(item.bank)}</div><div>${formatInr(item.amount)} @ ${Number(item.currentRate || 0).toFixed(2)}%</div><div class="rep-cell-muted">${item.daysOverdue}d overdue</div></td>
+        <td class="just-col-econ">Matured FD earns ~3.0% savings rate with <strong>0% exit penalty</strong>; moving to ${escapeHtml(item.newRate)} captures higher yield immediately.${escapeHtml(splitNote)}</td>
+        <td class="just-col-target">${targetHtml}</td>
+        <td class="just-col-safety">${safetyHtml}</td>
+        <td class="just-col-outcome"><div class="rep-cell-bold">${escapeHtml(item.newRate)}</div><div class="rep-cell-green">${escapeHtml(item.gainFormatted)}</div><div class="rep-cell-muted">Gross: ${formatInr(item.totalEarn)}</div></td>
+      </tr>
+    `);
+  });
+
+  (res.sec2BreakMove || []).forEach(item => {
+    const { targetHtml, safetyHtml } = buildJustBankAndSafetyCells(item.allocations, item.moveToBank, item.amount, item.newRate);
+    const splitNote = (item.allocations && item.allocations.length > 1)
+      ? ` Diversified across ${item.allocations.length} tranches to enforce bank caps.`
+      : "";
+    rows.push(`
+      <tr>
+        <td class="just-col-fd"><div class="rep-cell-bold">${escapeHtml(item.fdNo)}</div><div class="rep-cell-muted">Row ${item.rowNumber}</div><span class="just-action-pill just-pill-move">Break &amp; Move</span></td>
+        <td class="just-col-existing"><div class="rep-cell-bold">${escapeHtml(item.bank)}</div><div>${formatInr(item.amount)} @ ${Number(item.currentRate || 0).toFixed(2)}%</div><div class="rep-cell-muted">${item.remainingDays}d (${(item.remainingDays / 365).toFixed(2)} yrs) left</div></td>
+        <td class="just-col-econ"><strong>+${item.rateSpread.toFixed(2)}% rate spread</strong> (${Number(item.currentRate || 0).toFixed(2)}% → ${escapeHtml(item.newRate)}) recoups ${(item.penaltyRate * 100).toFixed(1)}% exit fee (${formatInr(item.penaltyCost)}) over ${item.remainingDays} days for net gain.${escapeHtml(splitNote)}</td>
+        <td class="just-col-target">${targetHtml}</td>
+        <td class="just-col-safety">${safetyHtml}</td>
+        <td class="just-col-outcome"><div class="rep-cell-bold">${escapeHtml(item.newRate)}</div><div class="rep-cell-green">${escapeHtml(item.gainFormatted)}</div></td>
+      </tr>
+    `);
+  });
+
+  (res.sec3Verify || []).forEach(item => {
+    const strength = getBankStrengthInfo(item.bank);
+    rows.push(`
+      <tr>
+        <td class="just-col-fd"><div class="rep-cell-bold">${escapeHtml(item.fdNo)}</div><div class="rep-cell-muted">Row ${item.rowNumber}</div><span class="just-action-pill just-pill-verify">Verify First (SCSS)</span></td>
+        <td class="just-col-existing"><div class="rep-cell-bold">${escapeHtml(item.bank)}</div><div>${formatInr(item.amount)} @ ${Number(item.currentRate || 0).toFixed(2)}%</div><div class="rep-cell-muted">5-Yr SCSS pattern</div></td>
+        <td class="just-col-econ">Matches Senior Citizens Savings Scheme (₹30L, 5 yrs, 8.20%). Premature closure triggers a mandatory <strong>1.5% penalty (₹45,000 loss)</strong>.</td>
+        <td class="just-col-target"><strong>${escapeHtml(item.bank)}</strong> — Retain existing holding<br><span class="rep-cell-muted">${escapeHtml(strength.rating)}, Sovereign/PSU backing</span></td>
+        <td class="just-col-safety"><strong>Retain Safe:</strong> Government/PSU scheme backing; verify receipt before closing.</td>
+        <td class="just-col-outcome"><div class="rep-cell-bold">${Number(item.currentRate || 0).toFixed(2)}%</div><div class="rep-cell-navy-bold">Save ₹45,000</div></td>
+      </tr>
+    `);
+  });
+
+  (res.sec4Retain || []).forEach((item, idx) => {
+    const bankName = item.companyName || item.bank || "Existing Bank";
+    const strength = getBankStrengthInfo(bankName);
+    const rateVal = Number(item.interestRate ?? item.currentRate ?? 0);
+    const fdLabel = item.fdNo || `FD #${idx + 1}`;
+    const rowLabel = item.rowNumber || idx + 1;
+    rows.push(`
+      <tr>
+        <td class="just-col-fd"><div class="rep-cell-bold">${escapeHtml(fdLabel)}</div><div class="rep-cell-muted">Row ${rowLabel}</div><span class="just-action-pill just-pill-retain">Retain As-Is</span></td>
+        <td class="just-col-existing"><div class="rep-cell-bold">${escapeHtml(bankName)}</div><div>${formatInr(item.amount || 0)} @ ${rateVal.toFixed(2)}%</div></td>
+        <td class="just-col-econ">${escapeHtml(item.reason || "Switching benefit does not clear the ₹1,500 net gain hurdle after premature exit penalty.")}</td>
+        <td class="just-col-target"><strong>${escapeHtml(bankName)}</strong> (Continue until maturity)<br><span class="rep-cell-muted">${escapeHtml(strength.rating)}, CAR ${strength.car.toFixed(1)}%, GNPA ${strength.gnpa.toFixed(1)}%</span></td>
+        <td class="just-col-safety">Stays in existing account structure within bank limits.</td>
+        <td class="just-col-outcome"><div class="rep-cell-bold">${rateVal.toFixed(2)}%</div><div class="rep-cell-muted">Keep (₹0 fee)</div></td>
+      </tr>
+    `);
+  });
+
+  if (rows.length === 0) return "";
+
+  return `
+    <div class="rep-just-section">
+      <div class="rep-just-section-header">
+        <div class="rep-just-section-title">Justification &amp; Rationale for Recommended Actions</div>
+        <div class="rep-just-section-meta">${rows.length} Deposit${rows.length === 1 ? "" : "s"} Evaluated • Structured Breakdown</div>
+      </div>
+      <table class="rep-just-table">
+        <thead>
+          <tr>
+            <th class="just-col-fd">FD No. &amp; Decision</th>
+            <th class="just-col-existing">Existing FD</th>
+            <th class="just-col-econ">Economic Rationale (Penalty vs. Gain)</th>
+            <th class="just-col-target">Recommended Bank &amp; Credit Strength</th>
+            <th class="just-col-safety">DICGC Safety &amp; Cap</th>
+            <th class="just-col-outcome">Net Outcome</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rows.join("")}
+        </tbody>
+      </table>
+    </div>
+  `;
 }
 
 function getLocalizedItemJustification(type, item) {
@@ -5458,7 +5600,6 @@ function renderChecklistReport() {
             <th class="col-rep-amt sec1">${escapeHtml(t("thRepAmt"))}</th>
             <th class="col-rep-action sec1">${escapeHtml(t("thRepActionMove"))}</th>
             <th class="col-rep-benefit sec1">${escapeHtml(t("thRepBenefit"))}</th>
-            <th class="col-rep-just sec1">Justification</th>
           </tr>
         </thead>
         ${items.map(item => `
@@ -5469,7 +5610,6 @@ function renderChecklistReport() {
               ${renderAmountAndDatesCell(item)}
               <td class="col-rep-action col-rep-action-subtable">${renderAllocationSubtable(item)}</td>
               <td class="col-rep-benefit"><div class="rep-cell-bold">${escapeHtml(item.newRate)}</div><div class="rep-cell-green">${escapeHtml(fmt("lblGain", { gain: item.gainFormatted }))}</div><div class="rep-cell-muted">${escapeHtml(fmt("lblGross", { gross: formatInr(item.totalEarn) }))}</div></td>
-              <td class="col-rep-just">${renderJustificationColumn("sec1", item)}</td>
             </tr>
           </tbody>
         `).join("")}
@@ -5494,7 +5634,6 @@ function renderChecklistReport() {
             <th class="col-rep-amt sec2">${escapeHtml(t("thRepAmt"))}</th>
             <th class="col-rep-action sec2">${escapeHtml(t("thRepActionMove"))}</th>
             <th class="col-rep-benefit sec2">${escapeHtml(t("thRepBenefit"))}</th>
-            <th class="col-rep-just sec2">Justification</th>
           </tr>
         </thead>
         ${items.map(item => `
@@ -5505,7 +5644,6 @@ function renderChecklistReport() {
               ${renderAmountAndDatesCell(item)}
               <td class="col-rep-action col-rep-action-subtable">${renderAllocationSubtable(item)}</td>
               <td class="col-rep-benefit"><div class="rep-cell-bold">${escapeHtml(item.newRate)}</div><div class="rep-cell-green">${escapeHtml(fmt("lblGain", { gain: item.gainFormatted }))}</div></td>
-              <td class="col-rep-just">${renderJustificationColumn("sec2", item)}</td>
             </tr>
           </tbody>
         `).join("")}
@@ -5528,7 +5666,6 @@ function renderChecklistReport() {
             <th class="col-rep-amt sec3">${escapeHtml(t("thRepAmt"))}</th>
             <th class="col-rep-action sec3">${escapeHtml(t("thRepActionRec"))}</th>
             <th class="col-rep-benefit sec3">${escapeHtml(t("thRepRateBenefit"))}</th>
-            <th class="col-rep-just sec3">Justification</th>
           </tr>
         </thead>
         ${items.map(item => `
@@ -5539,7 +5676,6 @@ function renderChecklistReport() {
               ${renderAmountAndDatesCell(item)}
               <td class="col-rep-action"><div class="rep-cell-bold" style="color: #1E293B;">${escapeHtml(t("justScssAction"))}</div><div class="rep-sub-notes" style="margin-top:2pt;">${escapeHtml(getBankProsConsOneLiner(item.bank))}</div></td>
               <td class="col-rep-benefit"><div class="rep-cell-bold">${item.currentRate.toFixed(2)}%</div><div class="rep-cell-navy-bold">${escapeHtml(t("lblSave45k"))}</div><div class="rep-cell-muted">${escapeHtml(t("lblKeepIfScss"))}</div></td>
-              <td class="col-rep-just">${renderJustificationColumn("sec3", item)}</td>
             </tr>
           </tbody>
         `).join("")}
@@ -5757,6 +5893,7 @@ function renderChecklistReport() {
     ${renderSec2Block(res.sec2BreakMove, sec2Title, res.sec1Matured.length > 0 ? "6pt" : "2pt")}
     ${renderSec3Block(res.sec3Verify)}
     ${notesHtml}
+    ${renderJustificationTableSection(res)}
     ${inputVerificationPageHtml}
   `;
 
@@ -5800,7 +5937,7 @@ function getChecklistPdfSourceAndOptions() {
       windowWidth: pdfSource.scrollWidth || 1077
     },
     jsPDF: { unit: "mm", format: "a4", orientation: "landscape" },
-    pagebreak: { mode: ["css", "legacy"], before: [".rep-page-break"], avoid: [".rep-row-group", ".rep-notes-box", ".rep-crisil-box", ".rep-dicgc-box", ".rep-section-header"] }
+    pagebreak: { mode: ["css", "legacy"], before: [".rep-page-break"], avoid: [".rep-row-group", ".rep-notes-box", "table.rep-just-table tr", ".rep-crisil-box", ".rep-dicgc-box", ".rep-section-header"] }
   };
   return { reportElement, pdfSource, opt };
 }

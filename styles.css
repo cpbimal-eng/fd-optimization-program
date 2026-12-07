@@ -2166,28 +2166,10 @@ table.rep-table th.sec3 { background-color: #8B1E22; }
 table.rep-table th.sec4 { background-color: #0F766E; }
 
 .col-rep-fdno { width: 7%; text-align: center; }
-.col-rep-bank { width: 13%; text-align: left; }
-.col-rep-amt { width: 12%; text-align: center; font-weight: 700; }
-.col-rep-action { width: 39%; text-align: left; }
-.col-rep-benefit { width: 9%; text-align: right; }
-.col-rep-just { width: 20%; text-align: left; vertical-align: top; background-color: #F8FAFC; }
-
-ul.rep-just-col-list {
-  margin: 0;
-  padding-left: 10pt;
-  font-size: 7.2pt;
-  line-height: 1.3;
-  color: #1E293B;
-  font-weight: 500;
-}
-
-ul.rep-just-col-list li {
-  margin-bottom: 2.5pt;
-}
-
-ul.rep-just-col-list li:last-child {
-  margin-bottom: 0;
-}
+.col-rep-bank { width: 13.5%; text-align: left; }
+.col-rep-amt { width: 13.5%; text-align: center; font-weight: 700; }
+.col-rep-action { width: 55%; text-align: left; }
+.col-rep-benefit { width: 11%; text-align: right; }
 
 table.rep-table td.col-rep-action-subtable {
   padding: 0;
@@ -2205,8 +2187,8 @@ table.rep-split-subtable th,
 table.rep-split-subtable td {
   border: 0;
   border-bottom: 0.5pt solid #E2E8F0;
-  padding: 2.5pt 3.5pt;
-  font-size: 7.1pt;
+  padding: 2.5pt 4pt;
+  font-size: 7.3pt;
   line-height: 1.24;
   vertical-align: middle;
   overflow-wrap: break-word;
@@ -2221,16 +2203,16 @@ table.rep-split-subtable thead th {
   background-color: #EFF6FF;
   color: #1E3A8A;
   font-weight: 700;
-  font-size: 6.6pt;
+  font-size: 6.8pt;
   text-transform: uppercase;
   letter-spacing: 0.2px;
 }
 
-table.rep-split-subtable .rep-sub-bank { width: 24%; text-align: left; font-weight: 700; color: #0F172A; }
-table.rep-split-subtable .rep-sub-amt { width: 15%; text-align: right; font-weight: 700; color: #0F172A; white-space: nowrap; }
+table.rep-split-subtable .rep-sub-bank { width: 22%; text-align: left; font-weight: 700; color: #0F172A; }
+table.rep-split-subtable .rep-sub-amt { width: 14%; text-align: right; font-weight: 700; color: #0F172A; white-space: nowrap; }
 table.rep-split-subtable .rep-sub-rate { width: 9%; text-align: center; font-weight: 700; color: #166534; white-space: nowrap; }
 table.rep-split-subtable .rep-sub-tenure { width: 16%; text-align: left; font-weight: 600; color: #334155; }
-table.rep-split-subtable .rep-sub-notes { width: 36%; text-align: left; font-size: 6.7pt; font-weight: 500; color: #334155; line-height: 1.2; }
+table.rep-split-subtable .rep-sub-notes { width: 39%; text-align: left; font-size: 6.9pt; font-weight: 500; color: #334155; line-height: 1.22; }
 
 table.rep-split-subtable tfoot tr.rep-split-total-row td {
   background-color: #F1F5F9;
@@ -2664,6 +2646,99 @@ table.rep-crisil-table td.crisil-col-rating {
 
 .rep-dicgc-card li {
   margin-bottom: 1.5pt;
+}
+
+/* Dedicated Tabular Justification Section Below Action Checklist */
+.rep-just-section {
+  width: 100%;
+  margin-top: 10pt;
+  break-inside: avoid-page;
+}
+
+.rep-just-section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  border-bottom: 1.2pt solid #1E3A8A;
+  padding-bottom: 2.5pt;
+  margin-bottom: 4pt;
+}
+
+.rep-just-section-title {
+  font-size: 10pt;
+  font-weight: 800;
+  color: #16325C;
+}
+
+.rep-just-section-meta {
+  font-size: 7.8pt;
+  font-weight: 600;
+  color: #475569;
+}
+
+table.rep-just-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  background: #FFFFFF;
+}
+
+table.rep-just-table th,
+table.rep-just-table td {
+  border: 0.5pt solid #CBD5E1;
+  padding: 4pt 6pt;
+  font-size: 7.5pt;
+  line-height: 1.32;
+  vertical-align: top;
+  overflow-wrap: break-word;
+}
+
+table.rep-just-table thead th {
+  background-color: #1E3A8A;
+  color: #FFFFFF;
+  font-weight: 700;
+  font-size: 7.4pt;
+  text-align: left;
+}
+
+table.rep-just-table tbody tr {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+table.rep-just-table tbody tr:nth-child(even) {
+  background-color: #F8FAFC;
+}
+
+.just-col-fd { width: 11%; }
+.just-col-existing { width: 16%; }
+.just-col-econ { width: 23%; }
+.just-col-target { width: 26%; }
+.just-col-safety { width: 14%; }
+.just-col-outcome { width: 10%; text-align: right; }
+
+.just-action-pill {
+  display: inline-block;
+  margin-top: 2pt;
+  padding: 1pt 4pt;
+  border-radius: 2pt;
+  font-size: 6.5pt;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.2px;
+}
+
+.just-pill-matured { background: #FEF3C7; color: #92400E; }
+.just-pill-move { background: #DBEAFE; color: #1E40AF; }
+.just-pill-verify { background: #FEE2E2; color: #991B1B; }
+.just-pill-retain { background: #DCFCE7; color: #166534; }
+
+.just-target-line {
+  margin-bottom: 2pt;
+}
+
+.just-target-line:last-child {
+  margin-bottom: 0;
 }
 
 /* Print Rules (supports both direct Print button and Modal Print button cleanly) */
