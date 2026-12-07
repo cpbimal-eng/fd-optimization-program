@@ -40,6 +40,7 @@ const state = {
   jointHolderNames: ["", "", "", "", ""], // Holder 1..5 actual names
   bankSplitLimit: "auto", // "auto" | "1" | "2" | "3" | "4" | "5"
   riskMode: "safe", // "safe" (100% DICGC) | "partial_risk" (₹7.5L SFB / ₹9L Private / ∞ Public)
+  reportDetailMode: "detailed", // "simple" | "detailed"
   executionDate: getTodayLocalIso(),
   inputMode: "", // "" | "upload" | "manual"
   portfolio: [],
@@ -2583,6 +2584,34 @@ function initEventListeners() {
   const btnModalDownload = document.getElementById("btnModalDownload");
   const btnModalPrint = document.getElementById("btnModalPrint");
 
+  const chkReportDetailedToggle = document.getElementById("chkReportDetailedToggle");
+  const btnReportSimple = document.getElementById("btnReportSimple");
+  const btnReportDetailed = document.getElementById("btnReportDetailed");
+
+  const setReportDetailMode = (mode) => {
+    state.reportDetailMode = mode === "simple" ? "simple" : "detailed";
+    const isDetailed = state.reportDetailMode === "detailed";
+    if (chkReportDetailedToggle) chkReportDetailedToggle.checked = isDetailed;
+    if (btnReportSimple) {
+      btnReportSimple.classList.toggle("active", !isDetailed);
+      btnReportSimple.setAttribute("aria-pressed", String(!isDetailed));
+    }
+    if (btnReportDetailed) {
+      btnReportDetailed.classList.toggle("active", isDetailed);
+      btnReportDetailed.setAttribute("aria-pressed", String(isDetailed));
+    }
+    if (state.analysisResults) {
+      renderChecklistReport();
+    }
+  };
+  if (chkReportDetailedToggle) {
+    chkReportDetailedToggle.addEventListener("change", (e) => {
+      setReportDetailMode(e.target.checked ? "detailed" : "simple");
+    });
+  }
+  if (btnReportSimple) btnReportSimple.addEventListener("click", () => setReportDetailMode("simple"));
+  if (btnReportDetailed) btnReportDetailed.addEventListener("click", () => setReportDetailMode("detailed"));
+
   // Language Selectors (Opening Screen & Hero)
   const languageSelectModal = document.getElementById("languageSelectModal");
   const languageSelectHero = document.getElementById("languageSelectHero");
@@ -2643,6 +2672,7 @@ function initEventListeners() {
         state.jointHolderNames = ["", "", "", "", ""];
         state.bankSplitLimit = "auto";
         state.riskMode = "safe";
+        state.reportDetailMode = "detailed";
         state.inputMode = "";
         state.portfolio = [];
         state.analysisResults = null;
@@ -2659,6 +2689,10 @@ function initEventListeners() {
         if (radioRiskPartial) radioRiskPartial.checked = false;
         document.getElementById("labelRiskSafe")?.classList.add("active");
         document.getElementById("labelRiskPartial")?.classList.remove("active");
+        const chkRepDet = document.getElementById("chkReportDetailedToggle");
+        if (chkRepDet) chkRepDet.checked = true;
+        document.getElementById("btnReportSimple")?.classList.remove("active");
+        document.getElementById("btnReportDetailed")?.classList.add("active");
         if (radioOptionUpload) radioOptionUpload.checked = false;
         if (radioOptionManual) radioOptionManual.checked = false;
         document.getElementById("labelOptionUpload")?.classList.remove("active");
@@ -5318,7 +5352,7 @@ function getBankProsConsOneLiner(bankNameOrObj, fdType = state.fdType, allocAmou
   return `+ ${pros.slice(0, 2).join(", ")} | − ${minus}`;
 }
 
-function renderAllocationSubtable(item) {
+function renderAllocationSubtable(item, isSimple = false) {
   const rawList = (item.allocations && item.allocations.length)
     ? item.allocations
     : [{ bank: item.moveToBank, amount: item.amount, tenure: item.tenure }];
@@ -5339,20 +5373,20 @@ function renderAllocationSubtable(item) {
         <td class="rep-sub-amt">${formatInr(a.amount)}</td>
         <td class="rep-sub-rate">${escapeHtml(rateDisplay)}</td>
         <td class="rep-sub-tenure">${escapeHtml(tenureDisplay)}</td>
-        <td class="rep-sub-notes">${escapeHtml(prosConsText)}</td>
+        ${isSimple ? "" : `<td class="rep-sub-notes">${escapeHtml(prosConsText)}</td>`}
       </tr>
     `;
   }).join("");
 
   return `
-    <table class="rep-split-subtable">
+    <table class="rep-split-subtable${isSimple ? " rep-split-subtable-simple" : ""}">
       <thead>
         <tr>
           <th class="rep-sub-bank">Bank Name</th>
           <th class="rep-sub-amt">Amount</th>
           <th class="rep-sub-rate">Rate</th>
           <th class="rep-sub-tenure">Tenure</th>
-          <th class="rep-sub-notes">Notes (+ / −)</th>
+          ${isSimple ? "" : `<th class="rep-sub-notes">Notes (+ / −)</th>`}
         </tr>
       </thead>
       <tbody>${rowsHtml}</tbody>
@@ -5362,7 +5396,7 @@ function renderAllocationSubtable(item) {
           <td class="rep-sub-amt">${formatInr(totalSplit)}</td>
           <td class="rep-sub-rate">—</td>
           <td class="rep-sub-tenure">${rawList.length} ${rawList.length === 1 ? "Bank" : "Splits"}</td>
-          <td class="rep-sub-notes">Verified RBI bank profile</td>
+          ${isSimple ? "" : `<td class="rep-sub-notes">Verified RBI bank profile</td>`}
         </tr>
       </tfoot>
     </table>
@@ -5590,6 +5624,8 @@ function renderChecklistReport() {
   const res = state.analysisResults;
   if (!res || !container) return;
 
+  const isSimpleReport = state.reportDetailMode === "simple";
+
   const localeMap = {
     en: "en-IN", hi: "hi-IN", ml: "ml-IN", ta: "ta-IN", te: "ta-IN",
     kn: "kn-IN", mr: "mr-IN", gu: "gu-IN", bn: "bn-IN", pa: "pa-IN", or: "or-IN"
@@ -5626,7 +5662,7 @@ function renderChecklistReport() {
               ${renderFdNoCell(item)}
               ${renderSourceBankCell(item, `<div class="rep-cell-muted">${escapeHtml(fmt("lblCurrent", { rate: item.currentRate }))} | ${escapeHtml(fmt("lblPen", { pen: "0.0" }))}</div>`)}
               ${renderAmountAndDatesCell(item)}
-              <td class="col-rep-action col-rep-action-subtable">${renderAllocationSubtable(item)}</td>
+              <td class="col-rep-action col-rep-action-subtable">${renderAllocationSubtable(item, isSimpleReport)}</td>
               <td class="col-rep-benefit"><div class="rep-cell-bold">${escapeHtml(item.newRate)}</div><div class="rep-cell-green">${escapeHtml(fmt("lblGain", { gain: item.gainFormatted }))}</div><div class="rep-cell-muted">${escapeHtml(fmt("lblGross", { gross: formatInr(item.totalEarn) }))}</div></td>
             </tr>
           </tbody>
@@ -5660,7 +5696,7 @@ function renderChecklistReport() {
               ${renderFdNoCell(item)}
               ${renderSourceBankCell(item, `<div class="rep-cell-muted">${escapeHtml(fmt("lblCurrent", { rate: item.currentRate }))} | ${escapeHtml(fmt("lblPen", { pen: (item.penaltyRate * 100).toFixed(1) }))}</div>`)}
               ${renderAmountAndDatesCell(item)}
-              <td class="col-rep-action col-rep-action-subtable">${renderAllocationSubtable(item)}</td>
+              <td class="col-rep-action col-rep-action-subtable">${renderAllocationSubtable(item, isSimpleReport)}</td>
               <td class="col-rep-benefit"><div class="rep-cell-bold">${escapeHtml(item.newRate)}</div><div class="rep-cell-green">${escapeHtml(fmt("lblGain", { gain: item.gainFormatted }))}</div></td>
             </tr>
           </tbody>
@@ -5692,7 +5728,7 @@ function renderChecklistReport() {
               ${renderFdNoCell(item)}
               ${renderSourceBankCell(item, `<div class="rep-cell-muted">${escapeHtml(fmt("lblCurrent", { rate: item.currentRate }))}</div>`)}
               ${renderAmountAndDatesCell(item)}
-              <td class="col-rep-action"><div class="rep-cell-bold" style="color: #1E293B;">${escapeHtml(t("justScssAction"))}</div><div class="rep-sub-notes" style="margin-top:2pt;">${escapeHtml(getBankProsConsOneLiner(item.bank))}</div></td>
+              <td class="col-rep-action"><div class="rep-cell-bold" style="color: #1E293B;">${escapeHtml(t("justScssAction"))}</div>${isSimpleReport ? "" : `<div class="rep-sub-notes" style="margin-top:2pt;">${escapeHtml(getBankProsConsOneLiner(item.bank))}</div>`}</td>
               <td class="col-rep-benefit"><div class="rep-cell-bold">${item.currentRate.toFixed(2)}%</div><div class="rep-cell-navy-bold">${escapeHtml(t("lblSave45k"))}</div><div class="rep-cell-muted">${escapeHtml(t("lblKeepIfScss"))}</div></td>
             </tr>
           </tbody>
@@ -5715,7 +5751,7 @@ function renderChecklistReport() {
     ? "Partial Risk (Higher Returns)"
     : "100% DICGC Safe";
 
-  const notesHtml = `
+  const notesHtml = isSimpleReport ? "" : `
     <div class="rep-notes-box">
       <div class="rep-notes-title">${escapeHtml(t("repNotesTitle"))}</div>
       <table class="rep-notes-table">
@@ -5810,7 +5846,7 @@ function renderChecklistReport() {
         </tbody>
       </table>
 
-      <div class="rep-crisil-box">
+      ${isSimpleReport ? "" : `<div class="rep-crisil-box">
         <div class="rep-crisil-title">Understanding CRISIL Credit Ratings (Why Bank Ratings Matter)</div>
         <p class="rep-crisil-intro">
           CRISIL (an S&amp;P Global company) evaluates Indian banks on capital adequacy, asset quality (GNPA), liquidity, and earnings stability to indicate the probability of timely interest and principal repayment. In this program, banks rated <strong>CRISIL AA- or higher</strong> with strong financials qualify for higher-yield allocations, while banks rated <strong>CRISIL A+ or below</strong> (or with weaker financial ratios) are automatically capped strictly within the <strong>₹5,00,000 DICGC insurance limit</strong>.
@@ -5883,7 +5919,7 @@ function renderChecklistReport() {
             </ul>
           </div>
         </div>
-      </div>
+      </div>`}
     </div>
   `;
 
@@ -5917,7 +5953,7 @@ function renderChecklistReport() {
     ${renderSec2Block(res.sec2BreakMove, sec2Title, res.sec1Matured.length > 0 ? "6pt" : "2pt")}
     ${renderSec3Block(res.sec3Verify)}
     ${notesHtml}
-    ${renderJustificationTableSection(res)}
+    ${isSimpleReport ? "" : renderJustificationTableSection(res)}
     ${inputVerificationPageHtml}
   `;
 
