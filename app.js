@@ -4376,18 +4376,35 @@ function renderManualTable() {
 
 window.handleMaskedDateInput = function(idx, field, el, ev) {
   const isDelete = Boolean(ev && ev.inputType && ev.inputType.startsWith("delete"));
-  let digits = String(el.value || "").replace(/\D/g, "").slice(0, 8);
+  const rawStr = String(el.value || "");
   let formatted = "";
-  if (digits.length > 4) {
-    formatted = `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
-  } else if (digits.length === 4) {
-    formatted = `${digits.slice(0, 2)}/${digits.slice(2, 4)}${isDelete ? "" : "/"}`;
-  } else if (digits.length > 2) {
-    formatted = `${digits.slice(0, 2)}/${digits.slice(2)}`;
-  } else if (digits.length === 2) {
-    formatted = `${digits}${isDelete ? "" : "/"}`;
-  } else {
-    formatted = digits;
+
+  // Support explicit '/' keystrokes cleanly (e.g., typing "5/" -> "05/", "05/1/" -> "05/01/")
+  if (!isDelete && (rawStr.endsWith("/") || (ev && ev.data === "/"))) {
+    const slashParts = rawStr.split("/");
+    if (slashParts.length === 2 && /^\d{1,2}$/.test(slashParts[0])) {
+      formatted = `${slashParts[0].padStart(2, "0")}/`;
+    } else if (slashParts.length >= 3 && /^\d{1,2}$/.test(slashParts[0]) && /^\d{1,2}$/.test(slashParts[1])) {
+      const yr = (slashParts[2] || "").replace(/\D/g, "").slice(0, 4);
+      formatted = `${slashParts[0].padStart(2, "0")}/${slashParts[1].padStart(2, "0")}/${yr}`;
+    } else if (/^\d{2}\/$/.test(rawStr) || /^\d{2}\/\d{2}\/$/.test(rawStr)) {
+      formatted = rawStr;
+    }
+  }
+
+  if (!formatted) {
+    let digits = rawStr.replace(/\D/g, "").slice(0, 8);
+    if (digits.length > 4) {
+      formatted = `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
+    } else if (digits.length === 4) {
+      formatted = `${digits.slice(0, 2)}/${digits.slice(2, 4)}${isDelete ? "" : "/"}`;
+    } else if (digits.length > 2) {
+      formatted = `${digits.slice(0, 2)}/${digits.slice(2)}`;
+    } else if (digits.length === 2) {
+      formatted = `${digits}${isDelete ? "" : "/"}`;
+    } else {
+      formatted = digits;
+    }
   }
 
   if (el.value !== formatted) {
@@ -5243,7 +5260,7 @@ function formatLocalizedAllocations(allocations, fallbackText) {
   }).join(" + ");
 }
 
-function getBankProsConsOneLiner(bankNameOrObj, fdType = state.fdType) {
+function getBankProsConsOneLiner(bankNameOrObj, fdType = state.fdType, allocAmount = 0) {
   const cleanName = typeof bankNameOrObj === "string"
     ? stripJointSuffix(bankNameOrObj)
     : (bankNameOrObj && (bankNameOrObj.bank || bankNameOrObj.name) ? stripJointSuffix(bankNameOrObj.bank || bankNameOrObj.name) : "");
@@ -5255,6 +5272,8 @@ function getBankProsConsOneLiner(bankNameOrObj, fdType = state.fdType) {
   const ratePct = `${(rate * 100).toFixed(2)}%`;
   const cat = String(raw.category || "").toLowerCase();
   const penStr = String(raw.penalty || "").toLowerCase();
+  const amtNum = Number(allocAmount) || 0;
+  const isExceedingInsured = amtNum > 500000;
 
   const pros = [];
   if (rate >= 0.08) pros.push(`High ${ratePct} yield`);
@@ -5285,7 +5304,11 @@ function getBankProsConsOneLiner(bankNameOrObj, fdType = state.fdType) {
   } else if (cat.includes("public sector")) {
     minus = "Lower FD rate";
   } else if (cat.includes("small finance")) {
-    minus = penStr.includes("0%") ? "SFB concentration risk" : "1% pen., SFB tier";
+    if (isExceedingInsured) {
+      minus = penStr.includes("0%") ? "SFB concentration risk (>₹5L)" : "1% pen., SFB risk (>₹5L)";
+    } else {
+      minus = penStr.includes("0%") ? "0% pen >6m, 100% DICGC insured" : "1% pen., 100% DICGC insured";
+    }
   } else if (penStr.includes("0.5")) {
     minus = "Moderate yield vs SFBs";
   } else {
@@ -5309,7 +5332,7 @@ function renderAllocationSubtable(item) {
       ? `${(a.rate * 100).toFixed(2)}%`
       : String(item.newRate || "—");
     const tenureDisplay = String(a.tenure || item.tenure || "—").trim();
-    const prosConsText = getBankProsConsOneLiner(lookupBank);
+    const prosConsText = getBankProsConsOneLiner(lookupBank, state.fdType, Number(a.amount) || 0);
     return `
       <tr>
         <td class="rep-sub-bank"><div>${escapeHtml(bankDisplay)}</div>${crisilHtml}</td>
@@ -5517,7 +5540,7 @@ function renderJustificationTableSection(res) {
     const bankName = item.companyName || item.bank || "Existing Bank";
     const strength = getBankStrengthInfo(bankName);
     const rateVal = Number(item.interestRate ?? item.currentRate ?? 0);
-    const fdLabel = item.fdNo || `FD #${idx + 1}`;
+    const fdLabel = item.fdNo || `FD-${String(item.rowNumber || idx + 1).padStart(2, "0")}`;
     const rowLabel = item.rowNumber || idx + 1;
     rows.push(`
       <tr>
@@ -5723,19 +5746,25 @@ function renderChecklistReport() {
   `;
 
   // Page 2: Complete Input Data Verification Table + CRISIL Rating Explanation Table
+  const fdNoByRow = new Map();
+  [...(res.sec1Matured || []), ...(res.sec2BreakMove || []), ...(res.sec3Verify || [])].forEach(entry => {
+    if (entry && entry.rowNumber && entry.fdNo) fdNoByRow.set(entry.rowNumber, entry.fdNo);
+  });
+
   const inputRowsHtml = (state.portfolio || []).map((item, idx) => {
     const rowHolders = resolveEffectiveHolders(item);
     const holderDisplay = rowHolders.hasExplicitNames
       ? rowHolders.actualNames.join(", ")
       : (actualAccountNames.length > 0 ? actualAccountNames.join(", ") : "—");
+    const fdCode = fdNoByRow.get(item.rowNumber || idx + 1) || `FD-${String(idx + 1).padStart(2, "0")}`;
     return `
       <tr>
-        <td style="text-align: center; font-weight: 700;">${idx + 1}</td>
+        <td style="text-align: center; font-weight: 700; white-space: nowrap;">${escapeHtml(fdCode)}</td>
         <td style="text-align: left; font-weight: 700;">${escapeHtml(item.companyName || "—")}</td>
-        <td style="text-align: right; font-weight: 700;">${formatInr(item.amount || 0)}</td>
-        <td style="text-align: center;">${Number(item.interestRate || 0).toFixed(2)}%</td>
-        <td style="text-align: center;">${escapeHtml(formatIsoToDdmmyyyy(item.startDate || ""))}</td>
-        <td style="text-align: center;">${escapeHtml(formatIsoToDdmmyyyy(item.maturityDate || ""))}</td>
+        <td style="text-align: right; font-weight: 700; white-space: nowrap;">${formatInr(item.amount || 0)}</td>
+        <td style="text-align: center; white-space: nowrap;">${Number(item.interestRate || 0).toFixed(2)}%</td>
+        <td style="text-align: center; white-space: nowrap;">${escapeHtml(formatIsoToDdmmyyyy(item.startDate || ""))}</td>
+        <td style="text-align: center; white-space: nowrap;">${escapeHtml(formatIsoToDdmmyyyy(item.maturityDate || ""))}</td>
         <td style="text-align: left;">${escapeHtml(holderDisplay)}</td>
       </tr>
     `;
@@ -5767,13 +5796,13 @@ function renderChecklistReport() {
       <table class="rep-table rep-input-table">
         <thead>
           <tr>
-            <th style="width: 6%; text-align: center;">#</th>
-            <th style="width: 24%; text-align: left;">Existing Bank Name</th>
+            <th style="width: 9%; text-align: center; white-space: nowrap;">FD No.</th>
+            <th style="width: 21%; text-align: left;">Existing Bank Name</th>
             <th style="width: 14%; text-align: right;">FD Amount (₹)</th>
             <th style="width: 10%; text-align: center;">Int. %</th>
-            <th style="width: 12%; text-align: center;">Start Date</th>
-            <th style="width: 12%; text-align: center;">Maturity Date</th>
-            <th style="width: 22%; text-align: left;">Account Holder Name(s)</th>
+            <th style="width: 13%; text-align: center; white-space: nowrap;">Start Date</th>
+            <th style="width: 13%; text-align: center; white-space: nowrap;">Maturity Date</th>
+            <th style="width: 20%; text-align: left;">Account Holder Name(s)</th>
           </tr>
         </thead>
         <tbody>

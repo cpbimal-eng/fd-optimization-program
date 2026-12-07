@@ -2849,6 +2849,14 @@ table.rep-just-table tbody tr:nth-child(even) {
     font-size: 16px;
     line-height: 1.6;
   }
+  .rep-dicgc-grid,
+  .rep-input-summary-grid,
+  .risk-comparison-grid {
+    grid-template-columns: 1fr;
+  }
+  .report-preview-frame .report-paper {
+    min-width: 720px;
+  }
   .app-container {
     padding: 10px 10px 48px 10px;
   }
