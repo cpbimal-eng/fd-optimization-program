@@ -108,10 +108,10 @@ const TRANSLATIONS = {
     optSingleTitle: "👤 Single Account",
     optSingleDesc: "₹5L DICGC limit per bank",
     optJointTitle: "👥 Joint Account",
-    optJointDesc: "Up to ₹10L insured per bank",
-    lblRiskPreference: "Safety & Return Preference",
+    optJointDesc: "Up to ₹5L per active holder per bank (2–5 holders)",
+    lblRiskPreference: "Safety & Return Preferences",
     optRiskSafeTitle: "🛡️ 100% DICGC Safe",
-    optRiskSafeDesc: "Strict ₹5L Single / ₹10L Joint limit per bank (₹0 uninsured risk)",
+    optRiskSafeDesc: "Strict ₹5L per active holder per bank (₹0 uninsured risk)",
     optRiskPartialTitle: "📈 Partial Risk (Higher Returns)",
     optRiskPartialDesc: "Up to ₹7.5L in strong SFBs, ₹9L in strong Private Banks, uncapped in strong Public Sector Banks (lower-rated / poor-performing banks kept within ₹5L DICGC limit)",
     lblSplitOption: "Bank Split Option",
@@ -2508,8 +2508,7 @@ function getBankDropdownOptions(selectedBank) {
 function initApp() {
   const dobEl = document.getElementById("customerDob");
   if (dobEl) dobEl.setAttribute("max", getTodayLocalIso());
-  const bankSplitSelectEl = document.getElementById("bankSplitSelect");
-  if (bankSplitSelectEl) bankSplitSelectEl.value = state.bankSplitLimit || "auto";
+  state.bankSplitLimit = "auto";
   const jointCountEl = document.getElementById("jointHolderCountSelect");
   if (jointCountEl) jointCountEl.value = String(state.jointHolderCount || 2);
   initEventListeners();
@@ -2545,8 +2544,6 @@ if (document.readyState === "loading") {
 function initEventListeners() {
   const fdCategorySelect = document.getElementById("fdCategorySelect");
   const customerDob = document.getElementById("customerDob");
-  const customerName = document.getElementById("customerName");
-  const bankSplitSelect = document.getElementById("bankSplitSelect");
   const radioAccountSingle = document.getElementById("radioAccountSingle");
   const radioAccountJoint = document.getElementById("radioAccountJoint");
   const jointHolderCountSelect = document.getElementById("jointHolderCountSelect");
@@ -2652,7 +2649,6 @@ function initEventListeners() {
 
         if (fdCategorySelect) fdCategorySelect.value = "";
         if (customerDob) customerDob.value = "";
-        if (customerName) customerName.value = "";
         if (radioAccountSingle) radioAccountSingle.checked = false;
         if (radioAccountJoint) radioAccountJoint.checked = false;
         if (jointHolderCountSelect) jointHolderCountSelect.value = "2";
@@ -2663,7 +2659,6 @@ function initEventListeners() {
         if (radioRiskPartial) radioRiskPartial.checked = false;
         document.getElementById("labelRiskSafe")?.classList.add("active");
         document.getElementById("labelRiskPartial")?.classList.remove("active");
-        if (bankSplitSelect) bankSplitSelect.value = "auto";
         if (radioOptionUpload) radioOptionUpload.checked = false;
         if (radioOptionManual) radioOptionManual.checked = false;
         document.getElementById("labelOptionUpload")?.classList.remove("active");
@@ -2708,18 +2703,10 @@ function initEventListeners() {
     });
   }
 
-  // Holder Name Change
-  if (customerName) {
-    customerName.addEventListener("input", (e) => {
-      state.customerName = e.target.value;
-      updateDynamicPrompt();
-      validateAllRequired();
-    });
-  }
-
   // Account Mode Radio Buttons (Single vs Joint) & Joint Holder Count Dropdown
   const handleAccountModeChange = (mode) => {
     state.accountMode = mode;
+    state.bankSplitLimit = "auto";
     const lblSingle = document.getElementById("labelAccountSingle");
     const lblJoint = document.getElementById("labelAccountJoint");
     if (lblSingle) lblSingle.classList.toggle("active", mode === "single");
@@ -2729,6 +2716,7 @@ function initEventListeners() {
       if (jointHolderCountSelect) jointHolderCountSelect.value = "2";
     }
     syncAccountHolderUi();
+    if (state.inputMode === "manual") renderManualTable();
     updateStrategyHints();
     updateDynamicPrompt();
     validateAllRequired();
@@ -2738,7 +2726,7 @@ function initEventListeners() {
     jointHolderCountSelect.addEventListener("change", (e) => {
       const parsedCount = parseInt(e.target.value, 10);
       state.jointHolderCount = (!isNaN(parsedCount) && parsedCount >= 2 && parsedCount <= 5) ? parsedCount : 2;
-      renderJointHolderInputs();
+      if (state.inputMode === "manual") renderManualTable();
       updateStrategyHints();
       updateDynamicPrompt();
       validateAllRequired();
@@ -2776,16 +2764,6 @@ function initEventListeners() {
   if (radioRiskPartial) {
     radioRiskPartial.addEventListener("change", () => {
       if (radioRiskPartial.checked) handleRiskModeChange("partial_risk");
-    });
-  }
-
-  // Bank Split Count Dropdown (auto / 1 / 2 / 3 / 4 / 5)
-  if (bankSplitSelect) {
-    bankSplitSelect.addEventListener("change", (e) => {
-      state.bankSplitLimit = e.target.value;
-      updateStrategyHints();
-      updateDynamicPrompt();
-      validateAllRequired();
     });
   }
 
@@ -3019,8 +2997,9 @@ function initEventListeners() {
   // Manual Entry Controls
   if (btnAddRow) {
     btnAddRow.addEventListener("click", () => {
+      const newIdx = state.portfolio.length;
       state.portfolio.push({
-        rowNumber: state.portfolio.length + 1,
+        rowNumber: newIdx + 1,
         companyName: "",
         type: "DEPOSIT",
         amount: "",
@@ -3028,11 +3007,14 @@ function initEventListeners() {
         startDate: "",
         maturityDate: "",
         maturityStatus: "On Going",
+        holders: [],
         depositFirstName: ""
       });
       renderManualTable();
       updatePortfolioStats();
       validateAllRequired();
+      const firstField = document.querySelector(`#manualTableBody tr[data-row-idx="${newIdx}"] .manual-cell-input`);
+      if (firstField) firstField.focus();
     });
   }
 
@@ -3164,158 +3146,44 @@ function resolveEffectiveHolders(item = null) {
 function getPortfolioActualHoldersSummary() {
   const isJoint = state.accountMode === "joint";
   const maxAllowed = isJoint ? (parseInt(state.jointHolderCount, 10) || 2) : 1;
-  if (isJoint) {
-    const uiRes = evaluateSequentialHolders(state.jointHolderNames, maxAllowed);
-    if (uiRes.actualNames.length > 0) return uiRes.actualNames;
-    for (const item of (state.portfolio || [])) {
-      const rowRes = resolveEffectiveHolders(item);
-      if (rowRes.hasExplicitNames) return rowRes.actualNames;
-    }
-    return [];
-  }
-  if (state.customerName && state.customerName.trim()) {
-    return [state.customerName.trim()];
-  }
+  let longest = [];
   for (const item of (state.portfolio || [])) {
     const rowRes = resolveEffectiveHolders(item);
-    if (rowRes.hasExplicitNames) return rowRes.actualNames;
-  }
-  return [];
-}
-
-function updateJointHolderSequentialUiInPlace() {
-  const grid = document.getElementById("jointHolderNamesGrid");
-  const badge = document.getElementById("jointHolderActualBadge");
-  const warnBox = document.getElementById("jointHolderSeqWarning");
-  if (!grid) return;
-
-  const maxCount = Math.max(2, Math.min(5, parseInt(state.jointHolderCount, 10) || 2));
-  const evalRes = evaluateSequentialHolders(state.jointHolderNames, maxCount);
-
-  for (let i = 0; i < maxCount; i++) {
-    const inp = document.getElementById(`jointHolderInput_${i}`);
-    const box = inp ? inp.closest(".joint-holder-field-box") : null;
-    const hintEl = box ? box.querySelector(".input-seq-hint") : null;
-    if (!inp || !box) continue;
-
-    const prevFilled = i === 0 || String(state.jointHolderNames[i - 1] || "").trim() !== "";
-    const curVal = String(state.jointHolderNames[i] || "");
-    const isLocked = !prevFilled && curVal.trim() === "";
-
-    box.classList.toggle("locked", isLocked);
-    inp.disabled = isLocked;
-    inp.placeholder = isLocked ? `Enter Holder ${i} Name first` : `Enter Holder ${i + 1} full name`;
-    if (hintEl) hintEl.style.display = isLocked ? "block" : "none";
-  }
-
-  if (badge) {
-    badge.textContent = `Active Holders: ${evalRes.actualNames.length} (of ${maxCount} max)`;
-  }
-  if (warnBox) {
-    if (evalRes.seqError) {
-      warnBox.style.display = "block";
-      warnBox.textContent = `⚠️ ${evalRes.seqError}`;
-    } else {
-      warnBox.style.display = "none";
-      warnBox.textContent = "";
+    if (rowRes.hasExplicitNames && rowRes.actualNames.length > longest.length) {
+      longest = rowRes.actualNames.slice(0, maxAllowed);
     }
   }
-}
-
-function renderJointHolderInputs() {
-  const grid = document.getElementById("jointHolderNamesGrid");
-  const warnBox = document.getElementById("jointHolderSeqWarning");
-  if (!grid) return;
-
-  const maxCount = Math.max(2, Math.min(5, parseInt(state.jointHolderCount, 10) || 2));
-  grid.innerHTML = "";
-  for (let i = 0; i < maxCount; i++) {
-    const prevFilled = i === 0 || String(state.jointHolderNames[i - 1] || "").trim() !== "";
-    const curVal = state.jointHolderNames[i] || "";
-    const isLocked = !prevFilled && curVal.trim() === "";
-    const box = document.createElement("div");
-    box.className = `form-group joint-holder-field-box${isLocked ? " locked" : ""}`;
-    box.innerHTML = `
-      <label class="form-label" for="jointHolderInput_${i}">Holder ${i + 1} Name ${i === 0 ? '<span class="req">*</span>' : ""}</label>
-      <input
-        type="text"
-        id="jointHolderInput_${i}"
-        class="form-input"
-        value="${escapeHtml(curVal)}"
-        placeholder="${isLocked ? `Enter Holder ${i} Name first` : `Enter Holder ${i + 1} full name`}"
-        ${isLocked ? "disabled" : ""}
-      >
-      <div class="input-seq-hint" style="display: ${isLocked ? "block" : "none"};">Fill Holder ${i} Name first</div>
-    `;
-    const inp = box.querySelector("input");
-    if (inp) {
-      inp.addEventListener("input", (e) => {
-        const val = e.target.value;
-        if (i > 0 && String(state.jointHolderNames[i - 1] || "").trim() === "" && val.trim() !== "") {
-          e.target.value = "";
-          state.jointHolderNames[i] = "";
-          if (warnBox) {
-            warnBox.style.display = "block";
-            warnBox.textContent = `⚠️ Holder ${i} Name must be entered before Holder ${i + 1} Name.`;
-          }
-          return;
-        }
-        state.jointHolderNames[i] = val;
-        if (i === 0) state.customerName = val.trim();
-        updateJointHolderSequentialUiInPlace();
-        updateStrategyHints();
-        updateDynamicPrompt();
-        validateAllRequired();
-      });
-    }
-    grid.appendChild(box);
-  }
-  updateJointHolderSequentialUiInPlace();
+  return longest;
 }
 
 function syncAccountHolderUi() {
   const isJoint = state.accountMode === "joint";
-  const singleGroup = document.getElementById("customerNameFormGroup");
   const jointPanel = document.getElementById("jointHolderConfigPanel");
   const countSelect = document.getElementById("jointHolderCountSelect");
 
-  if (singleGroup) {
-    singleGroup.style.display = isJoint ? "none" : "flex";
-  }
   if (jointPanel) {
     jointPanel.style.display = isJoint ? "block" : "none";
   }
   if (countSelect) {
     countSelect.value = String(state.jointHolderCount || 2);
   }
-  if (isJoint) {
-    renderJointHolderInputs();
-  }
 }
 
 function updateStrategyHints() {
   const hintEl = document.getElementById("splitStrategyHint");
   if (!hintEl) return;
-  if (!state.accountMode || !state.bankSplitLimit) {
-    hintEl.textContent = "Select Account Mode above (Bank Split defaults to Maximum benefits).";
+  if (!state.accountMode) {
+    hintEl.textContent = "Select Account Mode above.";
     return;
   }
   const isJoint = state.accountMode === "joint";
   const activeCount = isJoint
-    ? Math.max(1, getPortfolioActualHoldersSummary().length || 2)
+    ? Math.max(1, getPortfolioActualHoldersSummary().length || (parseInt(state.jointHolderCount, 10) || 2))
     : 1;
   const perBankLakhs = activeCount * 5;
-
-  let baseHint = "";
-  if (state.bankSplitLimit === "auto") {
-    baseHint = isJoint
-      ? `Joint mode (${activeCount} active holder${activeCount > 1 ? "s" : ""}): up to ₹${perBankLakhs}L DICGC-insured per bank (₹5L × ${activeCount}).`
-      : t("hintAutoSingle");
-  } else {
-    const n = parseInt(state.bankSplitLimit, 10);
-    const capLakhs = n * perBankLakhs;
-    baseHint = fmt("hintFixedN", { n, cap: capLakhs });
-  }
+  const baseHint = isJoint
+    ? `Joint mode (up to ${activeCount} holder${activeCount > 1 ? "s" : ""}): up to ₹${perBankLakhs}L DICGC-insured per bank (₹5L × ${activeCount}).`
+    : t("hintAutoSingle");
   hintEl.textContent = state.riskMode === "partial_risk"
     ? `${baseHint} Partial Risk enabled: strong SFBs up to ₹${perBankLakhs + 2.5}L, Private up to ₹${perBankLakhs + 4}L, PSU uncapped (weak/lower-rated banks kept at ₹${perBankLakhs}L insured cap).`
     : baseHint;
@@ -3428,8 +3296,7 @@ function updateDynamicPrompt() {
   const activeCategory = state.fdType || "senior citizen FD";
   const ranked = getRankedTargetBanks(activeCategory).slice(0, 5);
   promptBox.textContent = `# RBI Optimization Rules (${state.fdType ? state.fdType.toUpperCase() : "SELECT CATEGORY"})
-Account Mode: ${state.accountMode === "joint" ? "Joint Account (Single + Joint)" : (state.accountMode === "single" ? "Single Account Only" : "Not selected")}
-Bank Split Option: ${state.bankSplitLimit ? getSplitLabel(state.bankSplitLimit) : "Not selected"}
+Account Mode: ${state.accountMode === "joint" ? `Joint Account (up to ${state.jointHolderCount || 2} holders)` : (state.accountMode === "single" ? "Single Account Only" : "Not selected")}
 Bank Selection: Top RBI-scheduled banks prioritized strictly by highest FD interest rate (performance), with Financial Strength (CRISIL Rating, CAR %, GNPA %) as tie-breaker.
 
 Top Eligible Banks Right Now:
@@ -3445,136 +3312,8 @@ ${state.riskMode === "partial_risk"
 // EXCEL TEMPLATE GENERATION & UPLOAD PARSING
 // ============================================================================
 
-function resolveTemplateStyleIndices(stylesXml) {
-  const result = { amtXf: null, intXf: null, dateXf: null };
-  if (!stylesXml) return result;
-
-  const numFmtMap = {};
-  const numFmtRegex = /<numFmt\s+numFmtId="(\d+)"\s+formatCode="([^"]+)"\s*\/>/g;
-  let m;
-  while ((m = numFmtRegex.exec(stylesXml)) !== null) {
-    numFmtMap[m[1]] = m[2];
-  }
-
-  const cellXfsMatch = stylesXml.match(/<cellXfs[^>]*>([\s\S]*?)<\/cellXfs>/);
-  if (!cellXfsMatch) return result;
-
-  const xfRegex = /<xf\b[^>]*?(?:\/>|>[\s\S]*?<\/xf>)/g;
-  let xfIdx = 0;
-  let xfMatch;
-  while ((xfMatch = xfRegex.exec(cellXfsMatch[1])) !== null) {
-    const tag = xfMatch[0];
-    const fmtIdMatch = tag.match(/numFmtId="(\d+)"/);
-    if (fmtIdMatch) {
-      const id = fmtIdMatch[1];
-      const code = numFmtMap[id] || "";
-      if (result.amtXf === null && (code.includes("4009") || code.includes("#,##,##0"))) {
-        result.amtXf = xfIdx;
-      } else if (result.intXf === null && id === "2") {
-        result.intXf = xfIdx;
-      } else if (result.dateXf === null && (code.toLowerCase() === "dd/mm/yyyy" || code.toLowerCase() === "dd-mm-yyyy" || code.toLowerCase() === "yyyy-mm-dd")) {
-        result.dateXf = xfIdx;
-      }
-    }
-    xfIdx++;
-  }
-  return result;
-}
-
-async function injectTemplateDataValidations(xlsxBytes, bankCount, holderColsCount = 1) {
-  if (typeof JSZip === "undefined") return xlsxBytes;
-  const zip = await JSZip.loadAsync(xlsxBytes);
-  const sheetFile = zip.file("xl/worksheets/sheet1.xml");
-  if (!sheetFile) return xlsxBytes;
-
-  const stylesFile = zip.file("xl/styles.xml");
-  const stylesXml = stylesFile ? await stylesFile.async("string") : "";
-  const { amtXf, intXf, dateXf } = resolveTemplateStyleIndices(stylesXml);
-
-  let xml = await sheetFile.async("string");
-
-  // Apply column & cell styles to rows 2..200 so INR currency, %, and DD/MM/YYYY formats persist
-  if (amtXf !== null) {
-    xml = xml.replace(/(<col\s+min="2"\s+max="2"[^>]*?)\/>/, `$1 style="${amtXf}"/>`);
-  }
-  if (intXf !== null) {
-    xml = xml.replace(/(<col\s+min="3"\s+max="3"[^>]*?)\/>/, `$1 style="${intXf}"/>`);
-  }
-  if (dateXf !== null) {
-    xml = xml.replace(/(<col\s+min="4"\s+max="4"[^>]*?)\/>/, `$1 style="${dateXf}"/>`);
-    xml = xml.replace(/(<col\s+min="5"\s+max="5"[^>]*?)\/>/, `$1 style="${dateXf}"/>`);
-  }
-
-  xml = xml.replace(/<row r="(\d+)"><\/row>/g, (_, rowNumStr) => {
-    const r = parseInt(rowNumStr, 10);
-    if (r < 2 || r > 200) return `<row r="${r}"></row>`;
-    const cells = [];
-    if (amtXf !== null) cells.push(`<c r="B${r}" s="${amtXf}"/>`);
-    if (intXf !== null) cells.push(`<c r="C${r}" s="${intXf}"/>`);
-    if (dateXf !== null) {
-      cells.push(`<c r="D${r}" s="${dateXf}"/>`);
-      cells.push(`<c r="E${r}" s="${dateXf}"/>`);
-    }
-    return `<row r="${r}">${cells.join("")}</row>`;
-  });
-
-  const lastBankRow = 1 + bankCount;
-  const validationNodes = [
-    `<dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="1" promptTitle="Select RBI Bank" prompt="Choose one of the ${bankCount} RBI-scheduled banks from the dropdown." errorTitle="Invalid Bank" error="Please select a bank from the dropdown list." sqref="A2:A200">` +
-      `<formula1>Bank_Names!$E$2:$E$${lastBankRow}</formula1>` +
-    `</dataValidation>`,
-    `<dataValidation type="decimal" operator="greaterThan" allowBlank="1" showInputMessage="1" showErrorMessage="1" promptTitle="FD Amount (INR)" prompt="Enter deposit principal in Indian Rupees (₹)." errorTitle="Invalid Amount" error="Amount must be greater than 0." sqref="B2:B200">` +
-      `<formula1>0</formula1>` +
-    `</dataValidation>`,
-    `<dataValidation type="date" operator="lessThanOrEqual" errorStyle="stop" allowBlank="1" showInputMessage="1" showErrorMessage="1" promptTitle="Start Date (DD/MM/YYYY)" prompt="Enter Start Date in DD/MM/YYYY format on or before today (<= Today)." errorTitle="Invalid Start Date" error="Start Date must be on or before today's date (future dates are not accepted)." sqref="D2:D200">` +
-      `<formula1>TODAY()</formula1>` +
-    `</dataValidation>`,
-    `<dataValidation type="date" operator="greaterThan" errorStyle="stop" allowBlank="1" showInputMessage="1" showErrorMessage="1" promptTitle="Maturity Date (DD/MM/YYYY)" prompt="Enter Maturity Date in DD/MM/YYYY format strictly after the Start Date." errorTitle="Invalid Maturity Date" error="Maturity Date must be later than the Start Date (equal or earlier dates are not accepted)." sqref="E2:E200">` +
-      `<formula1>D2</formula1>` +
-    `</dataValidation>`
-  ];
-
-  // Sequential validation for Holder 2..5 columns (F=Holder 1, G=Holder 2, H=Holder 3, I=Holder 4, J=Holder 5)
-  const colLetters = ["F", "G", "H", "I", "J"];
-  const clampedHolderCols = Math.max(1, Math.min(5, holderColsCount));
-  for (let h = 1; h < clampedHolderCols; h++) {
-    const curCol = colLetters[h];
-    const prevCol = colLetters[h - 1];
-    const prereqExprs = [];
-    for (let p = 0; p < h; p++) {
-      prereqExprs.push(`LEN(TRIM(${colLetters[p]}2))&gt;0`);
-    }
-    const formula = prereqExprs.length === 1 ? prereqExprs[0] : `AND(${prereqExprs.join(",")})`;
-    validationNodes.push(
-      `<dataValidation type="custom" errorStyle="stop" allowBlank="1" showInputMessage="1" showErrorMessage="1" promptTitle="Holder ${h + 1} Name (Sequential)" prompt="Enter Holder ${h} Name (Column ${prevCol}) before entering Holder ${h + 1} Name." errorTitle="Holder ${h} Name Required" error="You cannot skip a holder field! Please enter Holder ${h} Name (Column ${prevCol}) before Holder ${h + 1} Name." sqref="${curCol}2:${curCol}200">` +
-        `<formula1>${formula}</formula1>` +
-      `</dataValidation>`
-    );
-  }
-
-  const dataValidationsXml = `<dataValidations count="${validationNodes.length}">${validationNodes.join("")}</dataValidations>`;
-
-  // Place <dataValidations> in valid OOXML order BEFORE <pageMargins> / <ignoredErrors> / </worksheet>
-  if (xml.includes("<dataValidations")) {
-    xml = xml.replace(/<dataValidations[\s\S]*?<\/dataValidations>/, dataValidationsXml);
-  } else if (xml.includes("<pageMargins")) {
-    xml = xml.replace("<pageMargins", `${dataValidationsXml}<pageMargins`);
-  } else if (xml.includes("<ignoredErrors")) {
-    xml = xml.replace("<ignoredErrors", `${dataValidationsXml}<ignoredErrors`);
-  } else {
-    xml = xml.replace("</worksheet>", `${dataValidationsXml}</worksheet>`);
-  }
-
-  zip.file("xl/worksheets/sheet1.xml", xml);
-  return await zip.generateAsync({ type: "uint8array" });
-}
-
 async function downloadExcelTemplate() {
-  if (typeof XLSX === "undefined") {
-    alert("Excel library is still loading. Please try again in a moment.");
-    return;
-  }
-
+  const bankNames = getLiveBankNamesAlphabetical();
   const holderColsCount = state.accountMode === "joint"
     ? Math.max(2, Math.min(5, parseInt(state.jointHolderCount, 10) || 2))
     : 1;
@@ -3586,106 +3325,253 @@ async function downloadExcelTemplate() {
     "Start Date (DD/MM/YYYY)",
     "MATURITY DATE (DD/MM/YYYY)"
   ];
-  const colWidths = [
-    { wch: 32 },
-    { wch: 18 },
-    { wch: 10 },
-    { wch: 24 },
-    { wch: 26 }
-  ];
   for (let h = 1; h <= holderColsCount; h++) {
     headers.push(`Holder ${h} Name`);
-    colWidths.push({ wch: 24 });
   }
 
-  const wsPortfolio = XLSX.utils.aoa_to_sheet([headers]);
-  wsPortfolio["!cols"] = colWidths;
-
-  const headerStyle = {
-    font: { bold: true, color: { rgb: "FFFFFF" } },
-    fill: { fgColor: { rgb: "1E3A8A" } },
-    alignment: { horizontal: "center", vertical: "center" }
-  };
-  for (let c = 0; c < headers.length; c++) {
-    const addr = XLSX.utils.encode_cell({ r: 0, c });
-    if (wsPortfolio[addr]) wsPortfolio[addr].s = headerStyle;
-  }
-
-  // Pre-format rows 2..200 with Indian Rupee currency, Interest %, DD/MM/YYYY dates, and Text holder columns
-  const colFormats = {
-    1: "[$₹-4009]#,##,##0",
-    2: "0.00",
-    3: "dd/mm/yyyy",
-    4: "dd/mm/yyyy"
-  };
-  for (let h = 0; h < holderColsCount; h++) {
-    colFormats[5 + h] = "@";
-  }
-  for (let r = 1; r <= 199; r++) {
-    Object.keys(colFormats).forEach(colIdxStr => {
-      const c = parseInt(colIdxStr, 10);
-      const addr = XLSX.utils.encode_cell({ r, c });
-      wsPortfolio[addr] = { t: "z", s: { numFmt: colFormats[c] } };
-    });
-  }
-  const lastColLetter = XLSX.utils.encode_col(headers.length - 1);
-  wsPortfolio["!ref"] = `A1:${lastColLetter}200`;
-
-  const bankNames = getLiveBankNamesAlphabetical();
-  const guideRows = [
-    ["COMPANY NAME", `Select from Dropdown (${bankNames.length} RBI Banks)`, bankNames[0] || "State Bank of India"],
-    ["AMOUNT", "Deposit Principal in Indian Rupees (₹)", 500000],
-    ["INT %", "Interest Rate %", 7.25],
-    ["Start Date (DD/MM/YYYY)", "DD/MM/YYYY format (<= Today)", "15/01/2025"],
-    ["MATURITY DATE (DD/MM/YYYY)", "DD/MM/YYYY format (> Start Date)", "15/01/2028"],
-    ["Holder 1 Name", "Primary / 1st Account Holder (enter first)", "Rajesh Kumar"]
-  ];
-  for (let h = 2; h <= holderColsCount; h++) {
-    guideRows.push([`Holder ${h} Name`, `Joint Holder ${h} (enter Holder ${h - 1} Name first — leave blank if unused)`, ""]);
-  }
-  const refRows = [["Column", "How to Fill", "Example", "", "Valid RBI Bank Names"]];
-  const maxRefLen = Math.max(guideRows.length, bankNames.length);
-  for (let i = 0; i < maxRefLen; i++) {
-    const g = guideRows[i] || ["", "", ""];
-    const bankName = i < bankNames.length ? bankNames[i] : "";
-    refRows.push([g[0], g[1], g[2], "", bankName]);
-  }
-  const wsRef = XLSX.utils.aoa_to_sheet(refRows);
-  wsRef["!cols"] = [{ wch: 28 }, { wch: 44 }, { wch: 22 }, { wch: 4 }, { wch: 32 }];
-  if (wsRef["C3"]) wsRef["C3"].s = { numFmt: "[$₹-4009]#,##,##0" };
-  if (wsRef["C4"]) wsRef["C4"].s = { numFmt: "0.00" };
-  const sampleDateSerial = Math.round((Date.UTC(2025, 0, 15) - Date.UTC(1899, 11, 30)) / 86400000);
-  wsRef["C5"] = { t: "n", v: sampleDateSerial, s: { numFmt: "dd/mm/yyyy" } };
-  const sampleMatSerial = Math.round((Date.UTC(2028, 0, 15) - Date.UTC(1899, 11, 30)) / 86400000);
-  wsRef["C6"] = { t: "n", v: sampleMatSerial, s: { numFmt: "dd/mm/yyyy" } };
-
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, wsPortfolio, "FD_Portfolio");
-  XLSX.utils.book_append_sheet(wb, wsRef, "Bank_Names");
-
-  try {
-    const rawBytes = XLSX.write(wb, { bookType: "xlsx", type: "array" });
-    const finalBytes = await injectTemplateDataValidations(rawBytes, bankNames.length, holderColsCount);
-    const blob = new Blob([finalBytes], {
+  const downloadBlob = (bytes, filename) => {
+    const blob = new Blob([bytes], {
       type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = "FD_Portfolio_Template.xlsx";
+    link.download = filename;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
     setTimeout(() => URL.revokeObjectURL(url), 5000);
-  } catch (err) {
-    console.warn("Falling back to standard XLSX writeFile:", err);
-    XLSX.writeFile(wb, "FD_Portfolio_Template.xlsx");
+  };
+
+  if (typeof ExcelJS !== "undefined") {
+    try {
+      const wb = new ExcelJS.Workbook();
+      wb.creator = "B&B Innovators - FD Optimization Program";
+      wb.created = new Date();
+
+      const wsPortfolio = wb.addWorksheet("FD_Portfolio", {
+        views: [{ state: "frozen", ySplit: 1 }]
+      });
+
+      const colSpecs = [
+        { header: headers[0], width: 32 },
+        { header: headers[1], width: 18, numFmt: "#,##,##0" },
+        { header: headers[2], width: 11, numFmt: "0.00" },
+        { header: headers[3], width: 24, numFmt: "dd/mm/yyyy" },
+        { header: headers[4], width: 26, numFmt: "dd/mm/yyyy" }
+      ];
+      for (let h = 1; h <= holderColsCount; h++) {
+        colSpecs.push({ header: `Holder ${h} Name`, width: 23, numFmt: "@" });
+      }
+      wsPortfolio.columns = colSpecs;
+
+      // Make heading Row 1 visibly taller than all data rows
+      const headerRow = wsPortfolio.getRow(1);
+      headerRow.height = 42;
+      for (let c = 1; c <= headers.length; c++) {
+        const cell = headerRow.getCell(c);
+        cell.font = { bold: true, size: 11, color: { argb: "FFFFFFFF" } };
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF16325C" } };
+        cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+        cell.border = {
+          top: { style: "thin", color: { argb: "FF0F172A" } },
+          bottom: { style: "medium", color: { argb: "FF0F172A" } },
+          left: { style: "thin", color: { argb: "FF334155" } },
+          right: { style: "thin", color: { argb: "FF334155" } }
+        };
+      }
+
+      const lastBankRow = 1 + bankNames.length;
+      const bankListFormula = `=Bank_Names!$E$2:$E$${lastBankRow}`;
+      const colLetters = ["F", "G", "H", "I", "J"];
+      const thinCellBorder = {
+        top: { style: "thin", color: { argb: "FFE2E8F0" } },
+        bottom: { style: "thin", color: { argb: "FFE2E8F0" } },
+        left: { style: "thin", color: { argb: "FFE2E8F0" } },
+        right: { style: "thin", color: { argb: "FFE2E8F0" } }
+      };
+
+      // Style & attach clean OOXML data validations on rows 2..60
+      for (let r = 2; r <= 60; r++) {
+        const row = wsPortfolio.getRow(r);
+        row.height = 22;
+
+        const cBank = row.getCell(1);
+        cBank.border = thinCellBorder;
+        cBank.alignment = { vertical: "middle" };
+        cBank.dataValidation = {
+          type: "list",
+          allowBlank: true,
+          formulae: [bankListFormula],
+          showInputMessage: true,
+          promptTitle: "Select RBI Bank",
+          prompt: `Choose one of the ${bankNames.length} RBI-scheduled banks from the list.`,
+          showErrorMessage: true,
+          errorStyle: "stop",
+          errorTitle: "Invalid Bank Name",
+          error: "Please select a valid bank from the dropdown list."
+        };
+
+        const cAmt = row.getCell(2);
+        cAmt.numFmt = "#,##,##0";
+        cAmt.border = thinCellBorder;
+        cAmt.alignment = { horizontal: "right", vertical: "middle" };
+        cAmt.dataValidation = {
+          type: "decimal",
+          operator: "greaterThan",
+          allowBlank: true,
+          formulae: [0],
+          showInputMessage: true,
+          promptTitle: "FD Amount (₹)",
+          prompt: "Enter deposit principal in Indian Rupees (greater than 0).",
+          showErrorMessage: true,
+          errorStyle: "stop",
+          errorTitle: "Invalid Amount",
+          error: "FD Amount must be greater than 0."
+        };
+
+        const cRate = row.getCell(3);
+        cRate.numFmt = "0.00";
+        cRate.border = thinCellBorder;
+        cRate.alignment = { horizontal: "center", vertical: "middle" };
+        cRate.dataValidation = {
+          type: "decimal",
+          operator: "between",
+          allowBlank: true,
+          formulae: [0.01, 25],
+          showInputMessage: true,
+          promptTitle: "Interest Rate (%)",
+          prompt: "Enter annual FD interest rate % (0.01 to 25.00).",
+          showErrorMessage: true,
+          errorStyle: "stop",
+          errorTitle: "Invalid Interest Rate",
+          error: "Interest Rate must be between 0.01% and 25.00%."
+        };
+
+        const cStart = row.getCell(4);
+        cStart.numFmt = "dd/mm/yyyy";
+        cStart.border = thinCellBorder;
+        cStart.alignment = { horizontal: "center", vertical: "middle" };
+        cStart.dataValidation = {
+          type: "custom",
+          allowBlank: true,
+          formulae: [`AND(ISNUMBER(D${r}),D${r}<=TODAY())`],
+          showInputMessage: true,
+          promptTitle: "Start Date (DD/MM/YYYY)",
+          prompt: "Enter a valid Start Date on or before today.",
+          showErrorMessage: true,
+          errorStyle: "stop",
+          errorTitle: "Invalid Start Date",
+          error: "Start Date must be a valid date on or before today."
+        };
+
+        const cMat = row.getCell(5);
+        cMat.numFmt = "dd/mm/yyyy";
+        cMat.border = thinCellBorder;
+        cMat.alignment = { horizontal: "center", vertical: "middle" };
+        cMat.dataValidation = {
+          type: "custom",
+          allowBlank: true,
+          formulae: [`AND(ISNUMBER(E${r}),ISNUMBER(D${r}),E${r}>D${r})`],
+          showInputMessage: true,
+          promptTitle: "Maturity Date (DD/MM/YYYY)",
+          prompt: "Enter a valid running Maturity Date strictly after Start Date.",
+          showErrorMessage: true,
+          errorStyle: "stop",
+          errorTitle: "Invalid Maturity Date",
+          error: "Maturity Date must be strictly after Start Date."
+        };
+
+        for (let h = 0; h < holderColsCount; h++) {
+          const cHolder = row.getCell(6 + h);
+          cHolder.numFmt = "@";
+          cHolder.border = thinCellBorder;
+          cHolder.alignment = { vertical: "middle" };
+          if (h > 0) {
+            const prereqs = [];
+            for (let p = 0; p < h; p++) {
+              prereqs.push(`LEN(TRIM(${colLetters[p]}${r}))>0`);
+            }
+            const seqFormula = prereqs.length === 1 ? prereqs[0] : `AND(${prereqs.join(",")})`;
+            cHolder.dataValidation = {
+              type: "custom",
+              allowBlank: true,
+              formulae: [seqFormula],
+              showInputMessage: true,
+              promptTitle: `Holder ${h + 1} Name`,
+              prompt: `Enter Holder ${h} Name before entering Holder ${h + 1} Name.`,
+              showErrorMessage: true,
+              errorStyle: "stop",
+              errorTitle: `Holder ${h} Name Required`,
+              error: `Please enter Holder ${h} Name before entering Holder ${h + 1} Name.`
+            };
+          }
+        }
+      }
+
+      // Sheet 2: Bank_Names (Instructions & 44 RBI-Scheduled Banks lookup table)
+      const wsRef = wb.addWorksheet("Bank_Names");
+      wsRef.columns = [
+        { header: "Column", width: 28 },
+        { header: "How to Fill", width: 46 },
+        { header: "Example", width: 22 },
+        { header: "", width: 4 },
+        { header: "Valid RBI Bank Names", width: 32 }
+      ];
+      const refHeaderRow = wsRef.getRow(1);
+      refHeaderRow.height = 32;
+      for (let c = 1; c <= 5; c++) {
+        const cell = refHeaderRow.getCell(c);
+        cell.font = { bold: true, size: 11, color: { argb: "FFFFFFFF" } };
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF16325C" } };
+        cell.alignment = { horizontal: "center", vertical: "middle" };
+      }
+
+      const guideRows = [
+        ["COMPANY NAME", `Select from Dropdown (${bankNames.length} RBI Banks)`, bankNames[0] || "State Bank of India"],
+        ["AMOUNT", "Deposit Principal in Indian Rupees (₹)", 500000],
+        ["INT %", "Annual Interest Rate %", 7.25],
+        ["Start Date (DD/MM/YYYY)", "DD/MM/YYYY format (<= Today)", new Date(2025, 0, 15)],
+        ["MATURITY DATE (DD/MM/YYYY)", "DD/MM/YYYY format (> Start Date)", new Date(2028, 0, 15)],
+        ["Holder 1 Name", "Primary / 1st Account Holder (required)", "Rajesh Kumar"]
+      ];
+      for (let h = 2; h <= holderColsCount; h++) {
+        guideRows.push([`Holder ${h} Name`, `Joint Holder ${h} (enter Holder ${h - 1} Name first — leave blank if unused)`, ""]);
+      }
+
+      const maxRefLen = Math.max(guideRows.length, bankNames.length);
+      for (let i = 0; i < maxRefLen; i++) {
+        const g = guideRows[i] || ["", "", ""];
+        const bankName = i < bankNames.length ? bankNames[i] : "";
+        const refRow = wsRef.addRow([g[0], g[1], g[2], "", bankName]);
+        refRow.height = 20;
+        if (i === 1) refRow.getCell(3).numFmt = "#,##,##0";
+        if (i === 2) refRow.getCell(3).numFmt = "0.00";
+        if (i === 3 || i === 4) refRow.getCell(3).numFmt = "dd/mm/yyyy";
+      }
+
+      const buffer = await wb.xlsx.writeBuffer();
+      downloadBlob(buffer, "FD_Portfolio_Template.xlsx");
+
+      const statusEl = document.getElementById("fileStatusText");
+      if (statusEl) {
+        statusEl.textContent = `✅ Downloaded 'FD_Portfolio_Template.xlsx' (${bankNames.length}-bank dropdown, tall header row, dd/mm/yyyy validation, and ${holderColsCount} holder column${holderColsCount > 1 ? "s" : ""}). Fill, save, and upload above.`;
+      }
+      return;
+    } catch (excelErr) {
+      console.warn("ExcelJS template build failed, falling back to SheetJS:", excelErr);
+    }
   }
 
-  const statusEl = document.getElementById("fileStatusText");
-  if (statusEl) {
-    statusEl.textContent = `✅ Downloaded 'FD_Portfolio_Template.xlsx' (${bankNames.length}-bank dropdown, ₹ Indian currency, and date validation). Fill in your FDs, save, and upload it above.`;
+  if (typeof XLSX === "undefined") {
+    alert("Excel library is still loading. Please try again in a moment.");
+    return;
   }
+  const wsFallback = XLSX.utils.aoa_to_sheet([headers]);
+  wsFallback["!rows"] = [{ hpt: 42 }];
+  const wbFallback = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wbFallback, wsFallback, "FD_Portfolio");
+  XLSX.writeFile(wbFallback, "FD_Portfolio_Template.xlsx");
 }
 
 function runTaskWithProgress(title, steps, onComplete) {
@@ -4198,14 +4084,176 @@ function parseDdmmyyyyToIso(val) {
   return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
+function getManualHolderColCount() {
+  return state.accountMode === "joint"
+    ? Math.max(2, Math.min(5, parseInt(state.jointHolderCount, 10) || 2))
+    : 1;
+}
+
+function showManualTabError(msg, el = null) {
+  const banner = document.getElementById("manualTabNavError");
+  if (banner) {
+    banner.textContent = msg;
+    banner.style.display = "block";
+  }
+  document.querySelectorAll("#manualEntryTable .input-tab-invalid").forEach(node => {
+    node.classList.remove("input-tab-invalid");
+  });
+  if (el) {
+    el.classList.add("input-tab-invalid");
+    el.focus();
+  }
+}
+
+function clearManualTabError(el = null) {
+  const banner = document.getElementById("manualTabNavError");
+  if (banner) {
+    banner.textContent = "";
+    banner.style.display = "none";
+  }
+  if (el) {
+    el.classList.remove("input-tab-invalid");
+  }
+}
+
+window.handleManualCellKeydown = function(ev, idx, fieldKey, el) {
+  if (!ev || ev.key !== "Tab" || ev.shiftKey) return;
+  const item = state.portfolio[idx];
+  if (!item) return;
+  const rowNum = idx + 1;
+  const todayIso = getTodayLocalIso();
+  const todayDmy = formatIsoToDdmmyyyy(todayIso);
+  const rawVal = String(el.value || "").trim();
+
+  if (fieldKey === "companyName") {
+    if (!rawVal) {
+      ev.preventDefault();
+      showManualTabError(`⚠️ Row #${rowNum}: Select a Bank Name before moving to the next field.`, el);
+      return;
+    }
+  } else if (fieldKey === "amount") {
+    const cleanNum = parseFloat(rawVal.replace(/[₹,\s]/g, "")) || 0;
+    if (!rawVal || cleanNum <= 0) {
+      ev.preventDefault();
+      showManualTabError(`⚠️ Row #${rowNum}: Enter a valid FD Amount (₹ greater than 0) before moving to the next field.`, el);
+      return;
+    }
+  } else if (fieldKey === "interestRate") {
+    const rateNum = parseFloat(rawVal);
+    if (!rawVal || isNaN(rateNum) || rateNum <= 0 || rateNum > 25) {
+      ev.preventDefault();
+      showManualTabError(`⚠️ Row #${rowNum}: Enter a valid Interest Rate % (0.01–25) before moving to the next field.`, el);
+      return;
+    }
+  } else if (fieldKey === "startDate") {
+    const iso = parseDdmmyyyyToIso(rawVal);
+    if (!rawVal || !iso) {
+      ev.preventDefault();
+      showManualTabError(`⚠️ Row #${rowNum}: Enter a valid FD Start Date (DD/MM/YYYY) before moving to the next field.`, el);
+      return;
+    }
+    if (iso > todayIso) {
+      ev.preventDefault();
+      showManualTabError(`⚠️ Row #${rowNum}: Start Date must be on or before today (${todayDmy}) before moving on.`, el);
+      return;
+    }
+  } else if (fieldKey === "maturityDate") {
+    const iso = parseDdmmyyyyToIso(rawVal);
+    if (!rawVal || !iso) {
+      ev.preventDefault();
+      showManualTabError(`⚠️ Row #${rowNum}: Enter a valid FD Maturity Date (DD/MM/YYYY) before moving to the next field.`, el);
+      return;
+    }
+    if (iso <= todayIso) {
+      ev.preventDefault();
+      showManualTabError(`⚠️ Row #${rowNum}: FD Maturity Date must be after today (${todayDmy}) — only running FDs are accepted.`, el);
+      return;
+    }
+    if (item.startDate && new Date(iso) <= new Date(item.startDate)) {
+      ev.preventDefault();
+      showManualTabError(`⚠️ Row #${rowNum}: Maturity Date must be strictly after Start Date before moving on.`, el);
+      return;
+    }
+  } else if (fieldKey === "holder_0") {
+    if (!rawVal) {
+      ev.preventDefault();
+      showManualTabError(`⚠️ Row #${rowNum}: Enter Holder 1 Name before moving to the next field.`, el);
+      return;
+    }
+  }
+
+  clearManualTabError(el);
+};
+
+window.handleRowHolderInput = function(idx, holderIdx, el) {
+  const item = state.portfolio[idx];
+  if (!item) return;
+  if (!Array.isArray(item.holders)) item.holders = [];
+  const val = String(el.value || "");
+
+  if (holderIdx > 0 && String(item.holders[holderIdx - 1] || "").trim() === "" && val.trim() !== "") {
+    el.value = "";
+    item.holders[holderIdx] = "";
+    showManualTabError(`⚠️ Row #${idx + 1}: Enter Holder ${holderIdx} Name before Holder ${holderIdx + 1} Name.`, el);
+    return;
+  }
+
+  item.holders[holderIdx] = val;
+  if (holderIdx === 0) item.depositFirstName = val.trim();
+  clearManualTabError(el);
+
+  // Sync sequential lock states in-place on the current row without destroying focus
+  const tr = el.closest("tr");
+  const holderCount = getManualHolderColCount();
+  if (tr) {
+    for (let h = 1; h < holderCount; h++) {
+      const nextInp = tr.querySelector(`input[data-holder-idx="${h}"]`);
+      if (!nextInp) continue;
+      const prevFilled = String(item.holders[h - 1] || "").trim() !== "";
+      const nextVal = String(item.holders[h] || "");
+      const locked = !prevFilled && nextVal.trim() === "";
+      nextInp.disabled = locked;
+      nextInp.classList.toggle("holder-locked-input", locked);
+      nextInp.placeholder = locked ? `Fill Holder ${h} first` : `Holder ${h + 1} (optional)`;
+    }
+  }
+
+  updateStrategyHints();
+  updatePortfolioStats();
+  validateAllRequired();
+};
+
 function renderManualTable() {
+  const thead = document.getElementById("manualTableHead");
   const tbody = document.getElementById("manualTableBody");
   if (!tbody) return;
+
+  const holderColsCount = getManualHolderColCount();
+  if (thead) {
+    let holderHeaders = "";
+    for (let h = 1; h <= holderColsCount; h++) {
+      holderHeaders += `<th class="holder-col-th" style="min-width: 165px; width: 175px;">Holder ${h} Name ${h === 1 ? '<span class="req">*</span>' : '<span class="th-subhint">(optional if fewer)</span>'}</th>`;
+    }
+    thead.innerHTML = `
+      <tr>
+        <th style="width: 40px;">#</th>
+        <th style="min-width: 215px; width: 225px;" data-i18n="thBank">Bank Name<span class="th-subhint">(where you currently hold your FD)</span></th>
+        <th style="min-width: 185px; width: 195px;" data-i18n="thAmount">Amount (₹)<span class="th-subhint">(how much FD you are holding)</span></th>
+        <th style="min-width: 145px; width: 155px;" data-i18n="thInt">Int %<span class="th-subhint">(annual FD rate %)</span></th>
+        <th style="min-width: 145px; width: 150px;" data-i18n="thStart">FD Start Date</th>
+        <th style="min-width: 145px; width: 150px;" data-i18n="thMat">FD Maturity Date</th>
+        ${holderHeaders}
+        <th style="width: 45px;"></th>
+      </tr>
+    `;
+  }
+
   tbody.innerHTML = "";
+  const totalCols = 7 + holderColsCount;
 
   if (!state.portfolio || state.portfolio.length === 0) {
     const emptyTr = document.createElement("tr");
-    emptyTr.innerHTML = `<td colspan="7" style="text-align: center; padding: 22px 16px; color: #475569; font-weight: 600;">No FDs added yet. Click <strong>➕ Add New Row</strong> above to add your first FD.</td>`;
+    emptyTr.innerHTML = `<td colspan="${totalCols}" style="text-align: center; padding: 22px 16px; color: #475569; font-weight: 600;">No FDs added yet. Click <strong>➕ Add New Row</strong> above to add your first FD.</td>`;
     tbody.appendChild(emptyTr);
     validateAllRequired();
     return;
@@ -4215,6 +4263,8 @@ function renderManualTable() {
   const todayDmy = formatIsoToDdmmyyyy(todayIso);
   state.portfolio.forEach((item, index) => {
     const tr = document.createElement("tr");
+    tr.setAttribute("data-row-idx", String(index));
+
     const amtVal = (item.amount !== undefined && item.amount !== null && item.amount !== "") ? item.amount : "";
     const amtFormatted = amtVal !== "" ? formatIndianComma(amtVal) : "";
     const intVal = (item.interestRate !== undefined && item.interestRate !== null && item.interestRate !== "") ? item.interestRate : "";
@@ -4239,56 +4289,88 @@ function renderManualTable() {
     else if (hasDateMismatch) matErrHtml = `<div class="date-error-msg">⚠️ Must be after Start Date</div>`;
     else if (hasPastOrTodayMaturity) matErrHtml = `<div class="date-error-msg">⚠️ FD is already matured (must be &gt; Today)</div>`;
 
+    if (!Array.isArray(item.holders)) {
+      item.holders = item.depositFirstName ? [String(item.depositFirstName).trim()] : [];
+    }
+    let holderCellsHtml = "";
+    for (let h = 0; h < holderColsCount; h++) {
+      const hVal = String(item.holders[h] || "");
+      const prevFilled = h === 0 || String(item.holders[h - 1] || "").trim() !== "";
+      const isLocked = h > 0 && !prevFilled && hVal.trim() === "";
+      const placeholder = h === 0
+        ? "Holder 1 full name"
+        : (isLocked ? `Fill Holder ${h} first` : `Holder ${h + 1} (optional)`);
+      holderCellsHtml += `
+        <td>
+          <input type="text"
+            class="data-table-input manual-cell-input ${isLocked ? "holder-locked-input" : ""}"
+            data-holder-idx="${h}"
+            placeholder="${placeholder}"
+            value="${escapeHtml(hVal)}"
+            ${isLocked ? "disabled" : ""}
+            oninput="handleRowHolderInput(${index}, ${h}, this)"
+            onkeydown="handleManualCellKeydown(event, ${index}, 'holder_${h}', this)">
+        </td>
+      `;
+    }
+
     tr.innerHTML = `
       <td style="text-align: center; font-weight: 700; color: #64748B;">${index + 1}</td>
       <td>
-        <select class="form-select-table" onchange="updateRowField(${index}, 'companyName', this.value)">
+        <select class="form-select-table manual-cell-input"
+          onchange="clearManualTabError(this); updateRowField(${index}, 'companyName', this.value)"
+          onkeydown="handleManualCellKeydown(event, ${index}, 'companyName', this)">
           ${getBankDropdownOptions(item.companyName)}
         </select>
       </td>
       <td>
         <div class="currency-input-wrap">
           <span class="currency-symbol-prefix">₹</span>
-          <input type="text" inputmode="numeric" class="data-table-input amount-input-field" 
-            placeholder="e.g. 5,00,000" 
-            value="${amtFormatted}" 
+          <input type="text" inputmode="numeric" class="data-table-input manual-cell-input amount-input-field"
+            placeholder="e.g. 5,00,000"
+            value="${amtFormatted}"
             onfocus="handleInputAutoSelect(this)"
             onpointerup="if(!this.dataset.selected){handleInputAutoSelect(this); this.dataset.selected='1';}"
-            oninput="handleRowAmountInput(${index}, this)" 
-            onblur="this.dataset.selected=''; handleRowAmountBlur(${index}, this)">
+            oninput="clearManualTabError(this); handleRowAmountInput(${index}, this)"
+            onblur="this.dataset.selected=''; handleRowAmountBlur(${index}, this)"
+            onkeydown="handleManualCellKeydown(event, ${index}, 'amount', this)">
         </div>
-        ${amtVal ? `<div class="indian-currency-subtext">₹ ${formatIndianLakhs(amtVal)}</div>` : ""}
+        <div class="indian-currency-subtext">${amtVal ? `₹ ${formatIndianLakhs(amtVal)}` : ""}</div>
       </td>
       <td>
         <div class="percent-input-wrap">
-          <input type="number" step="0.01" min="0" max="25" class="data-table-input interest-input-field" 
-            placeholder="e.g. 7.50" 
-            value="${intVal}" 
+          <input type="number" step="0.01" min="0" max="25" class="data-table-input manual-cell-input interest-input-field"
+            placeholder="e.g. 7.50"
+            value="${intVal}"
             onfocus="handleInputAutoSelect(this)"
             onpointerup="if(!this.dataset.selected){handleInputAutoSelect(this); this.dataset.selected='1';}"
-            oninput="updateRowField(${index}, 'interestRate', this.value === '' ? '' : (parseFloat(this.value)||0))"
-            onblur="this.dataset.selected='';">
+            oninput="clearManualTabError(this); updateRowField(${index}, 'interestRate', this.value === '' ? '' : (parseFloat(this.value)||0))"
+            onblur="this.dataset.selected='';"
+            onkeydown="handleManualCellKeydown(event, ${index}, 'interestRate', this)">
           <span class="percent-symbol-suffix">%</span>
         </div>
       </td>
       <td>
         <input type="text" inputmode="numeric" maxlength="10"
-          class="data-table-input ${hasStartError ? "input-date-error" : ""}"
+          class="data-table-input manual-cell-input ${hasStartError ? "input-date-error" : ""}"
           placeholder="DD/MM/YYYY"
           value="${escapeHtml(startDisplay)}"
-          oninput="handleMaskedDateInput(${index}, 'startDate', this, event)"
-          onblur="handleMaskedDateBlur(${index}, 'startDate', this)">
-        ${startErrHtml}
+          oninput="clearManualTabError(this); handleMaskedDateInput(${index}, 'startDate', this, event)"
+          onblur="handleMaskedDateBlur(${index}, 'startDate', this)"
+          onkeydown="handleManualCellKeydown(event, ${index}, 'startDate', this)">
+        <div class="date-err-slot">${startErrHtml}</div>
       </td>
       <td>
         <input type="text" inputmode="numeric" maxlength="10"
-          class="data-table-input ${hasMatError ? "input-date-error" : ""}"
+          class="data-table-input manual-cell-input ${hasMatError ? "input-date-error" : ""}"
           placeholder="DD/MM/YYYY"
           value="${escapeHtml(matDisplay)}"
-          oninput="handleMaskedDateInput(${index}, 'maturityDate', this, event)"
-          onblur="handleMaskedDateBlur(${index}, 'maturityDate', this)">
-        ${matErrHtml}
+          oninput="clearManualTabError(this); handleMaskedDateInput(${index}, 'maturityDate', this, event)"
+          onblur="handleMaskedDateBlur(${index}, 'maturityDate', this)"
+          onkeydown="handleManualCellKeydown(event, ${index}, 'maturityDate', this)">
+        <div class="date-err-slot">${matErrHtml}</div>
       </td>
+      ${holderCellsHtml}
       <td style="text-align: center;"><button type="button" class="btn-del-row" onclick="deleteRow(${index})" title="Delete Row">&times;</button></td>
     `;
     tbody.appendChild(tr);
@@ -4352,7 +4434,30 @@ window.handleMaskedDateBlur = function(idx, field, el) {
     item[field] = iso;
     item[field === "startDate" ? "startDateDisplay" : "maturityDateDisplay"] = formatIsoToDdmmyyyy(iso);
   }
-  renderManualTable();
+  const todayIso = getTodayLocalIso();
+  const todayDmy = formatIsoToDdmmyyyy(todayIso);
+  let errHtml = "";
+  let hasErr = false;
+  if (field === "startDate") {
+    const badFmt = Boolean(val && val.length === 10 && !iso);
+    const future = Boolean(item.startDate && item.startDate > todayIso);
+    hasErr = badFmt || future;
+    if (badFmt) errHtml = `<div class="date-error-msg">⚠️ Invalid calendar date (DD/MM/YYYY)</div>`;
+    else if (future) errHtml = `<div class="date-error-msg">⚠️ Must be &le; Today (${todayDmy})</div>`;
+  } else {
+    const badFmt = Boolean(val && val.length === 10 && !iso);
+    const matured = Boolean(item.maturityDate && item.maturityDate <= todayIso);
+    const mismatch = Boolean(item.startDate && item.maturityDate && new Date(item.maturityDate) <= new Date(item.startDate));
+    hasErr = badFmt || matured || mismatch;
+    if (badFmt) errHtml = `<div class="date-error-msg">⚠️ Invalid calendar date (DD/MM/YYYY)</div>`;
+    else if (mismatch) errHtml = `<div class="date-error-msg">⚠️ Must be after Start Date</div>`;
+    else if (matured) errHtml = `<div class="date-error-msg">⚠️ FD is already matured (must be &gt; Today)</div>`;
+  }
+  el.classList.toggle("input-date-error", hasErr);
+  const slot = el.parentElement ? el.parentElement.querySelector(".date-err-slot") : null;
+  if (slot) slot.innerHTML = errHtml;
+  updatePortfolioStats();
+  validateAllRequired();
 };
 
 window.handleInputAutoSelect = function(el) {
@@ -4365,6 +4470,9 @@ window.handleRowAmountInput = function(idx, el) {
   const raw = el.value.replace(/[^0-9.]/g, "");
   const num = raw === "" ? "" : (parseFloat(raw) || 0);
   if (state.portfolio[idx]) state.portfolio[idx].amount = num;
+  const td = el.closest("td");
+  const sub = td ? td.querySelector(".indian-currency-subtext") : null;
+  if (sub) sub.textContent = num ? `₹ ${formatIndianLakhs(num)}` : "";
   updatePortfolioStats();
   validateAllRequired();
 };
@@ -4373,7 +4481,9 @@ window.handleRowAmountBlur = function(idx, el) {
   if (state.portfolio[idx] && state.portfolio[idx].amount !== "") {
     el.value = formatIndianComma(state.portfolio[idx].amount);
   }
-  renderManualTable();
+  const td = el.closest("td");
+  const sub = td ? td.querySelector(".indian-currency-subtext") : null;
+  if (sub) sub.textContent = state.portfolio[idx] && state.portfolio[idx].amount ? `₹ ${formatIndianLakhs(state.portfolio[idx].amount)}` : "";
 };
 
 window.updateRowField = function(idx, field, val) {
@@ -4415,17 +4525,6 @@ function getStep1ValidationErrors() {
 
   if (!state.accountMode) {
     errors.push("Select Single or Joint Account Mode in Section 1.");
-  }
-
-  if (state.accountMode === "joint") {
-    const { seqError } = evaluateSequentialHolders(state.jointHolderNames, state.jointHolderCount || 2);
-    if (seqError) {
-      errors.push(seqError);
-    }
-  }
-
-  if (!state.bankSplitLimit) {
-    errors.push("Select a Bank Split Option in Section 1.");
   }
 
   return errors;
@@ -4497,15 +4596,10 @@ function validateAllRequired(skipAutoSync = false) {
         });
       }
     } else {
-      if (state.accountMode === "joint") {
-        const { actualNames } = evaluateSequentialHolders(state.jointHolderNames, state.jointHolderCount || 2);
-        if (actualNames.length === 0) {
-          errors.push("Enter at least Holder 1 Name in Section 1 for Joint Account (or Holder 1 & Holder 2 names).");
-        }
-      }
       if (!state.portfolio || state.portfolio.length === 0) {
         errors.push("Add at least one Fixed Deposit row in Section 2 (click '➕ Add New Row').");
       } else {
+        const holderMax = getManualHolderColCount();
         state.portfolio.forEach((item, idx) => {
           const rowNum = idx + 1;
           const missing = [];
@@ -4515,7 +4609,16 @@ function validateAllRequired(skipAutoSync = false) {
           if (!item.startDate) missing.push("Start Date (DD/MM/YYYY)");
           if (!item.maturityDate) missing.push("Maturity Date (DD/MM/YYYY)");
 
+          const rowHolders = Array.isArray(item.holders)
+            ? item.holders
+            : (item.depositFirstName ? [String(item.depositFirstName).trim()] : []);
+          const seqCheck = evaluateSequentialHolders(rowHolders, holderMax);
+          if (!rowHolders[0] || !String(rowHolders[0]).trim()) {
+            missing.push("Holder 1 Name");
+          }
+
           if (missing.length > 0) errors.push(`Row #${rowNum}: Missing ${missing.join(", ")}`);
+          if (seqCheck.seqError) errors.push(`Row #${rowNum}: ${seqCheck.seqError}`);
 
           if (item.startDate && item.startDate > todayIso) {
             errors.push(`Row #${rowNum}: Start Date must be equal to or less than today (${formatIsoToDdmmyyyy(todayIso)}).`);
@@ -5129,7 +5232,7 @@ function updateAnalysisSummaryCards() {
       ? `${t("optJointTitle")} (${Math.max(1, actualJointNames.length || 1)} Holder${(actualJointNames.length || 1) > 1 ? "s" : ""})`
       : t("optSingleTitle");
     const riskLabel = state.riskMode === "partial_risk" ? t("optRiskPartialTitle") : t("optRiskSafeTitle");
-    resSub.textContent = `${modeLabel} • ${getSplitLabel(state.bankSplitLimit)} • ${riskLabel}`;
+    resSub.textContent = `${modeLabel} • ${riskLabel}`;
   }
 }
 
@@ -5266,16 +5369,16 @@ function getJustificationBullets(type, item) {
   if (type === "sec3") {
     const srcRating = getBankCrisilRating(item.bank) || "Sovereign/PSU";
     return [
-      `Matches Senior Citizens Savings Scheme (SCSS): exact ₹30,00,000 principal, 5-year tenure (${item.startDate} to ${item.maturityDate}), and 8.20% interest at ${item.bank} (${srcRating}).`,
-      "Action — Verify & Retain: Premature closure incurs a mandatory 1.5% exit penalty (₹45,000 loss); retaining preserves sovereign backing and full contracted yield."
+      `Matches SCSS (₹30L, 5 yrs, 8.20%) at ${item.bank} (${srcRating}).`,
+      "Retain to avoid mandatory 1.5% premature exit penalty (₹45,000 loss)."
     ];
   }
 
   const bullets = [];
   if (type === "sec1") {
-    bullets.push(`Matured Deposit Action: Matured on ${item.maturityDate} (${item.daysOverdue} days overdue, earning ~3.0% savings rate with 0% exit penalty); reinvesting ${formatInr(item.amount)} earns +${formatInr(item.gain)} net extra interest.`);
+    bullets.push(`Matured ${item.daysOverdue}d ago (0% penalty); reinvesting ${formatInr(item.amount)} adds +${formatInr(item.gain)} extra interest.`);
   } else {
-    bullets.push(`Break & Move Economics: Elapsed ${item.elapsedDays} days with ${item.remainingDays} days (${(item.remainingDays / 365).toFixed(2)} yrs) remaining; ${(item.penaltyRate * 100).toFixed(1)}% exit penalty (${formatInr(item.penaltyCost)}) is recouped by +${item.rateSpread.toFixed(2)}% rate spread for +${formatInr(item.gain)} net pre-tax gain.`);
+    bullets.push(`${item.remainingDays}d remaining; +${item.rateSpread.toFixed(2)}% rate spread recovers ${(item.penaltyRate * 100).toFixed(1)}% exit fee (${formatInr(item.penaltyCost)}) for +${formatInr(item.gain)} net gain.`);
   }
 
   const rawAllocs = (item.allocations && item.allocations.length)
@@ -5294,39 +5397,28 @@ function getJustificationBullets(type, item) {
   groupedByBaseBank.forEach(entry => {
     const strength = getBankStrengthInfo(entry.baseName);
     const rateTxt = typeof entry.rate === "number" ? `${(entry.rate * 100).toFixed(2)}%` : String(item.newRate || "");
-    const metricsSummary = `${strength.rating}, CAR ${strength.car.toFixed(1)}%, GNPA ${strength.gnpa.toFixed(1)}%`;
     const insuredCap = Math.max(1, entry.slotCount) * 500000;
 
     if (strength.isPoorBank) {
-      bullets.push(`${entry.baseName} (${metricsSummary}): Allocation capped at ${formatInr(entry.totalAmt)} strictly within the ₹5,00,000 DICGC insurance limit per ownership capacity due to ${strength.poorReasonText || "weaker bank credit/performance metrics"}.`);
+      bullets.push(`${entry.baseName} (${strength.rating}, GNPA ${strength.gnpa.toFixed(1)}%): Strictly capped ≤ ₹5L DICGC limit.`);
     } else if (state.riskMode === "partial_risk" && entry.totalAmt > insuredCap) {
       const uninsuredPart = entry.totalAmt - insuredCap;
-      bullets.push(`${entry.baseName} (${metricsSummary}, ${rateTxt}): Allocated ${formatInr(entry.totalAmt)} under Partial Risk mode (${formatInr(insuredCap)} DICGC-insured + ${formatInr(uninsuredPart)} yield boost supported by strong ${strength.rating} rating and low ${strength.gnpa.toFixed(1)}% GNPA).`);
+      bullets.push(`${entry.baseName} (${strength.rating}, ${rateTxt}): ${formatInr(insuredCap)} DICGC-insured + ${formatInr(uninsuredPart)} yield boost.`);
     } else {
-      bullets.push(`${entry.baseName} (${metricsSummary}, ${rateTxt}): Selected for top category rate and strong credit metrics; principal of ${formatInr(entry.totalAmt)} stays 100% DICGC-insured within ₹5,00,000 per-capacity coverage.`);
+      bullets.push(`${entry.baseName} (${strength.rating}, ${rateTxt}): Top rate & 100% DICGC-insured within ₹5L/capacity.`);
     }
   });
 
   if (rawAllocs.length > 1) {
-    const details = formatLocalizedAllocations(rawAllocs, item.moveToBank);
-    bullets.push(`Diversified Allocation: Split across ${rawAllocs.length} tranches (${details}) to enforce safety caps and avoid concentrating funds in a single bank.`);
+    bullets.push(`Split into ${rawAllocs.length} tranches to preserve safety caps.`);
   }
 
   return bullets;
 }
 
-function renderJustificationRow(type, item) {
+function renderJustificationColumn(type, item) {
   const bullets = getJustificationBullets(type, item);
-  return `
-    <tr class="rep-just-row">
-      <td colspan="5">
-        <div class="rep-just-heading">Justification</div>
-        <ul class="rep-just-bullets">
-          ${bullets.map(b => `<li>${escapeHtml(b)}</li>`).join("")}
-        </ul>
-      </td>
-    </tr>
-  `;
+  return `<ul class="rep-just-col-list">${bullets.map(b => `<li>${escapeHtml(b)}</li>`).join("")}</ul>`;
 }
 
 function getLocalizedItemJustification(type, item) {
@@ -5366,6 +5458,7 @@ function renderChecklistReport() {
             <th class="col-rep-amt sec1">${escapeHtml(t("thRepAmt"))}</th>
             <th class="col-rep-action sec1">${escapeHtml(t("thRepActionMove"))}</th>
             <th class="col-rep-benefit sec1">${escapeHtml(t("thRepBenefit"))}</th>
+            <th class="col-rep-just sec1">Justification</th>
           </tr>
         </thead>
         ${items.map(item => `
@@ -5376,8 +5469,8 @@ function renderChecklistReport() {
               ${renderAmountAndDatesCell(item)}
               <td class="col-rep-action col-rep-action-subtable">${renderAllocationSubtable(item)}</td>
               <td class="col-rep-benefit"><div class="rep-cell-bold">${escapeHtml(item.newRate)}</div><div class="rep-cell-green">${escapeHtml(fmt("lblGain", { gain: item.gainFormatted }))}</div><div class="rep-cell-muted">${escapeHtml(fmt("lblGross", { gross: formatInr(item.totalEarn) }))}</div></td>
+              <td class="col-rep-just">${renderJustificationColumn("sec1", item)}</td>
             </tr>
-            ${renderJustificationRow("sec1", item)}
           </tbody>
         `).join("")}
       </table>
@@ -5401,6 +5494,7 @@ function renderChecklistReport() {
             <th class="col-rep-amt sec2">${escapeHtml(t("thRepAmt"))}</th>
             <th class="col-rep-action sec2">${escapeHtml(t("thRepActionMove"))}</th>
             <th class="col-rep-benefit sec2">${escapeHtml(t("thRepBenefit"))}</th>
+            <th class="col-rep-just sec2">Justification</th>
           </tr>
         </thead>
         ${items.map(item => `
@@ -5411,8 +5505,8 @@ function renderChecklistReport() {
               ${renderAmountAndDatesCell(item)}
               <td class="col-rep-action col-rep-action-subtable">${renderAllocationSubtable(item)}</td>
               <td class="col-rep-benefit"><div class="rep-cell-bold">${escapeHtml(item.newRate)}</div><div class="rep-cell-green">${escapeHtml(fmt("lblGain", { gain: item.gainFormatted }))}</div></td>
+              <td class="col-rep-just">${renderJustificationColumn("sec2", item)}</td>
             </tr>
-            ${renderJustificationRow("sec2", item)}
           </tbody>
         `).join("")}
       </table>
@@ -5434,6 +5528,7 @@ function renderChecklistReport() {
             <th class="col-rep-amt sec3">${escapeHtml(t("thRepAmt"))}</th>
             <th class="col-rep-action sec3">${escapeHtml(t("thRepActionRec"))}</th>
             <th class="col-rep-benefit sec3">${escapeHtml(t("thRepRateBenefit"))}</th>
+            <th class="col-rep-just sec3">Justification</th>
           </tr>
         </thead>
         ${items.map(item => `
@@ -5444,8 +5539,8 @@ function renderChecklistReport() {
               ${renderAmountAndDatesCell(item)}
               <td class="col-rep-action"><div class="rep-cell-bold" style="color: #1E293B;">${escapeHtml(t("justScssAction"))}</div><div class="rep-sub-notes" style="margin-top:2pt;">${escapeHtml(getBankProsConsOneLiner(item.bank))}</div></td>
               <td class="col-rep-benefit"><div class="rep-cell-bold">${item.currentRate.toFixed(2)}%</div><div class="rep-cell-navy-bold">${escapeHtml(t("lblSave45k"))}</div><div class="rep-cell-muted">${escapeHtml(t("lblKeepIfScss"))}</div></td>
+              <td class="col-rep-just">${renderJustificationColumn("sec3", item)}</td>
             </tr>
-            ${renderJustificationRow("sec3", item)}
           </tbody>
         `).join("")}
       </table>
@@ -5489,6 +5584,10 @@ function renderChecklistReport() {
             : t("note4Desc"))}</td>
         </tr>
       </table>
+      <div class="rep-safety-diff-box">
+        <strong>100% DICGC Safe vs. Partial Risk (Higher Returns):</strong>
+        With <strong>100% DICGC Safe</strong>, your entire eligible deposit stays protected within the applicable ₹5,00,000 DICGC limit per ownership capacity per bank, though you may not earn the maximum possible interest rate if top-rate banks fill up. With <strong>Partial Risk (Higher Returns)</strong>, larger amounts placed in strong CRISIL AA-/+ or Public Sector banks target higher overall interest, meaning any portion above ₹5,00,000 per capacity carries partial uninsured risk if a bank fails (weak/lower-rated banks stay ₹5,00,000 capped).
+      </div>
     </div>
   `;
 
@@ -5530,7 +5629,6 @@ function renderChecklistReport() {
         <div class="rep-input-summary-item"><strong>FD Category:</strong> ${escapeHtml(localizedCat)}</div>
         <div class="rep-input-summary-item"><strong>Account Holding:</strong> ${escapeHtml(isJointAccount ? `Joint Account (${processedHoldersCount || 1} Holder Name${processedHoldersCount === 1 ? "" : "s"} Processed)` : "Single Account")}</div>
         <div class="rep-input-summary-item"><strong>Account Holder(s):</strong> ${escapeHtml(actualAccountNames.length > 0 ? actualAccountNames.join(", ") : "Not Specified")}</div>
-        <div class="rep-input-summary-item"><strong>Split Strategy:</strong> ${escapeHtml(getSplitLabel(state.bankSplitLimit))}</div>
         <div class="rep-input-summary-item"><strong>Safety Preference:</strong> ${escapeHtml(riskModeSummaryText)}</div>
         <div class="rep-input-summary-item"><strong>Evaluation Date:</strong> ${escapeHtml(formatIsoToDdmmyyyy(state.executionDate))}</div>
       </div>
@@ -5587,6 +5685,44 @@ function renderChecklistReport() {
             </tr>
           </tbody>
         </table>
+      </div>
+
+      <div class="rep-dicgc-box">
+        <div class="rep-dicgc-title">Understanding DICGC Deposit Insurance (Depositor Safety Guide)</div>
+        <p class="rep-dicgc-intro">
+          The <strong>Deposit Insurance and Credit Guarantee Corporation (DICGC)</strong> is a wholly owned subsidiary of the Reserve Bank of India (RBI) that automatically insures depositors' bank money across all RBI-scheduled commercial banks (Public Sector, Private, Small Finance, Foreign, and covered Co-operative banks) at zero fee to the customer.
+        </p>
+        <div class="rep-dicgc-grid">
+          <div class="rep-dicgc-card">
+            <div class="rep-dicgc-card-title">1. Deposits Covered &amp; Maximum ₹5,00,000 Limit</div>
+            <ul>
+              <li><strong>Covered Types:</strong> Fixed Deposits (FDs), Savings, Current, and Recurring Deposits held across all branches of a bank.</li>
+              <li><strong>Cap Per Bank:</strong> Insured up to <strong>₹5,00,000 per depositor, per bank, per "same right &amp; capacity"</strong> — covering <strong>principal + accrued interest combined</strong>.</li>
+              <li><strong>Example:</strong> A ₹4,60,000 FD earning ₹70,000 interest (₹5,30,000 maturity value) in one Single Account at Bank X receives ₹5,00,000 insured payout; ₹30,000 exceeds cover.</li>
+            </ul>
+          </div>
+          <div class="rep-dicgc-card">
+            <div class="rep-dicgc-card-title">2. How Claims Are Paid If a Bank Fails</div>
+            <ul>
+              <li><strong>90-Day Statutory Payout:</strong> Under Section 18A of the DICGC Act, once a bank enters liquidation or RBI moratorium, the bank/liquidator compiles depositor claims within 45 days.</li>
+              <li><strong>Direct Credit:</strong> DICGC verifies balances and pays insured claims (up to ₹5,00,000 per eligible capacity) directly to depositors' alternate bank accounts within <strong>90 days</strong>.</li>
+            </ul>
+          </div>
+          <div class="rep-dicgc-card">
+            <div class="rep-dicgc-card-title">3. Key Benefits &amp; Limitations</div>
+            <ul>
+              <li><strong>Benefits:</strong> Automatic protection backed by RBI; spreading deposits across distinct banks or separate ownership capacities (e.g., Single A vs. Joint A+B) multiplies insured coverage cleanly.</li>
+              <li><strong>Limitations:</strong> Both principal and earned interest share the same ₹5,00,000 ceiling; non-bank investments (NBFC FDs, mutual funds, bonds) are not insured by DICGC.</li>
+            </ul>
+          </div>
+          <div class="rep-dicgc-card">
+            <div class="rep-dicgc-card-title">4. Choosing Safe vs. Partial Risk Mode</div>
+            <ul>
+              <li><strong>100% DICGC Safe:</strong> Keeps every recommended FD strictly within your ₹5,00,000 insured ceiling (zero principal exposure if a bank fails, though highest market rates may cap out sooner).</li>
+              <li><strong>Partial Risk (Higher Returns):</strong> Allocates larger amounts only in strong CRISIL AA-/+ or PSU banks to maximize yield, letting you balance extra interest against any uninsured excess.</li>
+            </ul>
+          </div>
+        </div>
       </div>
     </div>
   `;
@@ -5664,7 +5800,7 @@ function getChecklistPdfSourceAndOptions() {
       windowWidth: pdfSource.scrollWidth || 1077
     },
     jsPDF: { unit: "mm", format: "a4", orientation: "landscape" },
-    pagebreak: { mode: ["css", "legacy"], before: [".rep-page-break"], avoid: [".rep-row-group", ".rep-notes-box", ".rep-crisil-box", ".rep-section-header"] }
+    pagebreak: { mode: ["css", "legacy"], before: [".rep-page-break"], avoid: [".rep-row-group", ".rep-notes-box", ".rep-crisil-box", ".rep-dicgc-box", ".rep-section-header"] }
   };
   return { reportElement, pdfSource, opt };
 }
@@ -5762,7 +5898,7 @@ async function shareReport() {
     const modeLabel = state.accountMode === "joint" ? t("optJointTitle") : t("optSingleTitle");
     const summaryText = [
       reportTitle,
-      fmt("emailAccountLine", { mode: modeLabel, split: getSplitLabel(state.bankSplitLimit) }),
+      `Account Mode: ${modeLabel} | Safety Preference: ${state.riskMode === "partial_risk" ? "Partial Risk (Higher Returns)" : "100% DICGC Safe"}`,
       fmt("emailNetGain", { gain: formatInr(res.totalNetGain) }),
       fmt("emailTotalCap", { amt: formatInr(res.totalReallocatedPrincipal) }),
       "",

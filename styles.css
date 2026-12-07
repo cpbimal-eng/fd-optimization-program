@@ -2166,10 +2166,28 @@ table.rep-table th.sec3 { background-color: #8B1E22; }
 table.rep-table th.sec4 { background-color: #0F766E; }
 
 .col-rep-fdno { width: 7%; text-align: center; }
-.col-rep-bank { width: 13.5%; text-align: left; }
-.col-rep-amt { width: 13.5%; text-align: center; font-weight: 700; }
-.col-rep-action { width: 55%; text-align: left; }
-.col-rep-benefit { width: 11%; text-align: right; }
+.col-rep-bank { width: 13%; text-align: left; }
+.col-rep-amt { width: 12%; text-align: center; font-weight: 700; }
+.col-rep-action { width: 39%; text-align: left; }
+.col-rep-benefit { width: 9%; text-align: right; }
+.col-rep-just { width: 20%; text-align: left; vertical-align: top; background-color: #F8FAFC; }
+
+ul.rep-just-col-list {
+  margin: 0;
+  padding-left: 10pt;
+  font-size: 7.2pt;
+  line-height: 1.3;
+  color: #1E293B;
+  font-weight: 500;
+}
+
+ul.rep-just-col-list li {
+  margin-bottom: 2.5pt;
+}
+
+ul.rep-just-col-list li:last-child {
+  margin-bottom: 0;
+}
 
 table.rep-table td.col-rep-action-subtable {
   padding: 0;
@@ -2187,8 +2205,8 @@ table.rep-split-subtable th,
 table.rep-split-subtable td {
   border: 0;
   border-bottom: 0.5pt solid #E2E8F0;
-  padding: 2.5pt 4pt;
-  font-size: 7.3pt;
+  padding: 2.5pt 3.5pt;
+  font-size: 7.1pt;
   line-height: 1.24;
   vertical-align: middle;
   overflow-wrap: break-word;
@@ -2203,16 +2221,16 @@ table.rep-split-subtable thead th {
   background-color: #EFF6FF;
   color: #1E3A8A;
   font-weight: 700;
-  font-size: 6.8pt;
+  font-size: 6.6pt;
   text-transform: uppercase;
   letter-spacing: 0.2px;
 }
 
-table.rep-split-subtable .rep-sub-bank { width: 22%; text-align: left; font-weight: 700; color: #0F172A; }
-table.rep-split-subtable .rep-sub-amt { width: 14%; text-align: right; font-weight: 700; color: #0F172A; white-space: nowrap; }
+table.rep-split-subtable .rep-sub-bank { width: 24%; text-align: left; font-weight: 700; color: #0F172A; }
+table.rep-split-subtable .rep-sub-amt { width: 15%; text-align: right; font-weight: 700; color: #0F172A; white-space: nowrap; }
 table.rep-split-subtable .rep-sub-rate { width: 9%; text-align: center; font-weight: 700; color: #166534; white-space: nowrap; }
 table.rep-split-subtable .rep-sub-tenure { width: 16%; text-align: left; font-weight: 600; color: #334155; }
-table.rep-split-subtable .rep-sub-notes { width: 39%; text-align: left; font-size: 6.9pt; font-weight: 500; color: #334155; line-height: 1.22; }
+table.rep-split-subtable .rep-sub-notes { width: 36%; text-align: left; font-size: 6.7pt; font-weight: 500; color: #334155; line-height: 1.2; }
 
 table.rep-split-subtable tfoot tr.rep-split-total-row td {
   background-color: #F1F5F9;
@@ -2508,6 +2526,144 @@ table.rep-crisil-table td.crisil-col-rating {
   font-weight: 800;
   color: #16325C;
   white-space: nowrap;
+}
+
+/* Single-Column Account Mode Grid, Tab Navigation Validation & Safety Comparison */
+.single-col-strategy {
+  grid-template-columns: 1fr !important;
+}
+
+.risk-comparison-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.risk-comparison-card {
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1.5px solid #CBD5E1;
+  font-size: 13px;
+  line-height: 1.48;
+  color: #1E293B;
+}
+
+.risk-comparison-card p {
+  margin: 4px 0 0 0;
+}
+
+.risk-safe-card {
+  background: #F0FDF4;
+  border-color: #86EFAC;
+}
+
+.risk-partial-card {
+  background: #FFFBEB;
+  border-color: #FCD34D;
+}
+
+.risk-comp-title {
+  font-weight: 800;
+  font-size: 13.5px;
+  color: #0F172A;
+}
+
+.tab-nav-error-banner {
+  background: #FEF2F2;
+  border: 1.5px solid #EF4444;
+  border-left: 5px solid #DC2626;
+  color: #991B1B;
+  border-radius: 8px;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  font-size: 13.5px;
+  font-weight: 700;
+  box-shadow: 0 2px 6px rgba(220, 38, 38, 0.08);
+}
+
+.data-table .input-tab-invalid {
+  border-color: #DC2626 !important;
+  background-color: #FEF2F2 !important;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.16) !important;
+}
+
+.data-table input.holder-locked-input {
+  background: #E2E8F0 !important;
+  color: #64748B !important;
+  cursor: not-allowed !important;
+}
+
+/* Report: Safety Mode Trade-Off Strip & DICGC Deposit Insurance Guide */
+.rep-safety-diff-box {
+  margin-top: 6pt;
+  padding: 5pt 8pt;
+  background: #F8FAFC;
+  border: 0.5pt solid #CBD5E1;
+  border-left: 3pt solid #0F766E;
+  border-radius: 2px;
+  font-size: 7.5pt;
+  line-height: 1.35;
+  color: #0F172A;
+}
+
+.rep-dicgc-box {
+  width: 100%;
+  box-sizing: border-box;
+  background: #F0F9FF;
+  border: 0.5pt solid #BAE6FD;
+  border-left: 3.5pt solid #0369A1;
+  border-radius: 3px;
+  padding: 8pt 12pt;
+  margin-top: 8pt;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.rep-dicgc-title {
+  font-size: 10.5pt;
+  font-weight: 800;
+  color: #0C4A6E;
+  margin-bottom: 4pt;
+}
+
+.rep-dicgc-intro {
+  font-size: 7.9pt;
+  line-height: 1.38;
+  color: #0F172A;
+  margin: 0 0 6pt 0;
+}
+
+.rep-dicgc-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6pt 10pt;
+}
+
+.rep-dicgc-card {
+  background: #FFFFFF;
+  border: 0.5pt solid #CBD5E1;
+  border-radius: 2.5px;
+  padding: 5pt 7pt;
+  font-size: 7.5pt;
+  line-height: 1.34;
+  color: #1E293B;
+}
+
+.rep-dicgc-card-title {
+  font-weight: 800;
+  font-size: 7.8pt;
+  color: #16325C;
+  margin-bottom: 2pt;
+}
+
+.rep-dicgc-card ul {
+  margin: 0;
+  padding-left: 11pt;
+}
+
+.rep-dicgc-card li {
+  margin-bottom: 1.5pt;
 }
 
 /* Print Rules (supports both direct Print button and Modal Print button cleanly) */

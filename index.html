@@ -6,7 +6,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
-  <meta name="app-build" content="20261207-34">
+  <meta name="app-build" content="20261207-35">
   <title>FD Optimization Program - RBI &amp; DICGC Compliant</title>
   <script>
     (function () {
@@ -46,8 +46,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261207-34">
-  <!-- SheetJS with cell styling support for in-file red underline & remarks -->
+  <link rel="stylesheet" href="styles.css?v=20261207-35">
+  <!-- ExcelJS for standards-compliant .xlsx templates (row heights, formatting & OOXML data validations) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+  <!-- SheetJS with cell styling support for reading uploads & in-file matured annotations -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
   <!-- JSZip for adding Excel dropdown & date-picker data validations to downloaded .xlsx templates -->
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
@@ -148,16 +150,11 @@
         </select>
       </div>
 
-      <!-- Primary Holder Name (shown in Single Account mode; replaced by Joint Holder inputs in Joint mode) -->
-      <div class="form-group" id="customerNameFormGroup">
-        <label class="form-label" for="customerName" data-i18n="lblInvestorName">Account Holder Name</label>
-        <input type="text" id="customerName" class="form-input" value="" placeholder="e.g. Rajesh Kumar">
-      </div>
     </div>
 
-    <!-- CLEAN STRATEGY ROW: SINGLE/JOINT RADIO + BANK SPLIT DROPDOWN -->
+    <!-- ACCOUNT MODE & JOINT HOLDER COUNT -->
     <div class="m3-strategy-panel">
-      <div class="strategy-grid">
+      <div class="strategy-grid single-col-strategy">
         <!-- RADIO BUTTONS: SINGLE OR JOINT MODE -->
         <div class="form-group">
           <span class="form-label"><span data-i18n="lblAccountMode">Account Mode</span> <span class="req">*</span></span>
@@ -173,32 +170,17 @@
               <input type="radio" name="accountMode" id="radioAccountJoint" value="joint">
               <div class="m3-radio-content">
                 <div class="m3-radio-title" data-i18n="optJointTitle">👥 Joint Account</div>
-                <div class="m3-radio-desc" data-i18n="optJointDesc">Up to ₹10L insured per bank</div>
+                <div class="m3-radio-desc" data-i18n="optJointDesc">Up to ₹5L per active holder per bank (2–5 holders)</div>
               </div>
             </label>
           </div>
         </div>
-
-        <!-- DROPDOWN: BANK SPLIT COUNT (MAX BENEFITS RECOMMENDED AT THE END) -->
-        <div class="form-group">
-          <label class="form-label" for="bankSplitSelect"><span data-i18n="lblSplitOption">Bank Split Option</span> <span class="req">*</span></label>
-          <select id="bankSplitSelect" class="form-select m3-select-elevated">
-            <option value="" disabled>-- Select Bank Split Option --</option>
-            <option value="1" data-i18n="split1">Split with one bank</option>
-            <option value="2" data-i18n="split2">Split with two banks</option>
-            <option value="3" data-i18n="split3">Split with three banks</option>
-            <option value="4" data-i18n="split4">Split with four banks</option>
-            <option value="5" data-i18n="split5">Split with five banks</option>
-            <option value="auto" selected data-i18n="splitAuto">Maximum benefits with any number of banks (Recommended)</option>
-          </select>
-          <small class="card-subtitle" id="splitStrategyHint">Select Account Mode above (Bank Split defaults to Maximum benefits).</small>
-        </div>
       </div>
 
-      <!-- JOINT ACCOUNT HOLDER COUNT & ACTUAL NAMES (VISIBLE ONLY IN JOINT MODE) -->
+      <!-- JOINT ACCOUNT HOLDER COUNT (VISIBLE ONLY IN JOINT MODE) -->
       <div id="jointHolderConfigPanel" class="joint-holders-panel" style="display: none;">
         <div class="joint-holders-top-row">
-          <div class="form-group" style="min-width: 240px; max-width: 340px;">
+          <div class="form-group" style="min-width: 250px; max-width: 380px;">
             <label class="form-label" for="jointHolderCountSelect">How many joint holders? <span class="req">*</span></label>
             <select id="jointHolderCountSelect" class="form-select m3-select-elevated">
               <option value="2" selected>2 Account Holders (Default)</option>
@@ -206,32 +188,8 @@
               <option value="4">4 Account Holders</option>
               <option value="5">5 Account Holders (Max)</option>
             </select>
-            <small class="card-subtitle">Select maximum holders (2–5). Blank fields are not counted; actual holder count equals entered names.</small>
+            <small class="card-subtitle">Choose 2–5 maximum holders. Blank holder fields are ignored; actual holder names are entered per FD in Excel or in Step 2 below.</small>
           </div>
-          <div id="jointHolderActualBadge" class="joint-holder-count-badge">Active Holders: 0 (Sequential entry required)</div>
-        </div>
-        <div id="jointHolderNamesGrid" class="joint-holders-grid"></div>
-        <div id="jointHolderSeqWarning" class="date-error-msg" style="display: none; margin-top: 8px;"></div>
-      </div>
-
-      <!-- SAFETY & RETURN PREFERENCE TOGGLE (100% DICGC SAFE VS PARTIAL RISK HIGHER RETURNS) -->
-      <div class="form-group" style="margin-top: 16px;">
-        <span class="form-label"><span data-i18n="lblRiskPreference">Safety &amp; Return Preference</span> <span class="req">*</span></span>
-        <div class="m3-radio-segment" role="radiogroup" aria-label="Safety and Return Preference">
-          <label class="m3-radio-card active" id="labelRiskSafe">
-            <input type="radio" name="riskMode" id="radioRiskSafe" value="safe" checked>
-            <div class="m3-radio-content">
-              <div class="m3-radio-title" data-i18n="optRiskSafeTitle">🛡️ 100% DICGC Safe</div>
-              <div class="m3-radio-desc" data-i18n="optRiskSafeDesc">Strict ₹5L Single / ₹10L Joint limit per bank (₹0 uninsured risk)</div>
-            </div>
-          </label>
-          <label class="m3-radio-card" id="labelRiskPartial">
-            <input type="radio" name="riskMode" id="radioRiskPartial" value="partial_risk">
-            <div class="m3-radio-content">
-              <div class="m3-radio-title" data-i18n="optRiskPartialTitle">📈 Partial Risk (Higher Returns)</div>
-              <div class="m3-radio-desc" data-i18n="optRiskPartialDesc">Up to ₹7.5L in strong SFBs, ₹9L in strong Private Banks, uncapped in strong Public Sector Banks (lower-rated / poor-performing banks kept within ₹5L DICGC limit)</div>
-            </div>
-          </label>
         </div>
       </div>
     </div>
@@ -313,16 +271,19 @@
         </div>
       </div>
 
+      <div id="manualTabNavError" class="tab-nav-error-banner" role="alert" style="display: none;"></div>
+
       <div class="table-responsive">
         <table class="data-table" id="manualEntryTable">
-          <thead>
+          <thead id="manualTableHead">
             <tr>
               <th style="width: 40px;">#</th>
-              <th style="min-width: 225px; width: 240px;" data-i18n="thBank">Bank Name<span class="th-subhint">(where you currently hold your FD)</span></th>
-              <th style="min-width: 200px; width: 210px;" data-i18n="thAmount">Amount (₹)<span class="th-subhint">(how much FD you are holding)</span></th>
-              <th style="min-width: 165px; width: 175px;" data-i18n="thInt">Int %<span class="th-subhint">(at what interest percentage you booked FD)</span></th>
+              <th style="min-width: 215px; width: 225px;" data-i18n="thBank">Bank Name<span class="th-subhint">(where you currently hold your FD)</span></th>
+              <th style="min-width: 185px; width: 195px;" data-i18n="thAmount">Amount (₹)<span class="th-subhint">(how much FD you are holding)</span></th>
+              <th style="min-width: 150px; width: 160px;" data-i18n="thInt">Int %<span class="th-subhint">(at what interest percentage you booked FD)</span></th>
               <th style="min-width: 145px; width: 150px;" data-i18n="thStart">FD Start Date</th>
               <th style="min-width: 145px; width: 150px;" data-i18n="thMat">FD Maturity Date</th>
+              <th style="min-width: 175px; width: 185px;">Holder 1 Name <span class="req">*</span></th>
               <th style="width: 45px;"></th>
             </tr>
           </thead>
@@ -346,6 +307,44 @@
         <div class="stat-val" id="statMaturedItems" style="color: #B45309;">0</div>
       </div>
     </div>
+    </div>
+  </section>
+
+  <!-- STEP 3: SAFETY & RETURN PREFERENCES (IMMEDIATELY BELOW YOUR FIXED DEPOSITS) -->
+  <section class="card m3-card" id="step3RiskSection">
+    <div class="card-header">
+      <div>
+        <div class="card-title">3. <span data-i18n="lblRiskPreference">Safety &amp; Return Preferences</span> <span class="req">*</span></div>
+        <div class="card-subtitle">Choose between complete DICGC government insurance safety and higher interest returns with limited uninsured exposure</div>
+      </div>
+    </div>
+
+    <div class="m3-radio-segment" role="radiogroup" aria-label="Safety and Return Preference">
+      <label class="m3-radio-card active" id="labelRiskSafe">
+        <input type="radio" name="riskMode" id="radioRiskSafe" value="safe" checked>
+        <div class="m3-radio-content">
+          <div class="m3-radio-title" data-i18n="optRiskSafeTitle">🛡️ 100% DICGC Safe</div>
+          <div class="m3-radio-desc" data-i18n="optRiskSafeDesc">Strict ₹5L per active holder per bank (₹0 uninsured risk)</div>
+        </div>
+      </label>
+      <label class="m3-radio-card" id="labelRiskPartial">
+        <input type="radio" name="riskMode" id="radioRiskPartial" value="partial_risk">
+        <div class="m3-radio-content">
+          <div class="m3-radio-title" data-i18n="optRiskPartialTitle">📈 Partial Risk (Higher Returns)</div>
+          <div class="m3-radio-desc" data-i18n="optRiskPartialDesc">Higher allocation in strong CRISIL AA-/+ &amp; PSU banks for maximum returns (weak banks stay ₹5L insured)</div>
+        </div>
+      </label>
+    </div>
+
+    <div class="risk-comparison-grid">
+      <div class="risk-comparison-card risk-safe-card">
+        <div class="risk-comp-title">🛡️ 100% DICGC Safe — Protection First</div>
+        <p>Your entire eligible deposit amount stays protected within the applicable <strong>₹5,00,000 DICGC insurance limit</strong> per ownership capacity per bank. Because individual banks are capped once insured capacity fills, you may not always earn the single highest available market interest rate.</p>
+      </div>
+      <div class="risk-comparison-card risk-partial-card">
+        <div class="risk-comp-title">📈 Partial Risk (Higher Returns) — Yield First</div>
+        <p>Allows larger deposits at top-rated CRISIL AA-/+ &amp; Public Sector banks to maximize overall returns. Any amount above the <strong>₹5,00,000 DICGC limit</strong> per capacity carries partial uninsured risk if a bank fails, while weaker banks (&lt; CRISIL AA- or GNPA &ge; 4%) remain strictly ₹5L-capped.</p>
+      </div>
     </div>
   </section>
 
@@ -604,8 +603,8 @@
 </div>
 
 <!-- SCRIPTS -->
-<script src="banks_data.js?v=20261207-34"></script>
-<script src="app.js?v=20261207-34"></script>
+<script src="banks_data.js?v=20261207-35"></script>
+<script src="app.js?v=20261207-35"></script>
 
 </body>
 </html>
