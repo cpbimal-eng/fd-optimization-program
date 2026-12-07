@@ -2584,33 +2584,35 @@ function initEventListeners() {
   const btnModalDownload = document.getElementById("btnModalDownload");
   const btnModalPrint = document.getElementById("btnModalPrint");
 
-  const chkReportDetailedToggle = document.getElementById("chkReportDetailedToggle");
-  const btnReportSimple = document.getElementById("btnReportSimple");
-  const btnReportDetailed = document.getElementById("btnReportDetailed");
-
   const setReportDetailMode = (mode) => {
     state.reportDetailMode = mode === "simple" ? "simple" : "detailed";
     const isDetailed = state.reportDetailMode === "detailed";
-    if (chkReportDetailedToggle) chkReportDetailedToggle.checked = isDetailed;
-    if (btnReportSimple) {
-      btnReportSimple.classList.toggle("active", !isDetailed);
-      btnReportSimple.setAttribute("aria-pressed", String(!isDetailed));
-    }
-    if (btnReportDetailed) {
-      btnReportDetailed.classList.toggle("active", isDetailed);
-      btnReportDetailed.setAttribute("aria-pressed", String(isDetailed));
-    }
+    document.querySelectorAll(".js-report-detailed-chk").forEach(chk => {
+      chk.checked = isDetailed;
+    });
+    document.querySelectorAll(".js-report-simple-btn").forEach(btn => {
+      btn.classList.toggle("active", !isDetailed);
+      btn.setAttribute("aria-pressed", String(!isDetailed));
+    });
+    document.querySelectorAll(".js-report-detailed-btn").forEach(btn => {
+      btn.classList.toggle("active", isDetailed);
+      btn.setAttribute("aria-pressed", String(isDetailed));
+    });
     if (state.analysisResults) {
       renderChecklistReport();
     }
   };
-  if (chkReportDetailedToggle) {
-    chkReportDetailedToggle.addEventListener("change", (e) => {
+  document.querySelectorAll(".js-report-detailed-chk").forEach(chk => {
+    chk.addEventListener("change", (e) => {
       setReportDetailMode(e.target.checked ? "detailed" : "simple");
     });
-  }
-  if (btnReportSimple) btnReportSimple.addEventListener("click", () => setReportDetailMode("simple"));
-  if (btnReportDetailed) btnReportDetailed.addEventListener("click", () => setReportDetailMode("detailed"));
+  });
+  document.querySelectorAll(".js-report-simple-btn").forEach(btn => {
+    btn.addEventListener("click", () => setReportDetailMode("simple"));
+  });
+  document.querySelectorAll(".js-report-detailed-btn").forEach(btn => {
+    btn.addEventListener("click", () => setReportDetailMode("detailed"));
+  });
 
   // Language Selectors (Opening Screen & Hero)
   const languageSelectModal = document.getElementById("languageSelectModal");
@@ -2689,10 +2691,15 @@ function initEventListeners() {
         if (radioRiskPartial) radioRiskPartial.checked = false;
         document.getElementById("labelRiskSafe")?.classList.add("active");
         document.getElementById("labelRiskPartial")?.classList.remove("active");
-        const chkRepDet = document.getElementById("chkReportDetailedToggle");
-        if (chkRepDet) chkRepDet.checked = true;
-        document.getElementById("btnReportSimple")?.classList.remove("active");
-        document.getElementById("btnReportDetailed")?.classList.add("active");
+        document.querySelectorAll(".js-report-detailed-chk").forEach(c => { c.checked = true; });
+        document.querySelectorAll(".js-report-simple-btn").forEach(b => {
+          b.classList.remove("active");
+          b.setAttribute("aria-pressed", "false");
+        });
+        document.querySelectorAll(".js-report-detailed-btn").forEach(b => {
+          b.classList.add("active");
+          b.setAttribute("aria-pressed", "true");
+        });
         if (radioOptionUpload) radioOptionUpload.checked = false;
         if (radioOptionManual) radioOptionManual.checked = false;
         document.getElementById("labelOptionUpload")?.classList.remove("active");

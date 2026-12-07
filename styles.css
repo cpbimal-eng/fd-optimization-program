@@ -2760,6 +2760,21 @@ table.rep-just-table tbody tr:nth-child(even) {
 }
 
 /* Simple vs Detailed Report Toggle Switch */
+.report-detail-pretoggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.report-detail-pretoggle-label {
+  font-size: 15.5px;
+  font-weight: 800;
+  color: var(--m3-primary);
+}
+
 .report-preview-header {
   display: flex;
   justify-content: space-between;
