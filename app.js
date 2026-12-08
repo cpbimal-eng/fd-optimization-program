@@ -2557,7 +2557,7 @@ function applyJumpMatchVisual(matchEl) {
   }
   matchEl.classList.add("is-jump-match");
   bankJumpHighlightName = matchEl.dataset.bank || "";
-  const topOffset = Math.max(0, matchEl.offsetTop - 36);
+  const topOffset = Math.max(0, matchEl.offsetTop - 6);
   listEl.scrollTo({ top: topOffset, behavior: "smooth" });
 }
 
@@ -5895,11 +5895,17 @@ function buildJustBankAndSafetyCells(allocs, fallbackBank, fallbackAmt, fallback
       safetyLines.push(
         `<div class="just-target-line"><strong>Capped ≤ ₹5L DICGC:</strong> Lower credit/ratio (${escapeHtml(strength.rating)}) restricted strictly within ₹5L/capacity.</div>`
       );
-    } else if (state.riskMode === "partial_risk" && entry.totalAmt > insuredCap) {
+    } else if (entry.totalAmt > insuredCap) {
       const uninsured = entry.totalAmt - insuredCap;
-      safetyLines.push(
-        `<div class="just-target-line"><strong>Partial Risk:</strong> ${formatInr(insuredCap)} DICGC-insured + ${formatInr(uninsured)} yield boost (${escapeHtml(strength.rating)}).</div>`
-      );
+      if (state.riskMode === "partial_risk") {
+        safetyLines.push(
+          `<div class="just-target-line"><strong>Partial Risk:</strong> ${formatInr(insuredCap)} DICGC-insured + ${formatInr(uninsured)} yield boost (${escapeHtml(strength.rating)}).</div>`
+        );
+      } else {
+        safetyLines.push(
+          `<div class="just-target-line"><strong>Above ₹5L DICGC Cap:</strong> ${formatInr(insuredCap)} DICGC-insured + ${formatInr(uninsured)} uninsured concentration (${state.bankSelectionMode === "selected" ? "select more banks to split further" : "exceeds insured limit"}).</div>`
+        );
+      }
     } else {
       safetyLines.push(
         `<div class="just-target-line"><strong>100% DICGC Safe:</strong> Fully covered within ${formatInr(insuredCap)} insurance limit (${entry.slotCount} capacity slot${entry.slotCount > 1 ? "s" : ""}).</div>`

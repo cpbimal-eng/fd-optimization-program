@@ -2744,6 +2744,7 @@ table.rep-crisil-table td.crisil-col-rating {
 }
 
 .selected-banks-list {
+  position: relative;
   max-height: 290px;
   overflow-y: auto;
   padding: 4px 0;

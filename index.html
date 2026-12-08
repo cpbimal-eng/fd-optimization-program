@@ -6,7 +6,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
-  <meta name="app-build" content="20261207-42">
+  <meta name="app-build" content="20261207-43">
   <title>FD Optimization Program - RBI &amp; DICGC Compliant</title>
   <script>
     (function () {
@@ -46,7 +46,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261207-42">
+  <link rel="stylesheet" href="styles.css?v=20261207-43">
   <!-- ExcelJS for standards-compliant .xlsx templates (row heights, formatting & OOXML data validations) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
   <!-- SheetJS with cell styling support for reading uploads & in-file matured annotations -->
@@ -356,25 +356,21 @@
         </div>
       </div>
 
-      <div class="strategy-cards-grid bank-mode-grid">
-        <label class="strategy-option-card active" id="labelBankModeUnlimited" for="radioBankModeUnlimited">
-          <div class="option-card-header">
-            <input type="radio" name="bankSelectionMode" id="radioBankModeUnlimited" value="unlimited" checked>
-            <div class="option-title-wrap">
-              <span class="option-title">🌐 Unlimited Banks</span>
-            </div>
+      <div class="m3-radio-segment" role="radiogroup" aria-label="FD Split Bank Selection">
+        <label class="m3-radio-card active" id="labelBankModeUnlimited" for="radioBankModeUnlimited">
+          <input type="radio" name="bankSelectionMode" id="radioBankModeUnlimited" value="unlimited" checked>
+          <div class="m3-radio-content">
+            <div class="m3-radio-title">🌐 Unlimited Banks</div>
+            <div class="m3-radio-desc">Considers all eligible RBI-scheduled banks for FD splitting &amp; bank concentration.</div>
           </div>
-          <div class="option-subtitle">Considers all eligible RBI-scheduled banks for FD splitting and bank concentration calculations.</div>
         </label>
 
-        <label class="strategy-option-card" id="labelBankModeSelected" for="radioBankModeSelected">
-          <div class="option-card-header">
-            <input type="radio" name="bankSelectionMode" id="radioBankModeSelected" value="selected">
-            <div class="option-title-wrap">
-              <span class="option-title">☑️ Selected Banks</span>
-            </div>
+        <label class="m3-radio-card" id="labelBankModeSelected" for="radioBankModeSelected">
+          <input type="radio" name="bankSelectionMode" id="radioBankModeSelected" value="selected">
+          <div class="m3-radio-content">
+            <div class="m3-radio-title">☑️ Selected Banks</div>
+            <div class="m3-radio-desc">Restricts FD splitting &amp; bank concentration strictly to banks you select below.</div>
           </div>
-          <div class="option-subtitle">Restricts FD splitting and bank concentration calculations strictly to the banks you select below.</div>
         </label>
       </div>
 
@@ -680,8 +676,8 @@
 </div>
 
 <!-- SCRIPTS -->
-<script src="banks_data.js?v=20261207-42"></script>
-<script src="app.js?v=20261207-42"></script>
+<script src="banks_data.js?v=20261207-43"></script>
+<script src="app.js?v=20261207-43"></script>
 
 </body>
 </html>
