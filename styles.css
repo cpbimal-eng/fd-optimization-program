@@ -3211,7 +3211,7 @@ table.rep-just-table tbody tr:nth-child(even) {
   }
 }
 
-@media (max-width: 767px) {
+@media screen and (max-width: 767px) {
   body {
     font-size: 16px;
     line-height: 1.6;
@@ -3219,10 +3219,193 @@ table.rep-just-table tbody tr:nth-child(even) {
   .rep-dicgc-grid,
   .rep-input-summary-grid,
   .risk-comparison-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .report-preview-frame .report-paper {
-    min-width: 720px;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    padding: 14px 12px;
+    box-sizing: border-box;
+    overflow-x: hidden;
+  }
+  .rep-brand-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    padding-bottom: 8px;
+    margin-bottom: 10px;
+  }
+  .rep-title {
+    font-size: 16.5px;
+    line-height: 1.3;
+    overflow-wrap: break-word;
+  }
+  .rep-subtitle,
+  .rep-banner-strip,
+  .rep-verify-heading,
+  .rep-footer {
+    font-size: 13px;
+    line-height: 1.45;
+    white-space: normal;
+    overflow-wrap: break-word;
+    max-width: 100%;
+  }
+  .rep-footer {
+    flex-direction: column;
+    gap: 4px;
+  }
+  .rep-section-header,
+  .rep-just-section-header {
+    flex-wrap: wrap;
+    gap: 4px 10px;
+  }
+  .rep-section-title,
+  .rep-section-meta,
+  .rep-just-section-title,
+  .rep-just-section-meta {
+    white-space: normal;
+    overflow-wrap: break-word;
+    font-size: 13.5px;
+    line-height: 1.4;
+  }
+  .report-paper table.rep-table,
+  .report-paper table.rep-just-table,
+  .report-paper table.rep-input-table {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  /* Quick Notes & Portfolio Rules mobile wrapping */
+  .rep-notes-box {
+    padding: 12px 12px;
+    margin-top: 12px;
+    max-width: 100%;
+    overflow-wrap: break-word;
+  }
+  .rep-notes-title {
+    font-size: 15.5px;
+    line-height: 1.35;
+    margin-bottom: 8px;
+  }
+  table.rep-notes-table,
+  table.rep-notes-table tbody,
+  table.rep-notes-table tr {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+  }
+  table.rep-notes-table tr {
+    padding: 6px 0;
+    border-bottom: 1px solid #E2E8F0;
+  }
+  table.rep-notes-table tr:last-child {
+    border-bottom: none;
+    padding-bottom: 2px;
+  }
+  table.rep-notes-table td {
+    display: block;
+    width: 100%;
+    padding: 1px 0;
+    font-size: 13.5px;
+    line-height: 1.5;
+    white-space: normal;
+    overflow-wrap: break-word;
+  }
+  table.rep-notes-table td.note-label {
+    width: 100%;
+    font-size: 13.5px;
+    margin-bottom: 2px;
+    color: #16325C;
+  }
+  .rep-safety-diff-box {
+    margin-top: 10px;
+    padding: 10px 11px;
+    font-size: 13px;
+    line-height: 1.5;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: break-word;
+  }
+  /* Understanding CRISIL Credit Ratings mobile wrapping */
+  .rep-crisil-box {
+    padding: 12px 12px;
+    margin-top: 12px;
+    max-width: 100%;
+    overflow-wrap: break-word;
+  }
+  .rep-crisil-title {
+    font-size: 15.5px;
+    line-height: 1.35;
+    margin-bottom: 6px;
+  }
+  .rep-crisil-intro {
+    font-size: 13.5px;
+    line-height: 1.5;
+    margin-bottom: 10px;
+    overflow-wrap: break-word;
+  }
+  table.rep-crisil-table {
+    width: 100%;
+    max-width: 100%;
+    table-layout: fixed;
+  }
+  table.rep-crisil-table th,
+  table.rep-crisil-table td {
+    padding: 8px 8px;
+    font-size: 13px;
+    line-height: 1.45;
+    white-space: normal;
+    overflow-wrap: break-word;
+    word-break: normal;
+  }
+  table.rep-crisil-table thead th:first-child,
+  table.rep-crisil-table td.crisil-col-rating {
+    width: 34%;
+    white-space: normal;
+    overflow-wrap: break-word;
+    font-size: 13px;
+  }
+  /* Understanding DICGC Deposit Insurance mobile wrapping */
+  .rep-dicgc-box {
+    padding: 12px 12px;
+    margin-top: 12px;
+    max-width: 100%;
+    overflow-wrap: break-word;
+  }
+  .rep-dicgc-title {
+    font-size: 15.5px;
+    line-height: 1.35;
+    margin-bottom: 6px;
+  }
+  .rep-dicgc-intro {
+    font-size: 13.5px;
+    line-height: 1.5;
+    margin-bottom: 10px;
+    overflow-wrap: break-word;
+  }
+  .rep-dicgc-card {
+    min-width: 0;
+    max-width: 100%;
+    padding: 10px 12px;
+    overflow-wrap: break-word;
+  }
+  .rep-dicgc-card-title {
+    font-size: 14px;
+    line-height: 1.35;
+    margin-bottom: 6px;
+    overflow-wrap: break-word;
+  }
+  .rep-dicgc-card ul {
+    padding-left: 18px;
+  }
+  .rep-dicgc-card li {
+    font-size: 13.5px;
+    line-height: 1.5;
+    margin-bottom: 6px;
+    overflow-wrap: break-word;
   }
   .app-container {
     padding: 10px 10px 48px 10px;
@@ -3410,8 +3593,9 @@ table.rep-just-table tbody tr:nth-child(even) {
     font-size: 15.5px !important;
   }
   .report-preview-frame {
-    padding: 8px;
+    padding: 6px;
     max-width: 100%;
+    overflow-x: hidden;
   }
   .prompt-box {
     font-size: 13.5px;

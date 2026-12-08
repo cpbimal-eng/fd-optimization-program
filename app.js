@@ -6399,7 +6399,7 @@ function getChecklistPdfSourceAndOptions() {
       logging: false,
       scrollX: 0,
       scrollY: 0,
-      windowWidth: pdfSource.scrollWidth || 1077
+      windowWidth: Math.max(1077, pdfSource.scrollWidth || 1077)
     },
     jsPDF: { unit: "mm", format: "a4", orientation: "landscape" },
     pagebreak: { mode: ["css", "legacy"], before: [".rep-page-break"], avoid: [".rep-row-group", ".rep-notes-box", "table.rep-just-table tr", ".rep-crisil-box", ".rep-dicgc-box", ".rep-section-header"] }
