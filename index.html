@@ -6,7 +6,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
-  <meta name="app-build" content="20261207-41">
+  <meta name="app-build" content="20261207-42">
   <title>FD Optimization Program - RBI &amp; DICGC Compliant</title>
   <script>
     (function () {
@@ -46,7 +46,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261207-41">
+  <link rel="stylesheet" href="styles.css?v=20261207-42">
   <!-- ExcelJS for standards-compliant .xlsx templates (row heights, formatting & OOXML data validations) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
   <!-- SheetJS with cell styling support for reading uploads & in-file matured annotations -->
@@ -346,6 +346,64 @@
         <p>Allows larger deposits at top-rated CRISIL AA-/+ &amp; Public Sector banks to maximize overall returns. Any amount above the <strong>₹5,00,000 DICGC limit</strong> per capacity carries partial uninsured risk if a bank fails, while weaker banks (&lt; CRISIL AA- or GNPA &ge; 4%) remain strictly ₹5L-capped.</p>
       </div>
     </div>
+
+    <!-- FD SPLIT - BANK SELECTION OPTIONS -->
+    <div class="bank-selection-section" id="bankSelectionSection">
+      <div class="bank-selection-header">
+        <div>
+          <div class="bank-selection-title">🏦 FD Split – Bank Selection</div>
+          <div class="bank-selection-sub">Choose whether FD splitting and bank concentration consider all eligible banks or only banks you select.</div>
+        </div>
+      </div>
+
+      <div class="strategy-cards-grid bank-mode-grid">
+        <label class="strategy-option-card active" id="labelBankModeUnlimited" for="radioBankModeUnlimited">
+          <div class="option-card-header">
+            <input type="radio" name="bankSelectionMode" id="radioBankModeUnlimited" value="unlimited" checked>
+            <div class="option-title-wrap">
+              <span class="option-title">🌐 Unlimited Banks</span>
+            </div>
+          </div>
+          <div class="option-subtitle">Considers all eligible RBI-scheduled banks for FD splitting and bank concentration calculations.</div>
+        </label>
+
+        <label class="strategy-option-card" id="labelBankModeSelected" for="radioBankModeSelected">
+          <div class="option-card-header">
+            <input type="radio" name="bankSelectionMode" id="radioBankModeSelected" value="selected">
+            <div class="option-title-wrap">
+              <span class="option-title">☑️ Selected Banks</span>
+            </div>
+          </div>
+          <div class="option-subtitle">Restricts FD splitting and bank concentration calculations strictly to the banks you select below.</div>
+        </label>
+      </div>
+
+      <div id="selectedBanksPanel" class="selected-banks-panel" style="display: none;">
+        <div class="selected-banks-topbar">
+          <div class="selected-banks-label-wrap">
+            <span class="selected-banks-label">Select Banks for FD Split &amp; Concentration</span>
+            <span id="selectedBanksBadge" class="selected-banks-badge">0 selected</span>
+          </div>
+          <button type="button" id="btnClearSelectedBanks" class="btn-clear-selected-banks" style="display: none;">Clear Selection</button>
+        </div>
+
+        <div class="selected-banks-dropdown" id="selectedBanksDropdown">
+          <button type="button" id="selectedBanksDropdownBtn" class="selected-banks-trigger" aria-haspopup="listbox" aria-expanded="false">
+            <span id="selectedBanksTriggerText" class="selected-banks-trigger-text">Select banks (type character to jump)...</span>
+            <span class="selected-banks-chevron" aria-hidden="true">▾</span>
+          </button>
+
+          <div id="selectedBanksDropdownMenu" class="selected-banks-menu" role="listbox" aria-multiselectable="true" tabindex="-1" style="display: none;">
+            <div class="selected-banks-jumpbar">
+              <input type="text" id="selectedBanksJumpInput" class="selected-banks-jump-input" placeholder="Type first letter(s) to jump (e.g. H, S, SBI)..." autocomplete="off" spellcheck="false" aria-label="Jump to bank by typing">
+              <span id="selectedBanksMenuCount" class="selected-banks-menu-count">0 / 44 selected</span>
+            </div>
+            <div id="selectedBanksList" class="selected-banks-list"></div>
+          </div>
+        </div>
+        <div class="selected-banks-hint">Checked banks move automatically to the top; unchecked banks return to alphabetical order.</div>
+      </div>
+    </div>
   </section>
 
   <!-- SUBMISSION ACTION BUTTON WITH LIVE VALIDATION -->
@@ -622,8 +680,8 @@
 </div>
 
 <!-- SCRIPTS -->
-<script src="banks_data.js?v=20261207-41"></script>
-<script src="app.js?v=20261207-41"></script>
+<script src="banks_data.js?v=20261207-42"></script>
+<script src="app.js?v=20261207-42"></script>
 
 </body>
 </html>

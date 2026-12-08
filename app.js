@@ -39,6 +39,8 @@ const state = {
   jointHolderCount: 2, // 2..5 max allowed holders when Joint Account is selected (defaults to 2)
   jointHolderNames: ["", "", "", "", ""], // Holder 1..5 actual names
   bankSplitLimit: "auto", // "auto" | "1" | "2" | "3" | "4" | "5"
+  bankSelectionMode: "unlimited", // "unlimited" | "selected"
+  selectedTargetBanks: [],
   riskMode: "safe", // "safe" (100% DICGC) | "partial_risk" (₹7.5L SFB / ₹9L Private / ∞ Public)
   reportDetailMode: "detailed", // "simple" | "detailed"
   executionDate: getTodayLocalIso(),
@@ -2485,6 +2487,321 @@ function getRankedTargetBanks(fdType = state.fdType) {
   return ranked;
 }
 
+function getSelectedBankSet() {
+  return new Set(
+    (Array.isArray(state.selectedTargetBanks) ? state.selectedTargetBanks : [])
+      .map(name => String(name || "").trim())
+      .filter(Boolean)
+  );
+}
+
+function getActiveTargetBanks(fdType = state.fdType) {
+  const ranked = getRankedTargetBanks(fdType);
+  if (state.bankSelectionMode !== "selected") {
+    return ranked;
+  }
+  const selectedSet = getSelectedBankSet();
+  return ranked.filter(b => selectedSet.has(b.bank));
+}
+
+let bankJumpHighlightName = "";
+let bankTypeaheadBuffer = "";
+let bankTypeaheadTimer = null;
+
+function setSelectedBanksDropdownOpen(isOpen) {
+  const dropdown = document.getElementById("selectedBanksDropdown");
+  const triggerBtn = document.getElementById("selectedBanksDropdownBtn");
+  const menu = document.getElementById("selectedBanksDropdownMenu");
+  if (!dropdown || !triggerBtn || !menu) return;
+  dropdown.classList.toggle("is-open", Boolean(isOpen));
+  menu.style.display = isOpen ? "block" : "none";
+  triggerBtn.setAttribute("aria-expanded", isOpen ? "true" : "false");
+}
+
+function updateSelectedBanksSummaryUi(totalAvailableCount) {
+  const selected = Array.from(getSelectedBankSet()).sort((a, b) => a.localeCompare(b));
+  const triggerText = document.getElementById("selectedBanksTriggerText");
+  const badgeEl = document.getElementById("selectedBanksBadge");
+  const countEl = document.getElementById("selectedBanksMenuCount");
+  const clearBtn = document.getElementById("btnClearSelectedBanks");
+
+  if (badgeEl) {
+    badgeEl.textContent = `${selected.length} selected`;
+  }
+  if (countEl) {
+    countEl.textContent = `${selected.length} / ${totalAvailableCount} selected`;
+  }
+  if (clearBtn) {
+    clearBtn.style.display = selected.length > 0 ? "inline-flex" : "none";
+  }
+  if (triggerText) {
+    if (selected.length === 0) {
+      triggerText.textContent = "Select banks (type character to jump)...";
+    } else if (selected.length <= 2) {
+      triggerText.textContent = selected.join(", ");
+    } else {
+      triggerText.textContent = `${selected.length} Banks Selected (${selected.slice(0, 2).join(", ")} +${selected.length - 2} more)`;
+    }
+  }
+}
+
+function applyJumpMatchVisual(matchEl) {
+  const listEl = document.getElementById("selectedBanksList");
+  if (!listEl) return;
+  listEl.querySelectorAll(".selected-bank-item.is-jump-match").forEach(el => {
+    el.classList.remove("is-jump-match");
+  });
+  if (!matchEl) {
+    bankJumpHighlightName = "";
+    return;
+  }
+  matchEl.classList.add("is-jump-match");
+  bankJumpHighlightName = matchEl.dataset.bank || "";
+  const topOffset = Math.max(0, matchEl.offsetTop - 36);
+  listEl.scrollTo({ top: topOffset, behavior: "smooth" });
+}
+
+function jumpToSelectedBankByQuery(rawQuery, cycleSameChar = false) {
+  const listEl = document.getElementById("selectedBanksList");
+  if (!listEl) return null;
+  const q = String(rawQuery || "").trim().toLowerCase();
+  const rows = Array.from(listEl.querySelectorAll(".selected-bank-item"));
+  if (!q || rows.length === 0) {
+    applyJumpMatchVisual(null);
+    return null;
+  }
+
+  let matchIdx = -1;
+  if (cycleSameChar && q.length === 1 && bankJumpHighlightName) {
+    const curIdx = rows.findIndex(r => r.dataset.bank === bankJumpHighlightName);
+    if (curIdx >= 0) {
+      matchIdx = rows.findIndex((r, idx) => idx > curIdx && (r.dataset.bank || "").toLowerCase().startsWith(q));
+    }
+  }
+  if (matchIdx < 0) {
+    matchIdx = rows.findIndex(r => (r.dataset.bank || "").toLowerCase().startsWith(q));
+  }
+  if (matchIdx < 0) {
+    matchIdx = rows.findIndex(r => (r.dataset.bank || "").toLowerCase().includes(q));
+  }
+
+  if (matchIdx >= 0) {
+    applyJumpMatchVisual(rows[matchIdx]);
+    return rows[matchIdx];
+  }
+  applyJumpMatchVisual(null);
+  return null;
+}
+
+function renderSelectedBanksDropdownList() {
+  const listEl = document.getElementById("selectedBanksList");
+  if (!listEl) return;
+
+  const allBanks = getLiveBankNamesAlphabetical();
+  const selectedSet = getSelectedBankSet();
+  const selectedBanks = allBanks.filter(b => selectedSet.has(b));
+  const unselectedBanks = allBanks.filter(b => !selectedSet.has(b));
+
+  const fragment = document.createDocumentFragment();
+  const buildBankRow = (bankName, isChecked) => {
+    const label = document.createElement("label");
+    label.className = `selected-bank-item${isChecked ? " is-selected" : ""}${bankJumpHighlightName === bankName ? " is-jump-match" : ""}`;
+    label.dataset.bank = bankName;
+    label.setAttribute("role", "option");
+    label.setAttribute("aria-selected", isChecked ? "true" : "false");
+
+    const nameSpan = document.createElement("span");
+    nameSpan.className = "selected-bank-name";
+    nameSpan.textContent = bankName;
+
+    const chk = document.createElement("input");
+    chk.type = "checkbox";
+    chk.className = "selected-bank-checkbox";
+    chk.value = bankName;
+    chk.checked = isChecked;
+    chk.setAttribute("aria-label", `Select ${bankName}`);
+
+    chk.addEventListener("change", () => {
+      toggleTargetBankSelection(bankName, chk.checked);
+    });
+
+    label.appendChild(nameSpan);
+    label.appendChild(chk);
+    return label;
+  };
+
+  if (selectedBanks.length > 0) {
+    const selHeader = document.createElement("div");
+    selHeader.className = "selected-banks-divider";
+    selHeader.textContent = `Selected (${selectedBanks.length}) — Moved to Top`;
+    fragment.appendChild(selHeader);
+    selectedBanks.forEach(bankName => fragment.appendChild(buildBankRow(bankName, true)));
+
+    if (unselectedBanks.length > 0) {
+      const remHeader = document.createElement("div");
+      remHeader.className = "selected-banks-divider";
+      remHeader.textContent = "Remaining Banks (Alphabetical A–Z)";
+      fragment.appendChild(remHeader);
+    }
+  }
+
+  unselectedBanks.forEach(bankName => fragment.appendChild(buildBankRow(bankName, false)));
+
+  const prevScrollTop = listEl.scrollTop;
+  listEl.innerHTML = "";
+  listEl.appendChild(fragment);
+  listEl.scrollTop = prevScrollTop;
+  updateSelectedBanksSummaryUi(allBanks.length);
+}
+
+function toggleTargetBankSelection(bankName, isSelected) {
+  const cleanName = String(bankName || "").trim();
+  if (!cleanName) return;
+  const selectedSet = getSelectedBankSet();
+  if (isSelected) {
+    selectedSet.add(cleanName);
+  } else {
+    selectedSet.delete(cleanName);
+  }
+  state.selectedTargetBanks = Array.from(selectedSet).sort((a, b) => a.localeCompare(b));
+  renderSelectedBanksDropdownList();
+  updateDynamicPrompt();
+  validateAllRequired();
+}
+
+function syncBankSelectionUi() {
+  const isSelectedMode = state.bankSelectionMode === "selected";
+  const radioUnlimited = document.getElementById("radioBankModeUnlimited");
+  const radioSelected = document.getElementById("radioBankModeSelected");
+  const lblUnlimited = document.getElementById("labelBankModeUnlimited");
+  const lblSelected = document.getElementById("labelBankModeSelected");
+  const panel = document.getElementById("selectedBanksPanel");
+
+  if (radioUnlimited) radioUnlimited.checked = !isSelectedMode;
+  if (radioSelected) radioSelected.checked = isSelectedMode;
+  if (lblUnlimited) lblUnlimited.classList.toggle("active", !isSelectedMode);
+  if (lblSelected) lblSelected.classList.toggle("active", isSelectedMode);
+  if (panel) panel.style.display = isSelectedMode ? "block" : "none";
+
+  if (!isSelectedMode) {
+    setSelectedBanksDropdownOpen(false);
+  } else {
+    renderSelectedBanksDropdownList();
+  }
+}
+
+function bindBankSelectionEvents() {
+  const radioUnlimited = document.getElementById("radioBankModeUnlimited");
+  const radioSelected = document.getElementById("radioBankModeSelected");
+  const dropdown = document.getElementById("selectedBanksDropdown");
+  const triggerBtn = document.getElementById("selectedBanksDropdownBtn");
+  const menu = document.getElementById("selectedBanksDropdownMenu");
+  const jumpInput = document.getElementById("selectedBanksJumpInput");
+  const clearBtn = document.getElementById("btnClearSelectedBanks");
+
+  const handleModeSwitch = (mode) => {
+    state.bankSelectionMode = mode === "selected" ? "selected" : "unlimited";
+    syncBankSelectionUi();
+    if (state.bankSelectionMode === "selected") {
+      setSelectedBanksDropdownOpen(true);
+    }
+    updateDynamicPrompt();
+    validateAllRequired();
+  };
+
+  if (radioUnlimited) {
+    radioUnlimited.addEventListener("change", () => {
+      if (radioUnlimited.checked) handleModeSwitch("unlimited");
+    });
+  }
+  if (radioSelected) {
+    radioSelected.addEventListener("change", () => {
+      if (radioSelected.checked) handleModeSwitch("selected");
+    });
+  }
+
+  if (triggerBtn && menu) {
+    triggerBtn.addEventListener("click", () => {
+      const opening = menu.style.display === "none";
+      if (opening) renderSelectedBanksDropdownList();
+      setSelectedBanksDropdownOpen(opening);
+    });
+  }
+
+  if (jumpInput) {
+    jumpInput.addEventListener("input", () => {
+      jumpToSelectedBankByQuery(jumpInput.value, false);
+    });
+    jumpInput.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        setSelectedBanksDropdownOpen(false);
+        triggerBtn?.focus();
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        const highlighted = document.querySelector("#selectedBanksList .selected-bank-item.is-jump-match")
+          || jumpToSelectedBankByQuery(jumpInput.value, false);
+        if (highlighted) {
+          const chk = highlighted.querySelector(".selected-bank-checkbox");
+          if (chk) toggleTargetBankSelection(highlighted.dataset.bank, !chk.checked);
+        }
+      }
+    });
+  }
+
+  const handleTypeaheadKey = (e) => {
+    if (e.target === jumpInput) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === "Escape") {
+      setSelectedBanksDropdownOpen(false);
+      triggerBtn?.focus();
+      return;
+    }
+    if (e.key && e.key.length === 1 && /[a-z0-9]/i.test(e.key)) {
+      e.preventDefault();
+      if (menu && menu.style.display === "none") {
+        renderSelectedBanksDropdownList();
+        setSelectedBanksDropdownOpen(true);
+      }
+      const ch = e.key.toLowerCase();
+      const cycleSame = bankTypeaheadBuffer === ch;
+      bankTypeaheadBuffer = cycleSame ? ch : (bankTypeaheadBuffer + ch);
+      clearTimeout(bankTypeaheadTimer);
+      bankTypeaheadTimer = setTimeout(() => { bankTypeaheadBuffer = ""; }, 900);
+      if (jumpInput) jumpInput.value = bankTypeaheadBuffer;
+      const matched = jumpToSelectedBankByQuery(bankTypeaheadBuffer, cycleSame);
+      if (!matched && !cycleSame) {
+        bankTypeaheadBuffer = ch;
+        if (jumpInput) jumpInput.value = ch;
+        jumpToSelectedBankByQuery(ch, false);
+      }
+    }
+  };
+
+  if (triggerBtn) triggerBtn.addEventListener("keydown", handleTypeaheadKey);
+  if (menu) menu.addEventListener("keydown", handleTypeaheadKey);
+
+  if (clearBtn) {
+    clearBtn.addEventListener("click", () => {
+      state.selectedTargetBanks = [];
+      bankJumpHighlightName = "";
+      if (jumpInput) jumpInput.value = "";
+      renderSelectedBanksDropdownList();
+      updateDynamicPrompt();
+      validateAllRequired();
+    });
+  }
+
+  document.addEventListener("click", (e) => {
+    if (!dropdown || !menu || menu.style.display === "none") return;
+    if (!e.target || !e.target.isConnected) return;
+    if (!dropdown.contains(e.target)) {
+      setSelectedBanksDropdownOpen(false);
+    }
+  });
+
+  syncBankSelectionUi();
+}
+
 function getBankDropdownOptions(selectedBank) {
   const bankNames = getLiveBankNamesAlphabetical();
   let options = `<option value="" ${!selectedBank ? "selected disabled" : ""}>-- Select Bank --</option>`;
@@ -2673,6 +2990,8 @@ function initEventListeners() {
         state.jointHolderCount = 2;
         state.jointHolderNames = ["", "", "", "", ""];
         state.bankSplitLimit = "auto";
+        state.bankSelectionMode = "unlimited";
+        state.selectedTargetBanks = [];
         state.riskMode = "safe";
         state.reportDetailMode = "detailed";
         state.inputMode = "";
@@ -2691,6 +3010,7 @@ function initEventListeners() {
         if (radioRiskPartial) radioRiskPartial.checked = false;
         document.getElementById("labelRiskSafe")?.classList.add("active");
         document.getElementById("labelRiskPartial")?.classList.remove("active");
+        syncBankSelectionUi();
         document.querySelectorAll(".js-report-detailed-chk").forEach(c => { c.checked = true; });
         document.querySelectorAll(".js-report-simple-btn").forEach(b => {
           b.classList.remove("active");
@@ -2807,6 +3127,8 @@ function initEventListeners() {
       if (radioRiskPartial.checked) handleRiskModeChange("partial_risk");
     });
   }
+
+  bindBankSelectionEvents();
 
   // Bottom Slim Calculation Rules Accordion
   if (promptToggleHeader) {
@@ -3347,13 +3669,18 @@ function updateDynamicPrompt() {
   if (!promptBox) return;
 
   const activeCategory = state.fdType || "senior citizen FD";
-  const ranked = getRankedTargetBanks(activeCategory).slice(0, 5);
+  const activeBanks = getActiveTargetBanks(activeCategory);
+  const ranked = activeBanks.slice(0, 5);
+  const bankScopeLine = state.bankSelectionMode === "selected"
+    ? `Selected Banks Only (${activeBanks.length} bank${activeBanks.length === 1 ? "" : "s"} selected; unselected banks excluded from FD splitting & concentration)`
+    : "Unlimited Banks (All eligible RBI-scheduled banks included in FD splitting & concentration)";
   promptBox.textContent = `# RBI Optimization Rules (${state.fdType ? state.fdType.toUpperCase() : "SELECT CATEGORY"})
 Account Mode: ${state.accountMode === "joint" ? `Joint Account (up to ${state.jointHolderCount || 2} holders)` : (state.accountMode === "single" ? "Single Account Only" : "Not selected")}
-Bank Selection: Top RBI-scheduled banks prioritized strictly by highest FD interest rate (performance), with Financial Strength (CRISIL Rating, CAR %, GNPA %) as tie-breaker.
+Bank Selection Mode: ${bankScopeLine}
+Bank Ranking: Eligible banks prioritized strictly by highest FD interest rate (performance), with Financial Strength (CRISIL Rating, CAR %, GNPA %) as tie-breaker.
 
 Top Eligible Banks Right Now:
-${ranked.map((b, i) => `${i + 1}. ${b.bank} (${(b.rate * 100).toFixed(2)}%)`).join("\n")}
+${ranked.length > 0 ? ranked.map((b, i) => `${i + 1}. ${b.bank} (${(b.rate * 100).toFixed(2)}%)`).join("\n") : "No banks selected yet — select at least 1 bank under Selected Banks."}
 
 Break & Move Rule: Only break existing active FDs when Net Pre-Tax Gain >= ₹1,500 after premature exit penalty.
 ${state.riskMode === "partial_risk"
@@ -4674,6 +5001,9 @@ function validateAllRequired(skipAutoSync = false) {
 
   const todayIso = getTodayLocalIso();
   if (step1Valid) {
+    if (state.bankSelectionMode === "selected" && getSelectedBankSet().size === 0) {
+      errors.push("Select at least 1 bank under 'Selected Banks' in Step 3, or switch to 'Unlimited Banks'.");
+    }
     if (!state.inputMode) {
       errors.push("Choose 'Upload Excel File' or 'Enter Directly In-App' in Section 2.");
     } else if (state.inputMode === "upload") {
@@ -5093,7 +5423,13 @@ function getDynamicDicgcSplit(
 
 function runOptimization() {
   const execDate = new Date(state.executionDate);
-  const rankedBanks = getRankedTargetBanks(state.fdType);
+  const rankedBanks = getActiveTargetBanks(state.fdType);
+  if (!rankedBanks || rankedBanks.length === 0) {
+    state.analysisResults = null;
+    const resSec = document.getElementById("resultsSection");
+    if (resSec) resSec.style.display = "none";
+    return;
+  }
 
   const sec1Matured = [];
   const sec2BreakMove = [];
@@ -5277,7 +5613,10 @@ function runOptimization() {
 
   // Portfolio-wide DICGC limit check across all committed bank-capacity buckets
   let cumulativeUninsured = 0;
-  Object.values(dicgcUsed).forEach(amt => {
+  const selectedScopeSet = state.bankSelectionMode === "selected" ? getSelectedBankSet() : null;
+  Object.entries(dicgcUsed).forEach(([slotBankKey, amt]) => {
+    const bankName = slotBankKey.includes("::") ? slotBankKey.split("::").slice(1).join("::") : slotBankKey;
+    if (selectedScopeSet && !selectedScopeSet.has(bankName)) return;
     if (amt > 500000) cumulativeUninsured += (amt - 500000);
   });
   totalUninsured = Math.max(totalUninsured, cumulativeUninsured);
@@ -5330,7 +5669,10 @@ function updateAnalysisSummaryCards() {
       ? `${t("optJointTitle")} (${Math.max(1, actualJointNames.length || 1)} Holder${(actualJointNames.length || 1) > 1 ? "s" : ""})`
       : t("optSingleTitle");
     const riskLabel = state.riskMode === "partial_risk" ? t("optRiskPartialTitle") : t("optRiskSafeTitle");
-    resSub.textContent = `${modeLabel} • ${riskLabel}`;
+    const bankScopeLabel = state.bankSelectionMode === "selected"
+      ? `Selected Banks (${getSelectedBankSet().size})`
+      : "Unlimited Banks";
+    resSub.textContent = `${modeLabel} • ${riskLabel} • ${bankScopeLabel}`;
   }
 }
 
@@ -5802,6 +6144,10 @@ function renderChecklistReport() {
   const riskModeSummaryText = state.riskMode === "partial_risk"
     ? "Partial Risk (Higher Returns)"
     : "100% DICGC Safe";
+  const selectedScopeList = Array.from(getSelectedBankSet()).sort((a, b) => a.localeCompare(b));
+  const bankScopeSummaryText = state.bankSelectionMode === "selected"
+    ? `Selected Banks (${selectedScopeList.length}: ${selectedScopeList.join(", ")})`
+    : "Unlimited Banks (All Eligible RBI Banks)";
 
   const notesHtml = isSimpleReport ? "" : `
     <div class="rep-notes-box">
@@ -5878,6 +6224,7 @@ function renderChecklistReport() {
         <div class="rep-input-summary-item"><strong>Account Holding:</strong> ${escapeHtml(isJointAccount ? `Joint Account (${processedHoldersCount || 1} Holder Name${processedHoldersCount === 1 ? "" : "s"} Processed)` : "Single Account")}</div>
         <div class="rep-input-summary-item"><strong>Account Holder(s):</strong> ${escapeHtml(actualAccountNames.length > 0 ? actualAccountNames.join(", ") : "Not Specified")}</div>
         <div class="rep-input-summary-item"><strong>Safety Preference:</strong> ${escapeHtml(riskModeSummaryText)}</div>
+        <div class="rep-input-summary-item"><strong>Bank Selection:</strong> ${escapeHtml(bankScopeSummaryText)}</div>
         <div class="rep-input-summary-item"><strong>Evaluation Date:</strong> ${escapeHtml(formatIsoToDdmmyyyy(state.executionDate))}</div>
       </div>
 
