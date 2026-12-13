@@ -39,7 +39,8 @@ const state = {
   jointHolderCount: 2, // 2..5 max allowed holders when Joint Account is selected (defaults to 2)
   jointHolderNames: ["", "", "", "", ""], // Holder 1..5 actual names
   bankSplitLimit: "auto", // "auto" | "1" | "2" | "3" | "4" | "5"
-  bankSelectionMode: "unlimited", // "unlimited" | "selected"
+  bankSelectionMode: "unlimited", // "unlimited" (All Banks) | "selected"
+  bankFilterMode: "include", // "include" (only checked) | "exclude" (only unchecked)
   selectedTargetBanks: [],
   riskMode: "safe", // "safe" (100% DICGC) | "partial_risk" (₹7.5L SFB / ₹9L Private / ∞ Public)
   reportDetailMode: "detailed", // "simple" | "detailed"
@@ -2500,8 +2501,11 @@ function getActiveTargetBanks(fdType = state.fdType) {
   if (state.bankSelectionMode !== "selected") {
     return ranked;
   }
-  const selectedSet = getSelectedBankSet();
-  return ranked.filter(b => selectedSet.has(b.bank));
+  const checkedSet = getSelectedBankSet();
+  if (state.bankFilterMode === "exclude") {
+    return ranked.filter(b => !checkedSet.has(b.bank));
+  }
+  return ranked.filter(b => checkedSet.has(b.bank));
 }
 
 let bankJumpHighlightName = "";
@@ -2520,28 +2524,64 @@ function setSelectedBanksDropdownOpen(isOpen) {
 
 function updateSelectedBanksSummaryUi(totalAvailableCount) {
   const selected = Array.from(getSelectedBankSet()).sort((a, b) => a.localeCompare(b));
+  const isExcludeMode = state.bankFilterMode === "exclude";
+  const activeCount = isExcludeMode
+    ? Math.max(0, totalAvailableCount - selected.length)
+    : selected.length;
+
+  const chkFilter = document.getElementById("chkExcludeBanksToggle");
+  const btnInclude = document.getElementById("btnIncludedBanks");
+  const btnExclude = document.getElementById("btnExcludedBanks");
   const triggerText = document.getElementById("selectedBanksTriggerText");
   const badgeEl = document.getElementById("selectedBanksBadge");
   const countEl = document.getElementById("selectedBanksMenuCount");
   const clearBtn = document.getElementById("btnClearSelectedBanks");
+  const hintEl = document.getElementById("selectedBanksHint");
+
+  if (chkFilter) chkFilter.checked = isExcludeMode;
+  if (btnInclude) {
+    btnInclude.classList.toggle("active", !isExcludeMode);
+    btnInclude.setAttribute("aria-pressed", String(!isExcludeMode));
+  }
+  if (btnExclude) {
+    btnExclude.classList.toggle("active", isExcludeMode);
+    btnExclude.setAttribute("aria-pressed", String(isExcludeMode));
+  }
 
   if (badgeEl) {
-    badgeEl.textContent = `${selected.length} selected`;
+    badgeEl.textContent = isExcludeMode
+      ? `${selected.length} excluded • ${activeCount} active`
+      : `${selected.length} included`;
   }
   if (countEl) {
-    countEl.textContent = `${selected.length} / ${totalAvailableCount} selected`;
+    countEl.textContent = isExcludeMode
+      ? `${selected.length} excluded / ${totalAvailableCount}`
+      : `${selected.length} / ${totalAvailableCount} selected`;
   }
   if (clearBtn) {
     clearBtn.style.display = selected.length > 0 ? "inline-flex" : "none";
   }
   if (triggerText) {
-    if (selected.length === 0) {
-      triggerText.textContent = "Select banks (type character to jump)...";
+    if (isExcludeMode) {
+      if (selected.length === 0) {
+        triggerText.textContent = `No banks excluded (all ${totalAvailableCount} banks active)`;
+      } else if (selected.length <= 2) {
+        triggerText.textContent = `Excluded: ${selected.join(", ")} (${activeCount} active)`;
+      } else {
+        triggerText.textContent = `Excluded (${selected.length}): ${selected.slice(0, 2).join(", ")} +${selected.length - 2} more (${activeCount} active)`;
+      }
+    } else if (selected.length === 0) {
+      triggerText.textContent = "Select banks to include (type character to jump)...";
     } else if (selected.length <= 2) {
-      triggerText.textContent = selected.join(", ");
+      triggerText.textContent = `Included: ${selected.join(", ")}`;
     } else {
-      triggerText.textContent = `${selected.length} Banks Selected (${selected.slice(0, 2).join(", ")} +${selected.length - 2} more)`;
+      triggerText.textContent = `Included (${selected.length}): ${selected.slice(0, 2).join(", ")} +${selected.length - 2} more`;
     }
+  }
+  if (hintEl) {
+    hintEl.textContent = isExcludeMode
+      ? "Excluded Banks: checked banks are excluded; only unchecked banks are processed. Checked banks move automatically to the top; unchecked banks return to alphabetical order."
+      : "Included Banks: only checked banks are processed. Checked banks move automatically to the top; unchecked banks return to alphabetical order.";
   }
 }
 
@@ -2683,6 +2723,7 @@ function syncBankSelectionUi() {
   if (lblSelected) lblSelected.classList.toggle("active", isSelectedMode);
   if (panel) panel.style.display = isSelectedMode ? "block" : "none";
 
+  updateSelectedBanksSummaryUi(getLiveBankNamesAlphabetical().length);
   if (!isSelectedMode) {
     setSelectedBanksDropdownOpen(false);
   } else {
@@ -2693,6 +2734,9 @@ function syncBankSelectionUi() {
 function bindBankSelectionEvents() {
   const radioUnlimited = document.getElementById("radioBankModeUnlimited");
   const radioSelected = document.getElementById("radioBankModeSelected");
+  const chkExcludeToggle = document.getElementById("chkExcludeBanksToggle");
+  const btnIncludeBanks = document.getElementById("btnIncludedBanks");
+  const btnExcludeBanks = document.getElementById("btnExcludedBanks");
   const dropdown = document.getElementById("selectedBanksDropdown");
   const triggerBtn = document.getElementById("selectedBanksDropdownBtn");
   const menu = document.getElementById("selectedBanksDropdownMenu");
@@ -2708,6 +2752,25 @@ function bindBankSelectionEvents() {
     updateDynamicPrompt();
     validateAllRequired();
   };
+
+  const setBankFilterMode = (filterMode) => {
+    state.bankFilterMode = filterMode === "exclude" ? "exclude" : "include";
+    updateSelectedBanksSummaryUi(getLiveBankNamesAlphabetical().length);
+    updateDynamicPrompt();
+    validateAllRequired();
+  };
+
+  if (chkExcludeToggle) {
+    chkExcludeToggle.addEventListener("change", () => {
+      setBankFilterMode(chkExcludeToggle.checked ? "exclude" : "include");
+    });
+  }
+  if (btnIncludeBanks) {
+    btnIncludeBanks.addEventListener("click", () => setBankFilterMode("include"));
+  }
+  if (btnExcludeBanks) {
+    btnExcludeBanks.addEventListener("click", () => setBankFilterMode("exclude"));
+  }
 
   if (radioUnlimited) {
     radioUnlimited.addEventListener("change", () => {
@@ -2991,6 +3054,7 @@ function initEventListeners() {
         state.jointHolderNames = ["", "", "", "", ""];
         state.bankSplitLimit = "auto";
         state.bankSelectionMode = "unlimited";
+        state.bankFilterMode = "include";
         state.selectedTargetBanks = [];
         state.riskMode = "safe";
         state.reportDetailMode = "detailed";
@@ -3672,15 +3736,17 @@ function updateDynamicPrompt() {
   const activeBanks = getActiveTargetBanks(activeCategory);
   const ranked = activeBanks.slice(0, 5);
   const bankScopeLine = state.bankSelectionMode === "selected"
-    ? `Selected Banks Only (${activeBanks.length} bank${activeBanks.length === 1 ? "" : "s"} selected; unselected banks excluded from FD splitting & concentration)`
-    : "Unlimited Banks (All eligible RBI-scheduled banks included in FD splitting & concentration)";
+    ? (state.bankFilterMode === "exclude"
+      ? `Selected Banks — Excluded Banks Mode (${getSelectedBankSet().size} excluded; ${activeBanks.length} remaining bank${activeBanks.length === 1 ? "" : "s"} included in FD splitting & concentration)`
+      : `Selected Banks — Included Banks Mode (${activeBanks.length} bank${activeBanks.length === 1 ? "" : "s"} selected; unselected banks excluded from FD splitting & concentration)`)
+    : "All Banks (All eligible RBI-scheduled banks included in FD splitting & concentration)";
   promptBox.textContent = `# RBI Optimization Rules (${state.fdType ? state.fdType.toUpperCase() : "SELECT CATEGORY"})
 Account Mode: ${state.accountMode === "joint" ? `Joint Account (up to ${state.jointHolderCount || 2} holders)` : (state.accountMode === "single" ? "Single Account Only" : "Not selected")}
 Bank Selection Mode: ${bankScopeLine}
 Bank Ranking: Eligible banks prioritized strictly by highest FD interest rate (performance), with Financial Strength (CRISIL Rating, CAR %, GNPA %) as tie-breaker.
 
 Top Eligible Banks Right Now:
-${ranked.length > 0 ? ranked.map((b, i) => `${i + 1}. ${b.bank} (${(b.rate * 100).toFixed(2)}%)`).join("\n") : "No banks selected yet — select at least 1 bank under Selected Banks."}
+${ranked.length > 0 ? ranked.map((b, i) => `${i + 1}. ${b.bank} (${(b.rate * 100).toFixed(2)}%)`).join("\n") : (state.bankFilterMode === "exclude" ? "All banks are excluded — uncheck at least 1 bank under Excluded Banks." : "No banks selected yet — select at least 1 bank under Included Banks.")}
 
 Break & Move Rule: Only break existing active FDs when Net Pre-Tax Gain >= ₹1,500 after premature exit penalty.
 ${state.riskMode === "partial_risk"
@@ -5001,8 +5067,14 @@ function validateAllRequired(skipAutoSync = false) {
 
   const todayIso = getTodayLocalIso();
   if (step1Valid) {
-    if (state.bankSelectionMode === "selected" && getSelectedBankSet().size === 0) {
-      errors.push("Select at least 1 bank under 'Selected Banks' in Step 3, or switch to 'Unlimited Banks'.");
+    if (state.bankSelectionMode === "selected") {
+      if (state.bankFilterMode === "exclude") {
+        if (getActiveTargetBanks(state.fdType || "senior citizen FD").length === 0) {
+          errors.push("All banks are excluded. Uncheck at least 1 bank under 'Selected Banks' -> 'Excluded Banks' in Step 3, or switch to 'All Banks'.");
+        }
+      } else if (getSelectedBankSet().size === 0) {
+        errors.push("Select at least 1 bank under 'Selected Banks' -> 'Included Banks' in Step 3, or switch to 'All Banks'.");
+      }
     }
     if (!state.inputMode) {
       errors.push("Choose 'Upload Excel File' or 'Enter Directly In-App' in Section 2.");
@@ -5613,10 +5685,10 @@ function runOptimization() {
 
   // Portfolio-wide DICGC limit check across all committed bank-capacity buckets
   let cumulativeUninsured = 0;
-  const selectedScopeSet = state.bankSelectionMode === "selected" ? getSelectedBankSet() : null;
+  const activeScopeSet = state.bankSelectionMode === "selected" ? new Set(rankedBanks.map(b => b.bank)) : null;
   Object.entries(dicgcUsed).forEach(([slotBankKey, amt]) => {
     const bankName = slotBankKey.includes("::") ? slotBankKey.split("::").slice(1).join("::") : slotBankKey;
-    if (selectedScopeSet && !selectedScopeSet.has(bankName)) return;
+    if (activeScopeSet && !activeScopeSet.has(bankName)) return;
     if (amt > 500000) cumulativeUninsured += (amt - 500000);
   });
   totalUninsured = Math.max(totalUninsured, cumulativeUninsured);
@@ -5670,8 +5742,10 @@ function updateAnalysisSummaryCards() {
       : t("optSingleTitle");
     const riskLabel = state.riskMode === "partial_risk" ? t("optRiskPartialTitle") : t("optRiskSafeTitle");
     const bankScopeLabel = state.bankSelectionMode === "selected"
-      ? `Selected Banks (${getSelectedBankSet().size})`
-      : "Unlimited Banks";
+      ? (state.bankFilterMode === "exclude"
+        ? `Excluded Banks (${getSelectedBankSet().size} excluded • ${getActiveTargetBanks(state.fdType).length} active)`
+        : `Included Banks (${getSelectedBankSet().size})`)
+      : "All Banks";
     resSub.textContent = `${modeLabel} • ${riskLabel} • ${bankScopeLabel}`;
   }
 }
@@ -5903,7 +5977,7 @@ function buildJustBankAndSafetyCells(allocs, fallbackBank, fallbackAmt, fallback
         );
       } else {
         safetyLines.push(
-          `<div class="just-target-line"><strong>Above ₹5L DICGC Cap:</strong> ${formatInr(insuredCap)} DICGC-insured + ${formatInr(uninsured)} uninsured concentration (${state.bankSelectionMode === "selected" ? "select more banks to split further" : "exceeds insured limit"}).</div>`
+          `<div class="just-target-line"><strong>Above ₹5L DICGC Cap:</strong> ${formatInr(insuredCap)} DICGC-insured + ${formatInr(uninsured)} uninsured concentration (${state.bankSelectionMode === "selected" ? (state.bankFilterMode === "exclude" ? "uncheck excluded banks to split further" : "select more banks to split further") : "exceeds insured limit"}).</div>`
         );
       }
     } else {
@@ -6151,9 +6225,12 @@ function renderChecklistReport() {
     ? "Partial Risk (Higher Returns)"
     : "100% DICGC Safe";
   const selectedScopeList = Array.from(getSelectedBankSet()).sort((a, b) => a.localeCompare(b));
+  const activeFilteredCount = state.bankSelectionMode === "selected" ? getActiveTargetBanks(state.fdType).length : 0;
   const bankScopeSummaryText = state.bankSelectionMode === "selected"
-    ? `Selected Banks (${selectedScopeList.length}: ${selectedScopeList.join(", ")})`
-    : "Unlimited Banks (All Eligible RBI Banks)";
+    ? (state.bankFilterMode === "exclude"
+      ? `Selected Banks — Excluded (${selectedScopeList.length}${selectedScopeList.length > 0 ? `: ${selectedScopeList.join(", ")}` : ""}; ${activeFilteredCount} remaining banks processed)`
+      : `Selected Banks — Included (${selectedScopeList.length}: ${selectedScopeList.join(", ")})`)
+    : "All Banks (All Eligible RBI Banks)";
 
   const notesHtml = isSimpleReport ? "" : `
     <div class="rep-notes-box">
@@ -6399,7 +6476,7 @@ function getChecklistPdfSourceAndOptions() {
       logging: false,
       scrollX: 0,
       scrollY: 0,
-      windowWidth: Math.max(1077, pdfSource.scrollWidth || 1077)
+      windowWidth: pdfSource.scrollWidth || 1077
     },
     jsPDF: { unit: "mm", format: "a4", orientation: "landscape" },
     pagebreak: { mode: ["css", "legacy"], before: [".rep-page-break"], avoid: [".rep-row-group", ".rep-notes-box", "table.rep-just-table tr", ".rep-crisil-box", ".rep-dicgc-box", ".rep-section-header"] }

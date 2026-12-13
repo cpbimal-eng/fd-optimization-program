@@ -6,7 +6,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
-  <meta name="app-build" content="20261207-44">
+  <meta name="app-build" content="20261207-45">
   <title>FD Optimization Program - RBI &amp; DICGC Compliant</title>
   <script>
     (function () {
@@ -46,7 +46,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261207-44">
+  <link rel="stylesheet" href="styles.css?v=20261207-45">
   <!-- ExcelJS for standards-compliant .xlsx templates (row heights, formatting & OOXML data validations) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
   <!-- SheetJS with cell styling support for reading uploads & in-file matured annotations -->
@@ -360,7 +360,7 @@
         <label class="m3-radio-card active" id="labelBankModeUnlimited" for="radioBankModeUnlimited">
           <input type="radio" name="bankSelectionMode" id="radioBankModeUnlimited" value="unlimited" checked>
           <div class="m3-radio-content">
-            <div class="m3-radio-title">🌐 Unlimited Banks</div>
+            <div class="m3-radio-title">🌐 All Banks</div>
             <div class="m3-radio-desc">Considers all eligible RBI-scheduled banks for FD splitting &amp; bank concentration.</div>
           </div>
         </label>
@@ -375,10 +375,22 @@
       </div>
 
       <div id="selectedBanksPanel" class="selected-banks-panel" style="display: none;">
+        <div class="bank-filter-switch-row">
+          <span class="bank-filter-switch-label">Bank Filter Mode:</span>
+          <div class="report-detail-switch-wrap bank-filter-switch-wrap" id="bankFilterSwitchWrap" role="group" aria-label="Included Banks or Excluded Banks">
+            <button type="button" class="report-detail-switch-btn active" id="btnIncludedBanks" aria-pressed="true">Included Banks</button>
+            <label class="report-switch-slider-lbl" title="Switch between Included Banks and Excluded Banks">
+              <input type="checkbox" id="chkExcludeBanksToggle" aria-label="Toggle Included Banks or Excluded Banks">
+              <span class="report-switch-track"><span class="report-switch-thumb"></span></span>
+            </label>
+            <button type="button" class="report-detail-switch-btn" id="btnExcludedBanks" aria-pressed="false">Excluded Banks</button>
+          </div>
+        </div>
+
         <div class="selected-banks-topbar">
           <div class="selected-banks-label-wrap">
             <span class="selected-banks-label">Select Banks for FD Split &amp; Concentration</span>
-            <span id="selectedBanksBadge" class="selected-banks-badge">0 selected</span>
+            <span id="selectedBanksBadge" class="selected-banks-badge">0 included</span>
           </div>
           <button type="button" id="btnClearSelectedBanks" class="btn-clear-selected-banks" style="display: none;">Clear Selection</button>
         </div>
@@ -397,7 +409,7 @@
             <div id="selectedBanksList" class="selected-banks-list"></div>
           </div>
         </div>
-        <div class="selected-banks-hint">Checked banks move automatically to the top; unchecked banks return to alphabetical order.</div>
+        <div id="selectedBanksHint" class="selected-banks-hint">Included Banks: only checked banks are processed. Checked banks move automatically to the top; unchecked banks return to alphabetical order.</div>
       </div>
     </div>
   </section>
@@ -676,8 +688,8 @@
 </div>
 
 <!-- SCRIPTS -->
-<script src="banks_data.js?v=20261207-44"></script>
-<script src="app.js?v=20261207-44"></script>
+<script src="banks_data.js?v=20261207-45"></script>
+<script src="app.js?v=20261207-45"></script>
 
 </body>
 </html>
