@@ -464,10 +464,10 @@ function initDatabase() {
       );
     `);
 
-    // Seed default 44 banks if empty
+    // Seed initial 30 Top RBI-scheduled banks (10 Public, 10 Private, 10 Small Finance) if empty
     const count = db.prepare('SELECT COUNT(*) as count FROM rbi_banks').get().count;
     if (count === 0) {
-      console.log('Seeding initial 44 RBI-scheduled banks into SQLite...');
+      console.log('Seeding initial 30 Top RBI-scheduled banks into SQLite...');
       try {
         const { syncDatabase } = require('./sync_rates');
         const result = syncDatabase(DB_PATH);

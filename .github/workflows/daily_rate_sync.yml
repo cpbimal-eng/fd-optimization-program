@@ -1,4 +1,4 @@
-name: Daily RBI 44-Bank Rate Recalibration
+name: Daily RBI Top-30 Bank Rate & Performance Recalibration
 
 on:
   schedule:
@@ -44,7 +44,7 @@ jobs:
         run: |
           rm -rf /tmp/pw-cache .sync-cache last_sync_status.json
 
-      - name: 🔄 Verify & Sync 44 RBI Banks (Rates & Penalties)
+      - name: 🔄 Verify RBI Bank Pool & Dynamically Select Top 30 (10 Public, 10 Private, 10 SFB)
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           SMTP_HOST: ${{ secrets.SMTP_HOST }}
@@ -65,9 +65,9 @@ jobs:
         run: |
           git config --local user.email "action@github.com"
           git config --local user.name "RBI Daily Auto-Sync Bot"
-          git add banks_data.js
+          git add banks_data.js banks_pool.json
           if ! git diff --staged --quiet; then
-            git commit -m "Automated 2:00 AM RBI Rate Refresh [skip ci]"
+            git commit -m "Automated 2:00 AM RBI Top-30 Rate & Performance Refresh [skip ci]"
             git pull --rebase origin main || true
             git push
             gh api -X POST "repos/${{ github.repository }}/pages/builds" || true
@@ -75,6 +75,6 @@ jobs:
             echo "No changes to banks_data.js"
           fi
 
-      - name: ✅ Enforce 100% (44/44) Bank Verification Gate
+      - name: ✅ Enforce 100% (30/30) Top-10-per-Category Verification Gate
         run: |
-          node -e "const s=require('./last_sync_status.json'); console.log('Verified:', s.verifiedCount + '/' + s.totalBanks); if(!s.all44Successful){ console.error('Failed banks:', JSON.stringify(s.failedBanks, null, 2)); process.exit(1); }"
+          node -e "const s=require('./last_sync_status.json'); console.log('Selected:', s.selectedCount + '/30', 'Verified:', s.verifiedCount + '/30', 'Pool:', s.verifiedPoolCount + '/' + s.totalPoolBanks, 'Categories:', JSON.stringify(s.categoryCounts)); if(!s.all30Successful || s.selectedCount !== 30){ console.error('Failed banks:', JSON.stringify(s.failedBanks, null, 2)); process.exit(1); }"

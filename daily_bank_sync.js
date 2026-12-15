@@ -1,14 +1,16 @@
 /**
- * Daily RBI 44-Bank Rate & Penalty Verification / Sync Script
- * Executed at 2:00 AM IST (20:30 UTC) via .github/workflows/daily_rate_sync.yml
+ * Daily RBI Top-30 Bank Rate, Performance & Penalty Verification / Sync Script
+ * Executed via .github/workflows/daily_rate_sync.yml
  *
- * Multi-Tier Fresh Verification Pipeline (100% 44-Bank Coverage):
+ * Multi-Tier Fresh Verification & Dynamic Top-30 Selection Pipeline:
  *   Pre-step: Clear caches & enforce no-store HTTP headers
+ *   Tier 0:   Reconcile full RBI bank pool (banks_pool.json) against live RBI directory
  *   Tier 1:   Direct HTTP fetch on official bank URL (+ automatic .bank.in domain fallback)
  *   Tier 2:   Playwright headless Chromium stealth rendering for JS-driven / protected pages
  *   Tier 3:   Live Indian FD Aggregator tables (PaisaBazaar + BankBazaar) batched extraction
- *   Tier 4:   Batched Gemini + Google Search grounding fallback (with model fallback & prose-to-JSON)
- *   Tier 5:   Strict 44/44 verification gate & SMTP email notification to cpbimal@gmail.com
+ *   Tier 4:   Batched Gemini + Google Search grounding for rates & performance (CAR/GNPA/CRISIL)
+ *   Tier 5:   Dynamic Top-10 per category selection (Small Finance, Private, Public = 30 banks),
+ *             write banks_data.js (30) + banks_pool.json (all), 30/30 gate & SMTP email report
  */
 const crypto = require("crypto");
 const fs = require("fs");
@@ -16,7 +18,26 @@ const path = require("path");
 const { sendDailySyncNotificationEmail } = require("./email_notifier");
 
 const BANKS_PATH = path.join(__dirname, "banks_data.js");
+const POOL_PATH = path.join(__dirname, "banks_pool.json");
 const SYNC_REPORT_PATH = path.join(__dirname, "last_sync_status.json");
+const CATEGORY_ORDER = [
+  "Small Finance Bank",
+  "Private Sector Bank",
+  "Public Sector Bank"
+];
+const TOP_PER_CATEGORY = 10;
+const PERFORMANCE_REFRESH_MAX_AGE_MS = 20 * 60 * 60 * 1000; // Check performance ratings on every daily sync run
+const RATING_BASE_SCORES = {
+  "CRISIL AAA": 100,
+  "CRISIL AA+": 92,
+  "CRISIL AA": 84,
+  "CRISIL AA-": 76,
+  "CRISIL A+": 68,
+  "CRISIL A": 58,
+  "CRISIL A-": 48,
+  "CRISIL BBB+": 40,
+  "CRISIL BBB": 34
+};
 const REQUEST_TIMEOUT_MS = 15000;
 const PLAYWRIGHT_TIMEOUT_MS = 16000;
 const GEMINI_TIMEOUT_MS = 25000;
@@ -408,14 +429,91 @@ function unwrapArrayPayload(parsed) {
 function buildBankBaseline(bank) {
   return JSON.stringify({
     name: bank.name,
+    category: bank.category,
     senior_rate: bank.senior_rate,
     general_rate: bank.general_rate,
     nro_rate: bank.nro_rate,
     nri_rate: bank.nri_rate,
+    crisil_rating: bank.crisil_rating,
+    car_percent: bank.car_percent,
+    gnpa_percent: bank.gnpa_percent,
     penalty: bank.penalty,
     conditions: bank.conditions,
     tenure: bank.tenure
   });
+}
+
+function normalizeCrisilRating(val) {
+  const clean = String(val || "").trim().toUpperCase().replace(/\s+/g, " ");
+  if (!clean || clean === "RBI SCHEDULED BANK") return null;
+  const m = clean.match(/\b(AAA|AA\+|AA-|AA|A\+|A-|A|BBB\+|BBB-|BBB)\b/);
+  return m ? `CRISIL ${m[1]}` : null;
+}
+
+function normalizeMetricPercent(val, min, max) {
+  if (typeof val === "string") {
+    val = parseFloat(val.replace(/[%\s,]/g, ""));
+  }
+  if (typeof val !== "number" || !Number.isFinite(val)) return null;
+  if (val < min || val > max) return null;
+  return Number(val.toFixed(2));
+}
+
+function computeBankStrengthScore(bank) {
+  const normRating = normalizeCrisilRating(bank.crisil_rating) || "CRISIL AA-";
+  const car = typeof bank.car_percent === "number" && Number.isFinite(bank.car_percent) ? bank.car_percent : 16.0;
+  const gnpa = typeof bank.gnpa_percent === "number" && Number.isFinite(bank.gnpa_percent) ? bank.gnpa_percent : 3.2;
+
+  const ratingScore = RATING_BASE_SCORES[normRating] || 70;
+  const carScore = Math.min(100, Math.max(30, 50 + (car - 12.0) * 3.0));
+  const gnpaScore = Math.min(100, Math.max(25, 100 - gnpa * 8.0));
+
+  return Math.round(0.50 * ratingScore + 0.30 * carScore + 0.20 * gnpaScore);
+}
+
+function selectTop30Banks(poolBanks) {
+  const selected = [];
+  for (const cat of CATEGORY_ORDER) {
+    const catBanks = poolBanks.filter(b => b.category === cat);
+    const verifiedCat = catBanks.filter(b => isValidRate(b.senior_rate) && isValidRate(b.general_rate));
+    const candidates = verifiedCat.length >= TOP_PER_CATEGORY ? verifiedCat : catBanks;
+
+    const effRates = candidates.map(b => {
+      const sr = isValidRate(b.senior_rate) ? b.senior_rate : 0.065;
+      const gr = isValidRate(b.general_rate) ? b.general_rate : sr;
+      return 0.5 * sr + 0.5 * gr;
+    });
+    const minRate = effRates.length ? Math.min(...effRates) : 0.06;
+    const maxRate = effRates.length ? Math.max(...effRates) : 0.09;
+    const rateSpan = Math.max(0.005, maxRate - minRate);
+
+    const scored = candidates.map(b => {
+      const hasRates = isValidRate(b.senior_rate) && isValidRate(b.general_rate);
+      const eff = hasRates ? (0.5 * b.senior_rate + 0.5 * b.general_rate) : 0;
+      const rateScore = hasRates ? ((eff - minRate) / rateSpan) * 100 : 0;
+      const strengthScore = computeBankStrengthScore(b);
+      const compositeScore = hasRates
+        ? Math.round((0.55 * rateScore + 0.45 * strengthScore) * 10) / 10
+        : -1;
+      return { bank: b, compositeScore, strengthScore, seniorRate: b.senior_rate || 0 };
+    });
+
+    scored.sort((a, b) => {
+      if (Math.abs(b.compositeScore - a.compositeScore) > 1e-6) return b.compositeScore - a.compositeScore;
+      if (Math.abs(b.seniorRate - a.seniorRate) > 1e-6) return b.seniorRate - a.seniorRate;
+      if (b.strengthScore !== a.strengthScore) return b.strengthScore - a.strengthScore;
+      return String(a.bank.name || "").localeCompare(String(b.bank.name || ""));
+    });
+
+    const top10 = scored.slice(0, TOP_PER_CATEGORY);
+    top10.forEach((item, idx) => {
+      item.bank.category_rank = idx + 1;
+      item.bank.selection_score = item.compositeScore;
+      item.bank.strength_score = item.strengthScore;
+      selected.push(item.bank);
+    });
+  }
+  return selected;
 }
 
 async function extractBatchDirectWithGemini(directItems, apiKey) {
@@ -520,11 +618,11 @@ async function extractBatchFromAggregators(banksBatch, aggregatorText, apiKey) {
 
 async function batchSearchWithGemini(banksBatch, apiKey) {
   const prompt = [
-    `Use Google Search to verify the latest official Indian retail Fixed Deposit (< Rs 3 Crore, callable) interest rates and premature withdrawal penalty for ALL of these Indian banks:`,
+    `Use Google Search to verify the latest official Indian retail Fixed Deposit (< Rs 3 Crore, callable) interest rates, premature withdrawal penalty, AND financial performance parameters (Credit Rating, Capital Adequacy Ratio / CAR %, Gross NPA / GNPA %) from credible websites (official bank investor disclosures, RBI, CRISIL/ICRA/CARE, Moneycontrol, Trendlyne, Screener) for ALL of these Indian banks:`,
     JSON.stringify(banksBatch.map(b => JSON.parse(buildBankBaseline(b)))),
-    `Check each bank's official website (including .bank.in domains) and current RBI bank FD rate tables.`,
+    `Check each bank's official website (including .bank.in domains), RBI bank tables, and latest quarterly financial disclosures.`,
     `Respond with ONLY a raw JSON array (one object per bank, matching exact "name") with keys:`,
-    `name, confirmed (boolean, true once current retail FD rates & penalty are verified via search), senior_rate (decimal e.g. 0.085), general_rate (decimal e.g. 0.08), nro_rate (decimal or null), nri_rate (decimal or null), penalty (short string e.g. "1.00%"), tenure (short string), conditions (short premature withdrawal rule <= 240 chars), rate_url (official URL if known/missing), penalty_url (official T&C URL if missing), crisil_rating (string if known/missing), notes (short summary if missing).`,
+    `name, confirmed (boolean, true once current retail FD rates & penalty are verified via search), senior_rate (decimal e.g. 0.085), general_rate (decimal e.g. 0.08), nro_rate (decimal or null), nri_rate (decimal or null), penalty (short string e.g. "1.00%"), tenure (short string), conditions (short premature withdrawal rule <= 240 chars), rate_url (official URL if known/missing), penalty_url (official T&C URL if missing), crisil_rating (e.g. "CRISIL AAA", "CRISIL AA+", "CRISIL AA", "CRISIL AA-", "CRISIL A+" mapped from latest CRISIL/ICRA/CARE rating), car_percent (number e.g. 18.5), gnpa_percent (number e.g. 2.1), notes (short summary if missing).`,
     `Never use bulk (>= 3 Cr), non-callable, or super-senior (80+) rates.`
   ].join("\n");
 
@@ -537,11 +635,11 @@ async function batchSearchWithGemini(banksBatch, apiKey) {
 
 async function searchSingleWithGemini(bank, apiKey) {
   const prompt = [
-    `Use Google Search to find the latest official Indian retail Fixed Deposit (< Rs 3 Crore, callable) interest rates and premature withdrawal penalty for "${bank.name}".`,
+    `Use Google Search to find the latest official Indian retail Fixed Deposit (< Rs 3 Crore, callable) interest rates, premature withdrawal penalty, AND financial performance parameters (Credit Rating, CAR %, GNPA %) from credible websites (official investor disclosures, RBI, CRISIL/ICRA/CARE, Moneycontrol, Screener) for "${bank.name}".`,
     `Check the bank's official website (including .bank.in domains) and recent Indian FD rate tables.`,
     `Current stored baseline:`,
     buildBankBaseline(bank),
-    `Respond with ONLY a raw JSON object with keys: name, confirmed (boolean), senior_rate (decimal), general_rate (decimal), nro_rate (decimal or null), nri_rate (decimal or null), penalty (short string), tenure (short string), conditions (short summary <= 240 chars), rate_url (official URL if missing), penalty_url (official URL if missing), crisil_rating (string if missing), notes (short summary if missing).`
+    `Respond with ONLY a raw JSON object with keys: name, confirmed (boolean), senior_rate (decimal), general_rate (decimal), nro_rate (decimal or null), nri_rate (decimal or null), penalty (short string), tenure (short string), conditions (short summary <= 240 chars), rate_url (official URL if missing), penalty_url (official URL if missing), crisil_rating (string e.g. "CRISIL AA+"), car_percent (number), gnpa_percent (number), notes (short summary if missing).`
   ].join("\n");
 
   return callGeminiJson(apiKey, {
@@ -549,6 +647,58 @@ async function searchSingleWithGemini(bank, apiKey) {
     tools: [{ google_search: {} }],
     generationConfig: { temperature: 0 }
   });
+}
+
+async function batchRefreshPerformanceWithGemini(banksBatch, apiKey) {
+  const prompt = [
+    `Use Google Search on credible financial websites (official bank quarterly investor presentations, RBI DBIE, CRISIL, ICRA, CARE, Screener, Moneycontrol, Trendlyne) to verify the latest Capital Adequacy Ratio (CAR / CRAR %), Gross NPA (GNPA %), and domestic long-term/FD credit rating for ALL of these Indian banks:`,
+    JSON.stringify(banksBatch.map(b => ({
+      name: b.name,
+      category: b.category,
+      crisil_rating: b.crisil_rating,
+      car_percent: b.car_percent,
+      gnpa_percent: b.gnpa_percent
+    }))),
+    `Respond with ONLY a raw JSON array (one object per bank, exact "name") with keys: name, confirmed (boolean, true if verified from credible financial sources), crisil_rating (e.g. "CRISIL AAA", "CRISIL AA+", "CRISIL AA", "CRISIL AA-", "CRISIL A+", "CRISIL A", "CRISIL A-"), car_percent (number between 5 and 60), gnpa_percent (number between 0 and 25).`
+  ].join("\n");
+
+  return callGeminiJson(apiKey, {
+    contents: [{ parts: [{ text: prompt }] }],
+    tools: [{ google_search: {} }],
+    generationConfig: { temperature: 0 }
+  }).then(unwrapArrayPayload);
+}
+
+function applyPerformanceData(bank, parsed, summary = null, nowIso = null) {
+  if (!parsed || !parsed.confirmed) return false;
+  let changed = false;
+
+  const candRating = normalizeCrisilRating(parsed.crisil_rating);
+  if (candRating && candRating !== bank.crisil_rating) {
+    bank.crisil_rating = candRating;
+    changed = true;
+  }
+
+  const candCar = normalizeMetricPercent(parsed.car_percent, 5, 60);
+  if (candCar !== null && candCar !== bank.car_percent) {
+    bank.car_percent = candCar;
+    changed = true;
+  }
+
+  const candGnpa = normalizeMetricPercent(parsed.gnpa_percent, 0, 25);
+  if (candGnpa !== null && candGnpa !== bank.gnpa_percent) {
+    bank.gnpa_percent = candGnpa;
+    changed = true;
+  }
+
+  if (nowIso && (candRating || candCar !== null || candGnpa !== null)) {
+    bank.performance_verified = nowIso;
+  }
+  if (changed && summary) {
+    summary.perfUpdated = true;
+    summary.updated = true;
+  }
+  return changed || candRating !== null || candCar !== null || candGnpa !== null;
 }
 
 function applyParsedData(bank, parsedInput, summary) {
@@ -600,9 +750,7 @@ function applyParsedData(bank, parsedInput, summary) {
   if (!bank.penalty_url && typeof parsed.penalty_url === "string" && /^https?:\/\//i.test(parsed.penalty_url.trim())) {
     bank.penalty_url = parsed.penalty_url.trim();
   }
-  if ((!bank.crisil_rating || bank.crisil_rating === "RBI Scheduled Bank") && typeof parsed.crisil_rating === "string" && parsed.crisil_rating.trim()) {
-    bank.crisil_rating = parsed.crisil_rating.trim().slice(0, 40);
-  }
+  applyPerformanceData(bank, parsed, summary, new Date().toISOString());
   if (typeof parsed.notes === "string" && parsed.notes.trim() && (!bank.notes || bank.notes.startsWith("Newly added from official RBI"))) {
     bank.notes = parsed.notes.trim().slice(0, 240);
   }
@@ -906,13 +1054,28 @@ async function reconcileRbiBankRegistry(currentBanks) {
 
 async function main() {
   clearSyncCaches();
-  const initialBanks = require(BANKS_PATH);
-  if (!Array.isArray(initialBanks) || initialBanks.length === 0) {
-    throw new Error("Invalid RBI_BANKS array in banks_data.js");
+  let previousActiveBanks = [];
+  try {
+    previousActiveBanks = require(BANKS_PATH);
+  } catch {
+    previousActiveBanks = [];
+  }
+  const prevTop30Names = new Set(
+    (Array.isArray(previousActiveBanks) ? previousActiveBanks : []).map(b => b.name).filter(Boolean)
+  );
+
+  let initialPool = [];
+  if (fs.existsSync(POOL_PATH)) {
+    initialPool = JSON.parse(fs.readFileSync(POOL_PATH, "utf8"));
+  } else {
+    initialPool = previousActiveBanks;
+  }
+  if (!Array.isArray(initialPool) || initialPool.length === 0) {
+    throw new Error("Invalid RBI bank pool in banks_pool.json / banks_data.js");
   }
 
-  // Tier 0: Reconcile active banks against live official RBI directory (handles RBI additions/removals)
-  const registry = await reconcileRbiBankRegistry(initialBanks);
+  // Tier 0: Reconcile full candidate pool against live official RBI directory (handles RBI additions/removals)
+  const registry = await reconcileRbiBankRegistry(initialPool);
   const banks = registry.banks;
 
   const nowIso = new Date().toISOString();
@@ -1066,7 +1229,57 @@ async function main() {
     }
   }
 
-  const output = `const RBI_BANKS = ${JSON.stringify(banks, null, 4)};\nif (typeof module !== 'undefined') module.exports = RBI_BANKS;\n`;
+  // Tier 4d: Verify/refresh performance parameters (CAR %, GNPA %, Credit Rating) for stale or new banks
+  if (apiKey) {
+    const nowMs = Date.parse(nowIso);
+    const stalePerfTargets = results.filter(r => {
+      const b = r.bankRef || {};
+      const missingMetric = typeof b.car_percent !== "number" || typeof b.gnpa_percent !== "number" || !normalizeCrisilRating(b.crisil_rating);
+      const pvMs = b.performance_verified ? Date.parse(b.performance_verified) : 0;
+      return missingMetric || !pvMs || (nowMs - pvMs) >= PERFORMANCE_REFRESH_MAX_AGE_MS;
+    });
+    for (let i = 0; i < stalePerfTargets.length; i += 8) {
+      if (i > 0) await sleep(SEARCH_DELAY_MS);
+      const batch = stalePerfTargets.slice(i, i + 8);
+      try {
+        const perfList = await batchRefreshPerformanceWithGemini(batch.map(x => x.bankRef), apiKey);
+        if (Array.isArray(perfList)) {
+          for (const entry of perfList) {
+            const target = matchBankItem(entry.name, batch);
+            if (target) {
+              applyPerformanceData(target.bankRef, entry, target, nowIso);
+            }
+          }
+        }
+      } catch (err) {
+        console.warn("Performance metric refresh warning:", err.message);
+      }
+    }
+  }
+
+  // Save full verified RBI pool (for dynamic re-ranking on future runs)
+  fs.writeFileSync(POOL_PATH, JSON.stringify(banks, null, 4) + "\n", "utf8");
+
+  // Tier 5: Dynamically select Top 10 from each category (Small Finance, Private, Public = 30 banks total)
+  const top30Banks = selectTop30Banks(banks);
+  const top30NameSet = new Set(top30Banks.map(b => b.name));
+  const enteredTop30 = top30Banks.filter(b => !prevTop30Names.has(b.name)).map(b => b.name);
+  const exitedTop30 = [...prevTop30Names].filter(name => !top30NameSet.has(name));
+
+  if (enteredTop30.length > 0 || exitedTop30.length > 0) {
+    console.log(`Top-30 dynamic rotation: +${enteredTop30.length} entered (${enteredTop30.join(", ") || "none"}), -${exitedTop30.length} removed (${exitedTop30.join(", ") || "none"})`);
+  }
+
+  const output = [
+    `const RBI_BANKS = ${JSON.stringify(top30Banks, null, 4)};`,
+    `const RBI_ALL_BANKS = ${JSON.stringify(banks, null, 4)};`,
+    `if (typeof module !== 'undefined') {`,
+    `  module.exports = RBI_BANKS;`,
+    `  module.exports.RBI_BANKS = RBI_BANKS;`,
+    `  module.exports.RBI_ALL_BANKS = RBI_ALL_BANKS;`,
+    `}`,
+    ``
+  ].join("\n");
   fs.writeFileSync(BANKS_PATH, output, "utf8");
 
   const directCount = results.filter(r => String(r.method).startsWith("Direct HTML")).length;
@@ -1075,7 +1288,8 @@ async function main() {
   const searchCount = results.filter(r => String(r.method).startsWith("Gemini Search")).length;
   const updatedCount = results.filter(r => r.updated).length;
 
-  const failedBanks = results.filter(r => {
+  const top30Results = results.filter(r => top30NameSet.has(r.name));
+  const failedBanks = top30Results.filter(r => {
     const b = r.bankRef || {};
     const verifiedThisRun = b.last_verified === nowIso;
     const hasRates =
@@ -1083,52 +1297,73 @@ async function main() {
       isValidRate(b.general_rate) &&
       isValidRate(b.nro_rate) &&
       isValidRate(b.nri_rate);
+    const hasPerf =
+      typeof b.car_percent === "number" &&
+      typeof b.gnpa_percent === "number" &&
+      Boolean(normalizeCrisilRating(b.crisil_rating));
     const hasPenalty = typeof b.penalty === "string" && b.penalty.trim().length > 0;
-    return !verifiedThisRun || !hasRates || !hasPenalty || Boolean(r.aiError);
+    return !verifiedThisRun || !hasRates || !hasPerf || !hasPenalty || Boolean(r.aiError);
   });
 
-  const verifiedCount = banks.length - failedBanks.length;
-  const allBanksSuccessful = banks.length >= 35 && failedBanks.length === 0;
+  const categoryCounts = Object.fromEntries(
+    CATEGORY_ORDER.map(cat => [cat, top30Banks.filter(b => b.category === cat).length])
+  );
+  const hasExact10Each = CATEGORY_ORDER.every(cat => categoryCounts[cat] === TOP_PER_CATEGORY);
+  const verifiedTop30Count = top30Results.length - failedBanks.length;
+  const verifiedPoolCount = results.filter(r => r.bankRef && r.bankRef.last_verified === nowIso).length;
+  const all30Successful = top30Banks.length === 30 && hasExact10Each && failedBanks.length === 0;
   const istTime = new Date(nowIso).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
   const registryNote = registry.rbiSynced
     ? `RBI registry check: ${registry.note} (+${registry.addedBanks.length} added, -${registry.removedBanks.length} removed).`
     : `RBI registry check skipped (${registry.note}).`;
+  const rotationNote = `Dynamic Top-30 rotation: +${enteredTop30.length} added (${enteredTop30.join(", ") || "none"}), -${exitedTop30.length} removed (${exitedTop30.join(", ") || "none"}).`;
 
   let emailSubject;
   let emailBody;
-  if (allBanksSuccessful) {
+  if (all30Successful) {
     emailSubject = "The fetch was successful";
     emailBody = [
-      `2:00 AM IST RBI Bank Rate & Penalty Sync Report`,
+      `2:00 AM IST RBI Top-30 Bank Rate & Performance Sync Report`,
       `Completed at: ${istTime} IST (${nowIso})`,
       ``,
-      `Status: All ${banks.length}/${banks.length} (100%) RBI-scheduled banks' interest rates and premature withdrawal penalties were freshly verified and synchronized.`,
+      `Status: Top 30 banks (10 Small Finance + 10 Private Sector + 10 Public Sector = 30/30) verified & selected from ${verifiedPoolCount}/${banks.length} RBI-scheduled banks.`,
       registryNote,
-      `Source breakdown: ${directCount} Direct HTML, ${playwrightCount} Playwright JS, ${aggCount} Aggregator Live, ${searchCount} Gemini Search.`,
-      `Rate/penalty updates applied: ${updatedCount}`,
+      rotationNote,
+      `Source breakdown (pool): ${directCount} Direct HTML, ${playwrightCount} Playwright JS, ${aggCount} Aggregator Live, ${searchCount} Gemini Search.`,
+      `Rate/performance updates applied: ${updatedCount}`,
       ``,
-      ...results.map(
-        (r, i) =>
-          `${i + 1}. ${r.name} [${r.method}] — Senior: ${formatPct(r.bankRef.senior_rate)}, General: ${formatPct(r.bankRef.general_rate)}, NRO: ${formatPct(r.bankRef.nro_rate)}, NRE: ${formatPct(r.bankRef.nri_rate)}, Penalty: ${r.bankRef.penalty || "—"}`
-      )
+      ...CATEGORY_ORDER.flatMap(cat => [
+        `=== ${cat}s (Top 10) ===`,
+        ...top30Banks
+          .filter(b => b.category === cat)
+          .map(
+            (b, i) =>
+              `${i + 1}. ${b.name} — Score: ${b.selection_score}, Senior: ${formatPct(b.senior_rate)}, General: ${formatPct(b.general_rate)}, ${b.crisil_rating}, CAR: ${b.car_percent}%, GNPA: ${b.gnpa_percent}%, Penalty: ${b.penalty || "—"}`
+          ),
+        ``
+      ])
     ].join("\n");
   } else {
     const reasons = [];
-    if (banks.length < 35) {
-      reasons.push(`Expected >= 35 RBI scheduled banks in banks_data.js, but found ${banks.length}.`);
+    if (top30Banks.length !== 30 || !hasExact10Each) {
+      reasons.push(`Expected 30 banks (10 each in Small Finance, Private, Public), got ${top30Banks.length} (${JSON.stringify(categoryCounts)}).`);
     }
     reasons.push(registryNote);
+    reasons.push(rotationNote);
     if (!apiKey) {
-      reasons.push(`GEMINI_API_KEY is not set, so AI extraction, aggregator matching, and Google Search fallback could not run.`);
+      reasons.push(`GEMINI_API_KEY is not set, so AI extraction, performance lookup, and Google Search fallback could not run.`);
     }
     if (failedBanks.length > 0) {
-      reasons.push(`${failedBanks.length} of ${banks.length} bank(s) were not freshly verified in this run:`);
+      reasons.push(`${failedBanks.length} of ${top30Results.length} Top-30 bank(s) were not freshly verified in this run:`);
       failedBanks.forEach(r => {
         const b = r.bankRef || {};
         const missingFields = [];
         if (b.last_verified !== nowIso) missingFields.push("not verified in current run");
         if (!isValidRate(b.senior_rate) || !isValidRate(b.general_rate) || !isValidRate(b.nro_rate) || !isValidRate(b.nri_rate)) {
           missingFields.push("invalid/missing rates");
+        }
+        if (typeof b.car_percent !== "number" || typeof b.gnpa_percent !== "number" || !normalizeCrisilRating(b.crisil_rating)) {
+          missingFields.push("missing CAR/GNPA/CRISIL performance data");
         }
         if (!b.penalty || !String(b.penalty).trim()) missingFields.push("missing penalty");
         const detailParts = [
@@ -1142,13 +1377,13 @@ async function main() {
       });
     }
 
-    emailSubject = `2:00 AM RBI Bank Rate Fetch Incomplete (${verifiedCount}/${banks.length} banks)`;
+    emailSubject = `2:00 AM RBI Top-30 Bank Fetch Incomplete (${verifiedTop30Count}/30 banks)`;
     emailBody = [
-      `2:00 AM IST RBI Bank Rate & Penalty Sync Report`,
+      `2:00 AM IST RBI Top-30 Bank Rate & Performance Sync Report`,
       `Completed at: ${istTime} IST (${nowIso})`,
       ``,
-      `Status: The fetch was NOT 100% successful across all ${banks.length} banks.`,
-      `Summary: ${verifiedCount}/${banks.length} verified (${directCount} Direct HTML, ${playwrightCount} Playwright JS, ${aggCount} Aggregator Live, ${searchCount} Gemini Search), ${failedBanks.length} bank(s) incomplete.`,
+      `Status: The fetch was NOT 100% successful across all 30 selected Top-10-per-category banks.`,
+      `Summary: ${verifiedTop30Count}/30 Top-30 verified (${verifiedPoolCount}/${banks.length} pool banks verified), ${failedBanks.length} bank(s) incomplete.`,
       ``,
       `Reasons:`,
       ...reasons
@@ -1165,9 +1400,14 @@ async function main() {
       SYNC_REPORT_PATH,
       JSON.stringify({
         timestamp: nowIso,
-        totalBanks: banks.length,
-        verifiedCount,
-        all44Successful: allBanksSuccessful,
+        totalPoolBanks: banks.length,
+        verifiedPoolCount,
+        selectedCount: top30Banks.length,
+        verifiedCount: verifiedTop30Count,
+        categoryCounts,
+        all30Successful,
+        enteredTop30,
+        exitedTop30,
         rbiRegistry: {
           synced: registry.rbiSynced,
           addedBanks: registry.addedBanks,
@@ -1178,6 +1418,7 @@ async function main() {
         updatedCount,
         failedBanks: failedBanks.map(r => ({
           name: r.name,
+          category: r.bankRef ? r.bankRef.category : "",
           method: r.method,
           rateStatus: r.rateStatus,
           penaltyStatus: r.penaltyStatus,
@@ -1192,22 +1433,24 @@ async function main() {
   }
 
   console.log(
-    `Synced ${banks.length} banks at ${nowIso}: ${verifiedCount}/${banks.length} verified (${directCount} direct, ${playwrightCount} Playwright, ${aggCount} Aggregator, ${searchCount} Gemini Search), ${updatedCount} updates applied. Email: ${emailResult.status}`
+    `Synced ${banks.length} RBI pool banks (${verifiedPoolCount} verified) -> Selected Top 30 (10+10+10, ${verifiedTop30Count}/30 verified) at ${nowIso}. Updates: ${updatedCount}. Email: ${emailResult.status}`
   );
 
   if (process.env.GITHUB_STEP_SUMMARY) {
     const lines = [
-      `## Daily RBI 44-Bank Rate & Penalty Sync (${nowIso})`,
-      `- **Verified:** ${verifiedCount}/${banks.length} banks (${directCount} Direct HTML, ${playwrightCount} Playwright JS, ${aggCount} Aggregator Live, ${searchCount} Gemini Search)`,
-      `- **Updated rates/penalties:** ${updatedCount}`,
+      `## Daily RBI Top-30 Bank Rate & Performance Sync (${nowIso})`,
+      `- **Selected:** ${top30Banks.length}/30 banks (Small Finance: ${categoryCounts["Small Finance Bank"]}, Private: ${categoryCounts["Private Sector Bank"]}, Public: ${categoryCounts["Public Sector Bank"]})`,
+      `- **Pool Verified:** ${verifiedPoolCount}/${banks.length} banks (${directCount} Direct HTML, ${playwrightCount} Playwright JS, ${aggCount} Aggregator Live, ${searchCount} Gemini Search)`,
+      `- **Dynamic Top-30 Rotation:** +${enteredTop30.length} added (${enteredTop30.join(", ") || "none"}), -${exitedTop30.length} removed (${exitedTop30.join(", ") || "none"})`,
+      `- **Updated rates/performance:** ${updatedCount}`,
       `- **AI extraction & grounding:** ${apiKey ? "enabled" : "disabled"}`,
       `- **Email notification (${emailResult.to}):** ${emailResult.status}${emailResult.reason ? ` (${emailResult.reason})` : ""}`,
       "",
-      "| Bank | Source Tier | Fetch Status | Verified Now | Senior | General | Penalty |",
-      "| --- | --- | --- | --- | --- | --- | --- |",
-      ...results.map(
-        r =>
-          `| ${sanitizeCell(r.name)} | ${r.method} | ${sanitizeCell(r.rateStatus)}${r.aiError ? ` (${sanitizeCell(r.aiError).slice(0, 60)})` : ""} | ${r.bankRef.last_verified === nowIso ? "Yes" : "No"} | ${formatPct(r.bankRef.senior_rate)} | ${formatPct(r.bankRef.general_rate)} | ${sanitizeCell(r.bankRef.penalty || "—")} |`
+      "| Category | Rank | Bank | Score | Senior | General | Rating | CAR % | GNPA % | Penalty |",
+      "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+      ...top30Banks.map(
+        b =>
+          `| ${sanitizeCell(b.category)} | ${b.category_rank} | ${sanitizeCell(b.name)} | ${b.selection_score} | ${formatPct(b.senior_rate)} | ${formatPct(b.general_rate)} | ${sanitizeCell(b.crisil_rating || "—")} | ${b.car_percent ?? "—"} | ${b.gnpa_percent ?? "—"} | ${sanitizeCell(b.penalty || "—")} |`
       )
     ];
     fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n") + "\n", "utf8");

@@ -49,6 +49,12 @@ function syncDatabase(customDbPath) {
   `);
 
   const tx = db.transaction((items) => {
+    const activeNames = items.map(b => b.name || b.bank).filter(Boolean);
+    if (activeNames.length > 0) {
+      const placeholders = activeNames.map(() => '?').join(',');
+      db.prepare(`DELETE FROM rbi_banks WHERE bank_name NOT IN (${placeholders})`).run(...activeNames);
+    }
+
     for (const b of items) {
       const penaltyLower = String(b.penalty || '').toLowerCase();
       const condLower = String(b.conditions || '').toLowerCase();
@@ -92,14 +98,14 @@ if (require.main === module) {
     try {
       const result = syncDatabase();
       console.log('Sync result:', JSON.stringify(result, null, 2));
-      const allBanksOk = result && result.status === 'success' && result.banksCount >= 44;
+      const allBanksOk = result && result.status === 'success' && result.banksCount === 30;
       await sendDailySyncNotificationEmail({
         subject: allBanksOk
           ? 'The fetch was successful'
-          : `2:00 AM RBI Bank Rate Sync Incomplete (${result ? result.banksCount : 0}/44 banks)`,
+          : `2:00 AM RBI Top-30 Bank Rate Sync Incomplete (${result ? result.banksCount : 0}/30 banks)`,
         text: allBanksOk
-          ? `2:00 AM IST SQLite Bank Rate & Penalty Sync completed successfully for all ${result.banksCount} RBI banks at ${result.timestamp}.`
-          : `SQLite bank sync did not reach all 44 banks. Result: ${JSON.stringify(result)}`
+          ? `2:00 AM IST SQLite Bank Rate & Performance Sync completed successfully for Top ${result.banksCount} RBI banks (10 Public, 10 Private, 10 Small Finance) at ${result.timestamp}.`
+          : `SQLite bank sync did not reach all 30 Top banks. Result: ${JSON.stringify(result)}`
       });
       process.exit(0);
     } catch (err) {

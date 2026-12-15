@@ -57,7 +57,7 @@ const state = {
 const TRANSLATIONS = {
   en: {
     appTitle: "FD Optimization Program",
-    appSubtitle: "Smart Fixed Deposit Optimizer across 44 RBI-Scheduled Banks",
+    appSubtitle: "Smart Fixed Deposit Optimizer across Top 30 RBI-Scheduled Banks",
     modalSubtitle: "Simple, Safe Fixed Deposit Planning",
     lblSelectLang: "🌐 Language",
     btnDisclaimer: "⚖️ Disclaimer",
@@ -232,8 +232,8 @@ const TRANSLATIONS = {
     note3Label: "3. Retained Holdings ({count}):",
     note3Desc: "Retained until natural maturity — premature closure either causes exit penalty loss or falls below the ₹1,500 net benefit hurdle. Locker security deposits and Floating Rate Savings Bonds are strictly preserved.",
     note4Label: "4. DICGC ₹5 Lakh Limit:",
-    note4Desc: "All target reallocations strictly cap principal ≤ ₹5,00,000 per unique ownership capacity (Single vs Joint) across all 44 RBI-scheduled banks, eliminating uninsured exposure.",
-    repFooterSource: "FD Optimization Program — {category} Action Checklist | Source: RBI 44-Bank Directory",
+    note4Desc: "All target reallocations strictly cap principal ≤ ₹5,00,000 per unique ownership capacity (Single vs Joint) across the Top 30 RBI-scheduled banks (10 Public, 10 Private, 10 Small Finance), eliminating uninsured exposure.",
+    repFooterSource: "FD Optimization Program — {category} Action Checklist | Source: RBI Top-30 Bank Directory",
     repPageOf: "Page {current} of {total}",
     justMatured: "Matured on {matDate} ({days} days overdue), so 0% premature penalty applies (currently earning ~3.0% savings rate). Reinvesting {amt} into top RBI banks yields +{gain} net extra gain over savings interest, with {safety}.",
     justSafetyFull: "100% DICGC protection within ₹5 Lakh limits",
@@ -250,7 +250,7 @@ const TRANSLATIONS = {
   },
   hi: {
     appTitle: "एफडी ऑप्टिमाइज़ेशन प्रोग्राम",
-    appSubtitle: "44 आरबीआई बैंकों में स्मार्ट फिक्स्ड डिपॉज़िट ऑप्टिमाइज़र",
+    appSubtitle: "शीर्ष 30 आरबीआई बैंकों में स्मार्ट फिक्स्ड डिपॉज़िट ऑप्टिमाइज़र",
     modalSubtitle: "सरल और सुरक्षित फिक्स्ड डिपॉज़िट योजना",
     lblSelectLang: "🌐 भाषा चुनें",
     btnDisclaimer: "⚖️ अस्वीकरण",
@@ -416,8 +416,8 @@ const TRANSLATIONS = {
     note3Label: "3. सुरक्षित रखी गई एफडी ({count}):",
     note3Desc: "परिपक्वता तक रखी गईं — समयपूर्व निकासी से जुर्माना हानि होती या शुद्ध लाभ ₹1,500 से कम था। लॉकर जमा और बॉन्ड सुरक्षित रखे गए हैं।",
     note4Label: "4. डीआईसीजीसी ₹5 लाख सीमा:",
-    note4Desc: "सभी 44 आरबीआई बैंकों में प्रति खाता स्वामित्व मूलधन ≤ ₹5,00,000 तक सीमित रखा गया है।",
-    repFooterSource: "एफडी ऑप्टिमाइज़ेशन प्रोग्राम — {category} चेकलिस्ट | स्रोत: आरबीआई 44-बैंक निर्देशिका",
+    note4Desc: "शीर्ष 30 आरबीआई बैंकों में प्रति खाता स्वामित्व मूलधन ≤ ₹5,00,000 तक सीमित रखा गया है।",
+    repFooterSource: "एफडी ऑप्टिमाइज़ेशन प्रोग्राम — {category} चेकलिस्ट | स्रोत: आरबीआई शीर्ष-30 बैंक निर्देशिका",
     repPageOf: "पृष्ठ {current} / {total}",
     justMatured: "{matDate} को परिपक्व ({days} दिन अधिक), अतः 0% जुर्माना (अभी ~3.0% बचत ब्याज)। शीर्ष आरबीआई बैंकों में {amt} पुनर्निवेश करने से +{gain} अतिरिक्त शुद्ध लाभ और {safety} मिलती है।",
     justSafetyFull: "₹5 लाख सीमा के भीतर 100% डीआईसीजीसी सुरक्षा",
@@ -434,7 +434,7 @@ const TRANSLATIONS = {
   },
   ml: {
     appTitle: "എഫ്‌ഡി ഒപ്റ്റിമൈസേഷൻ പ്രോഗ്രാം",
-    appSubtitle: "44 ആർബിഐ ബാങ്കുകളിലുടനീളം മികച്ച ഫിക്സഡ് ഡെപ്പോസിറ്റ് പ്ലാനർ",
+    appSubtitle: "മികച്ച 30 ആർബിഐ ബാങ്കുകളിലുടനീളം മികച്ച ഫിക്സഡ് ഡെപ്പോസിറ്റ് പ്ലാനർ",
     modalSubtitle: "ലളിതവും സുരക്ഷിതവുമായ സ്ഥിരനിക്ഷേപ ആസൂത്രണം",
     lblSelectLang: "🌐 ഭാഷ തിരഞ്ഞെടുക്കുക",
     btnDisclaimer: "⚖️ നിബന്ധനകൾ",
@@ -600,8 +600,8 @@ const TRANSLATIONS = {
     note3Label: "3. നിലനിർത്തിയവ ({count}):",
     note3Desc: "കാലാവധി വരെ തുടരേണ്ടവ — പിഴ നഷ്ടം വരുന്നതോ ₹1,500-ൽ താഴെ ലാഭമുള്ളതോ ലോക്കർ/ബോണ്ട് നിക്ഷേപങ്ങളോ മാറ്റാതെ നിലനിർത്തി.",
     note4Label: "4. DICGC ₹5 ലക്ഷം പരിധി:",
-    note4Desc: "44 ആർബിഐ ബാങ്കുകളിലും ഓരോ അക്കൗണ്ട് ഉടമസ്ഥതയ്ക്കും പരമാവധി ₹5,00,000 പരിധി പാലിച്ചിട്ടുണ്ട്.",
-    repFooterSource: "എഫ്‌ഡി ഒപ്റ്റിമൈസേഷൻ പ്രോഗ്രാം — {category} ചെക്ക്‌ലിസ്റ്റ് | ഉറവിടം: ആർബിഐ 44-ബാങ്ക് പട്ടിക",
+    note4Desc: "മികച്ച 30 ആർബിഐ ബാങ്കുകളിലും ഓരോ അക്കൗണ്ട് ഉടമസ്ഥതയ്ക്കും പരമാവധി ₹5,00,000 പരിധി പാലിച്ചിട്ടുണ്ട്.",
+    repFooterSource: "എഫ്‌ഡി ഒപ്റ്റിമൈസേഷൻ പ്രോഗ്രാം — {category} ചെക്ക്‌ലിസ്റ്റ് | ഉറവിടം: ആർബിഐ ടോപ്പ്-30 ബാങ്ക് പട്ടിക",
     repPageOf: "പേജ് {current} / {total}",
     justMatured: "{matDate}-ന് കാലാവധി കഴിഞ്ഞു ({days} ദിവസം പിന്നിട്ടു), പിഴ 0% ആണ് (നിലവിൽ ~3.0% സേവിംഗ്സ് പലിശ മാത്രം). {amt} മികച്ച ആർബിഐ ബാങ്കുകളിലേക്ക് മാറ്റിയാൽ +{gain} അധിക ലാഭവും {safety} ലഭിക്കും.",
     justSafetyFull: "₹5 ലക്ഷം പരിധിക്കുള്ളിൽ 100% DICGC സുരക്ഷയും",
@@ -618,7 +618,7 @@ const TRANSLATIONS = {
   },
   ta: {
     appTitle: "FD மேம்படுத்தல் திட்டம்",
-    appSubtitle: "44 RBI வங்கிகளில் சிறந்த நிலையான வைப்புத்தொகை திட்டமிடல்",
+    appSubtitle: "சிறந்த 30 RBI வங்கிகளில் சிறந்த நிலையான வைப்புத்தொகை திட்டமிடல்",
     modalSubtitle: "எளிய மற்றும் பாதுகாப்பான FD திட்டமிடல்",
     lblSelectLang: "🌐 மொழி (Language)",
     btnDisclaimer: "⚖️ பொறுப்புத் துறப்பு",
@@ -784,8 +784,8 @@ const TRANSLATIONS = {
     note3Label: "3. தக்கவைக்கப்பட்டவை ({count}):",
     note3Desc: "முதிர்வு வரை மாற்றாதவை — அபராதம் அல்லது ₹1,500-க்கு குறைவான லாபம், லாக்கர்/பத்திரம் ஆகியவை பாதுகாக்கப்பட்டன.",
     note4Label: "4. DICGC ₹5 லட்சம் வரம்பு:",
-    note4Desc: "44 RBI வங்கிகளிலும் ஒரு கணக்கு உரிமைக்கு ₹5,00,000 வரை மட்டுமே பிரித்து வைக்கப்படுகிறது.",
-    repFooterSource: "FD மேம்படுத்தல் திட்டம் — {category} பட்டியல் | ஆதாரம்: RBI 44-வங்கி பட்டியல்",
+    note4Desc: "சிறந்த 30 RBI வங்கிகளிலும் ஒரு கணக்கு உரிமைக்கு ₹5,00,000 வரை மட்டுமே பிரித்து வைக்கப்படுகிறது.",
+    repFooterSource: "FD மேம்படுத்தல் திட்டம் — {category} பட்டியல் | ஆதாரம்: RBI டாப்-30 வங்கி பட்டியல்",
     repPageOf: "பக்கம் {current} / {total}",
     justMatured: "{matDate} அன்று முதிர்ந்தது ({days} நாட்கள் கடந்தன), 0% அபராதம். {amt} தொகையை சிறந்த RBI வங்கிகளில் முதலீடு செய்வதால் +{gain} கூடுதல் லாபமும் {safety} கிடைக்கும்.",
     justSafetyFull: "₹5 லட்சம் வரம்பிற்குள் 100% DICGC பாதுகாப்பும்",
@@ -802,7 +802,7 @@ const TRANSLATIONS = {
   },
   te: {
     appTitle: "FD ఆప్టిమైజేషన్ ప్రోగ్రామ్",
-    appSubtitle: "44 RBI బ్యాంకులలో స్మార్ట్ ఫిక్స్‌డ్ డిపాజిట్ ప్లానర్",
+    appSubtitle: "టాప్ 30 RBI బ్యాంకులలో స్మార్ట్ ఫిక్స్‌డ్ డిపాజిట్ ప్లానర్",
     modalSubtitle: "సరళమైన మరియు సురక్షితమైన FD ప్రణాళిక",
     lblSelectLang: "🌐 భాష (Language)",
     btnDisclaimer: "⚖️ నిరాకరణ",
@@ -968,8 +968,8 @@ const TRANSLATIONS = {
     note3Label: "3. కొనసాగించినవి ({count}):",
     note3Desc: "నష్టం లేదా ₹1,500 కంటే తక్కువ లాభం ఉన్న FDలు మరియు లాకర్/బాండ్లు అలాగే ఉంచబడ్డాయి.",
     note4Label: "4. DICGC ₹5 లక్షల పరిమితి:",
-    note4Desc: "44 RBI బ్యాంకులలో ఒక్కో ఖాతా రకానికి ₹5,00,000 లోపు మాత్రమే కేటాయించబడింది.",
-    repFooterSource: "FD ఆప్టిమైజేషన్ ప్రోగ్రామ్ — {category} చెక్‌లిస్ట్ | మూలం: RBI 44-బ్యాంకుల జాబితా",
+    note4Desc: "టాప్ 30 RBI బ్యాంకులలో ఒక్కో ఖాతా రకానికి ₹5,00,000 లోపు మాత్రమే కేటాయించబడింది.",
+    repFooterSource: "FD ఆప్టిమైజేషన్ ప్రోగ్రామ్ — {category} చెక్‌లిస్ట్ | మూలం: RBI టాప్-30 బ్యాంకుల జాబితా",
     repPageOf: "పేజీ {current} / {total}",
     justMatured: "{matDate}న మెచ్యూర్ అయింది ({days} రోజులు దాటాయి), 0% జరిమానా. {amt}ను టాప్ RBI బ్యాంకుల్లో పెడితే +{gain} అదనపు లాభం మరియు {safety}.",
     justSafetyFull: "₹5 లక్షల పరిమితిలోపు 100% DICGC భద్రత",
@@ -986,7 +986,7 @@ const TRANSLATIONS = {
   },
   kn: {
     appTitle: "FD ಆಪ್ಟಿಮೈಸೇಶನ್ ಪ್ರೋಗ್ರಾಂ",
-    appSubtitle: "44 RBI ಬ್ಯಾಂಕ್‌ಗಳಲ್ಲಿ ಸ್ಮಾರ್ಟ್ ಫಿಕ್ಸೆಡ್ ಡೆಪಾಸಿಟ್ ಪ್ಲಾನರ್",
+    appSubtitle: "ಟಾಪ್ 30 RBI ಬ್ಯಾಂಕ್‌ಗಳಲ್ಲಿ ಸ್ಮಾರ್ಟ್ ಫಿಕ್ಸೆಡ್ ಡೆಪಾಸಿಟ್ ಪ್ಲಾನರ್",
     modalSubtitle: "ಸರಳ ಮತ್ತು ಸುರಕ್ಷಿತ FD ಯೋಜನೆ",
     lblSelectLang: "🌐 ಭಾಷೆ (Language)",
     btnDisclaimer: "⚖️ ಹಕ್ಕುತ್ಯಾಗ",
@@ -1152,8 +1152,8 @@ const TRANSLATIONS = {
     note3Label: "3. ಉಳಿಸಿಕೊಂಡವು ({count}):",
     note3Desc: "ನಷ್ಟ ಅಥವಾ ₹1,500 ಕ್ಕಿಂತ ಕಡಿಮೆ ಲಾಭದ FDಗಳು ಮತ್ತು ಲಾಕರ್/ಬಾಂಡ್‌ಗಳನ್ನು ಉಳಿಸಲಾಗಿದೆ.",
     note4Label: "4. DICGC ₹5 ಲಕ್ಷ ಮಿತಿ:",
-    note4Desc: "44 RBI ಬ್ಯಾಂಕುಗಳಲ್ಲಿ ಪ್ರತಿ ಖಾತೆಗೆ ₹5,00,000 ಮಿತಿ ಪಾಲಿಸಲಾಗಿದೆ.",
-    repFooterSource: "FD ಆಪ್ಟಿಮೈಸೇಶನ್ ಪ್ರೋಗ್ರಾಂ — {category} ಚೆಕ್‌ಲಿಸ್ಟ್ | ಮೂಲ: RBI 44-ಬ್ಯಾಂಕ್ ಪಟ್ಟಿ",
+    note4Desc: "ಟಾಪ್ 30 RBI ಬ್ಯಾಂಕುಗಳಲ್ಲಿ ಪ್ರತಿ ಖಾತೆಗೆ ₹5,00,000 ಮಿತಿ ಪಾಲಿಸಲಾಗಿದೆ.",
+    repFooterSource: "FD ಆಪ್ಟಿಮೈಸೇಶನ್ ಪ್ರೋಗ್ರಾಂ — {category} ಚೆಕ್‌ಲಿಸ್ಟ್ | ಮೂಲ: RBI ಟಾಪ್-30 ಬ್ಯಾಂಕ್ ಪಟ್ಟಿ",
     repPageOf: "ಪುಟ {current} / {total}",
     justMatured: "{matDate} ರಂದು ಮುಕ್ತಾಯವಾಗಿದೆ ({days} ದಿನ ಮೀರಿದೆ), 0% ದಂಡ. {amt} ಮರುಹೂಡಿಕೆಯಿಂದ +{gain} ಹೆಚ್ಚುವರಿ ಲಾಭ ಹಾಗೂ {safety}.",
     justSafetyFull: "₹5 ಲಕ್ಷ ಮಿತಿಯೊಳಗೆ 100% DICGC ಸುರಕ್ಷತೆ",
@@ -1170,7 +1170,7 @@ const TRANSLATIONS = {
   },
   mr: {
     appTitle: "एफडी ऑप्टिमायझेशन प्रोग्राम",
-    appSubtitle: "44 आरबीआय बँकांमध्ये स्मार्ट फिक्स्ड डिपॉझिट प्लॅनर",
+    appSubtitle: "शीर्ष 30 आरबीआय बँकांमध्ये स्मार्ट फिक्स्ड डिपॉझिट प्लॅनर",
     modalSubtitle: "सोपे आणि सुरक्षित एफडी नियोजन",
     lblSelectLang: "🌐 भाषा निवडा",
     btnDisclaimer: "⚖️ अस्वीकरण",
@@ -1336,8 +1336,8 @@ const TRANSLATIONS = {
     note3Label: "3. कायम ठेवलेल्या ({count}):",
     note3Desc: "मुदतपूर्व तोडल्यास तोटा किंवा ₹1,500 पेक्षा कमी नफा असलेल्या FD आणि लॉकर/बाँड कायम ठेवले आहेत.",
     note4Label: "4. DICGC ₹5 लाख मर्यादा:",
-    note4Desc: "सर्व 44 RBI बँकांमध्ये प्रति खाते प्रकारासाठी ₹5,00,000 मर्यादा पाळली आहे.",
-    repFooterSource: "एफडी ऑप्टिमायझेशन प्रोग्राम — {category} यादी | स्रोत: RBI 44-बँक निर्देशिका",
+    note4Desc: "शीर्ष 30 RBI बँकांमध्ये प्रति खाते प्रकारासाठी ₹5,00,000 मर्यादा पाळली आहे.",
+    repFooterSource: "एफडी ऑप्टिमायझेशन प्रोग्राम — {category} यादी | स्रोत: RBI टॉप-30 बँक निर्देशिका",
     repPageOf: "पृष्ठ {current} / {total}",
     justMatured: "{matDate} रोजी मुदत पूर्ण ({days} दिवस झाले), 0% दंड. {amt} शीर्ष RBI बँकांत ठेवल्यास +{gain} अतिरिक्त नफा व {safety}.",
     justSafetyFull: "₹5 लाख मर्यादेत 100% DICGC सुरक्षा",
@@ -1354,7 +1354,7 @@ const TRANSLATIONS = {
   },
   gu: {
     appTitle: "FD ઓપ્ટિમાઇઝેશન પ્રોગ્રામ",
-    appSubtitle: "44 RBI બેંકોમાં સ્માર્ટ ફિક્સ્ડ ડિપોઝિટ પ્લાનર",
+    appSubtitle: "ટોચની 30 RBI બેંકોમાં સ્માર્ટ ફિક્સ્ડ ડિપોઝિટ પ્લાનર",
     modalSubtitle: "સરળ અને સુરક્ષિત FD આયોજન",
     lblSelectLang: "🌐 ભાષા પસંદ કરો",
     btnDisclaimer: "⚖️ અસ્વીકરણ",
@@ -1519,8 +1519,8 @@ const TRANSLATIONS = {
     note3Label: "3. જાળવી રાખેલ ({count}):",
     note3Desc: "નુકસાન કે ₹1,500 થી ઓછા નફાવાળી FD અને લોકર/બોન્ડ જાળવી રાખવામાં આવ્યા છે.",
     note4Label: "4. DICGC ₹5 લાખ મર્યાદા:",
-    note4Desc: "44 RBI બેંકોમાં પ્રતિ ખાતા પ્રકાર ₹5,00,000 મર્યાદા જાળવવામાં આવી છે.",
-    repFooterSource: "FD ઓપ્ટિમાઇઝેશન પ્રોગ્રામ — {category} ચેકલિસ્ટ | સ્ત્રોત: RBI 44-બેંક યાદી",
+    note4Desc: "ટોચની 30 RBI બેંકોમાં પ્રતિ ખાતા પ્રકાર ₹5,00,000 મર્યાદા જાળવવામાં આવી છે.",
+    repFooterSource: "FD ઓપ્ટિમાઇઝેશન પ્રોગ્રામ — {category} ચેકલિસ્ટ | સ્ત્રોત: RBI ટોપ-30 બેંક યાદી",
     repPageOf: "પાનું {current} / {total}",
     justMatured: "{matDate} ના રોજ પાકી ({days} દિવસ થયા), 0% દંડ. {amt} નું પુનઃરોકાણ કરવાથી +{gain} વધુ નફો અને {safety}.",
     justSafetyFull: "₹5 લાખ મર્યાદામાં 100% DICGC સુરક્ષા",
@@ -1537,7 +1537,7 @@ const TRANSLATIONS = {
   },
   bn: {
     appTitle: "FD অপ্টিমাইজেশন প্রোগ্রাম",
-    appSubtitle: "৪৪টি RBI তফসিলি ব্যাংকে স্মার্ট ফিক্সড ডিপোজিট প্ল্যানার",
+    appSubtitle: "৩০টি শীর্ষ RBI তফসিলি ব্যাংকে স্মার্ট ফিক্সড ডিপোজিট প্ল্যানার",
     modalSubtitle: "সহজ ও নিরাপদ ফিক্সড ডিপোজিট পরিকল্পনা",
     lblSelectLang: "🌐 ভাষা নির্বাচন করুন",
     btnDisclaimer: "⚖️ দায়বদ্ধতা",
@@ -1703,8 +1703,8 @@ const TRANSLATIONS = {
     note3Label: "3. সংরক্ষিত ({count}):",
     note3Desc: "জরিমানা ক্ষতি বা ₹১,৫০০-এর কম লাভের FD ও লকার/বন্ড রাখা হয়েছে।",
     note4Label: "4. DICGC ₹৫ লক্ষ সীমা:",
-    note4Desc: "৪৪টি RBI ব্যাংকে প্রতি অ্যাকাউন্ট ক্ষমতায় ₹৫,০০,০০০ সীমা বজায় রাখা হয়েছে।",
-    repFooterSource: "FD অপ্টিমাইজেশন প্রোগ্রাম — {category} চেকলিস্ট | উৎস: RBI ৪৪-ব্যাংক তালিকা",
+    note4Desc: "৩০টি শীর্ষ RBI ব্যাংকে প্রতি অ্যাকাউন্ট ক্ষমতায় ₹৫,০০,০০০ সীমা বজায় রাখা হয়েছে।",
+    repFooterSource: "FD অপ্টিমাইজেশন প্রোগ্রাম — {category} চেকলিস্ট | উৎস: RBI শীর্ষ-৩০ ব্যাংক তালিকা",
     repPageOf: "পৃষ্ঠা {current} / {total}",
     justMatured: "{matDate}-এ মেয়াদ পূর্ণ ({days} দিন অতিক্রান্ত), ০% জরিমানা। {amt} পুনঃবিনিয়োগে +{gain} অতিরিক্ত লাভ এবং {safety}।",
     justSafetyFull: "₹৫ লক্ষ সীমার মধ্যে ১০০% DICGC নিরাপত্তা",
@@ -1721,7 +1721,7 @@ const TRANSLATIONS = {
   },
   pa: {
     appTitle: "FD ਓਪਟੀਮਾਈਜ਼ੇਸ਼ਨ ਪ੍ਰੋਗਰਾਮ",
-    appSubtitle: "44 RBI ਬੈਂਕਾਂ ਵਿੱਚ ਸਮਾਰਟ ਫਿਕਸਡ ਡਿਪਾਜ਼ਿਟ ਪਲਾਨਰ",
+    appSubtitle: "ਚੋਟੀ ਦੇ 30 RBI ਬੈਂਕਾਂ ਵਿੱਚ ਸਮਾਰਟ ਫਿਕਸਡ ਡਿਪਾਜ਼ਿਟ ਪਲਾਨਰ",
     modalSubtitle: "ਆਸਾਨ ਅਤੇ ਸੁਰੱਖਿਅਤ FD ਯੋਜਨਾ",
     lblSelectLang: "🌐 ਭਾਸ਼ਾ ਚੁਣੋ",
     btnDisclaimer: "⚖️ ਬੇਦਾਅਵਾ",
@@ -1887,8 +1887,8 @@ const TRANSLATIONS = {
     note3Label: "3. ਰੱਖੀਆਂ ਗਈਆਂ ({count}):",
     note3Desc: "ਘਾਟੇ ਜਾਂ ₹1,500 ਤੋਂ ਘੱਟ ਲਾਭ ਵਾਲੀਆਂ FD ਅਤੇ ਲਾਕਰ/ਬਾਂਡ ਸੁਰੱਖਿਅਤ ਹਨ।",
     note4Label: "4. DICGC ₹5 ਲੱਖ ਸੀਮਾ:",
-    note4Desc: "44 RBI ਬੈਂਕਾਂ ਵਿੱਚ ਪ੍ਰਤੀ ਖਾਤਾ ₹5,00,000 ਸੀਮਾ ਲਾਗੂ ਹੈ।",
-    repFooterSource: "FD ਓਪਟੀਮਾਈਜ਼ੇਸ਼ਨ ਪ੍ਰੋਗਰਾਮ — {category} ਚੈੱਕਲਿਸਟ | ਸਰੋਤ: RBI 44-ਬੈਂਕ ਸੂਚੀ",
+    note4Desc: "ਚੋਟੀ ਦੇ 30 RBI ਬੈਂਕਾਂ ਵਿੱਚ ਪ੍ਰਤੀ ਖਾਤਾ ₹5,00,000 ਸੀਮਾ ਲਾਗੂ ਹੈ।",
+    repFooterSource: "FD ਓਪਟੀਮਾਈਜ਼ੇਸ਼ਨ ਪ੍ਰੋਗਰਾਮ — {category} ਚੈੱਕਲਿਸਟ | ਸਰੋਤ: RBI ਟੌਪ-30 ਬੈਂਕ ਸੂਚੀ",
     repPageOf: "ਪੰਨਾ {current} / {total}",
     justMatured: "{matDate} ਨੂੰ ਮਿਆਦ ਪੂਰੀ ({days} ਦਿਨ ਹੋਏ), 0% ਜੁਰਮਾਨਾ। {amt} ਲਗਾਉਣ ਨਾਲ +{gain} ਵਾਧੂ ਲਾਭ ਅਤੇ {safety}।",
     justSafetyFull: "₹5 ਲੱਖ ਸੀਮਾ ਅੰਦਰ 100% DICGC ਸੁਰੱਖਿਆ",
@@ -1905,7 +1905,7 @@ const TRANSLATIONS = {
   },
   or: {
     appTitle: "FD ଅପ୍ଟିମାଇଜେସନ୍ ପ୍ରୋଗ୍ରାମ୍",
-    appSubtitle: "୪୪ଟି RBI ବ୍ୟାଙ୍କରେ ସ୍ମାର୍ଟ ଫିକ୍ସଡ୍ ଡିପୋଜିଟ୍ ପ୍ଲାନର୍",
+    appSubtitle: "୩୦ଟି ଶ୍ରେଷ୍ଠ RBI ବ୍ୟାଙ୍କରେ ସ୍ମାର୍ଟ ଫିକ୍ସଡ୍ ଡିପୋଜିଟ୍ ପ୍ଲାନର୍",
     modalSubtitle: "ସରଳ ଏବଂ ସୁରକ୍ଷିତ FD ଯୋଜନା",
     lblSelectLang: "🌐 ଭାଷା ବାଛନ୍ତୁ",
     btnDisclaimer: "⚖️ ଅସ୍ୱୀକାର",
@@ -2071,8 +2071,8 @@ const TRANSLATIONS = {
     note3Label: "3. ରଖାଯାଇଥିବା ({count}):",
     note3Desc: "କ୍ଷତି କିମ୍ବା ₹୧,୫୦୦ରୁ କମ୍ ଲାଭ FD ଓ ଲକର/ବଣ୍ଡ ରଖାଯାଇଛି।",
     note4Label: "4. DICGC ₹୫ ଲକ୍ଷ ସୀମା:",
-    note4Desc: "୪୪ RBI ବ୍ୟାଙ୍କରେ ପ୍ରତି ଆକାଉଣ୍ଟ ₹୫,୦୦,୦୦୦ ସୀମା ରଖାଯାଇଛି।",
-    repFooterSource: "FD ଅପ୍ଟିମାଇଜେସନ୍ ପ୍ରୋଗ୍ରାମ୍ — {category} ତାଲିକା | ଉତ୍ସ: RBI 44-ବ୍ୟାଙ୍କ ସୂଚୀ",
+    note4Desc: "୩୦ଟି ଶ୍ରେଷ୍ଠ RBI ବ୍ୟାଙ୍କରେ ପ୍ରତି ଆକାଉଣ୍ଟ ₹୫,୦୦,୦୦୦ ସୀମା ରଖାଯାଇଛି।",
+    repFooterSource: "FD ଅପ୍ଟିମାଇଜେସନ୍ ପ୍ରୋଗ୍ରାମ୍ — {category} ତାଲିକା | ଉତ୍ସ: RBI ଟପ୍-30 ବ୍ୟାଙ୍କ ସୂଚୀ",
     repPageOf: "ପୃଷ୍ଠା {current} / {total}",
     justMatured: "{matDate}ରେ ସମାପ୍ତ ({days} ଦିନ ବିତିଲା), 0% ଜରିମାନା। {amt} ନିବେଶରେ +{gain} ଅତିରିକ୍ତ ଲାଭ ଓ {safety}।",
     justSafetyFull: "₹୫ ଲକ୍ଷ ସୀମାରେ ୧୦୦% DICGC ସୁରକ୍ଷା",
@@ -2172,61 +2172,140 @@ function applyLanguage(langCode) {
   }
 }
 
-// All 44 RBI-Scheduled Commercial Banks in Alphabetical Order (matches banks_data.js)
-const RBI_44_BANKS_ALPHABETICAL = [
-  "AU Small Finance Bank",
-  "Axis Bank",
-  "Bandhan Bank",
-  "Bank of Baroda",
-  "Bank of India",
-  "Bank of Maharashtra",
-  "Canara Bank",
-  "Capital Small Finance Bank",
-  "Central Bank of India",
-  "City Union Bank",
-  "CSB Bank",
-  "DCB Bank",
-  "Dhanlaxmi Bank",
-  "Equitas Small Finance Bank",
-  "ESAF Small Finance Bank",
-  "Federal Bank",
-  "HDFC Bank",
-  "ICICI Bank",
-  "IDBI Bank",
-  "IDFC FIRST Bank",
-  "Indian Bank",
-  "Indian Overseas Bank",
-  "IndusInd Bank",
-  "Jammu & Kashmir Bank",
-  "Jana Small Finance Bank",
-  "Karnataka Bank",
-  "Karur Vysya Bank",
-  "Kotak Mahindra Bank",
-  "Nainital Bank",
-  "North East Small Finance Bank",
-  "Punjab & Sind Bank",
-  "Punjab National Bank",
-  "RBL Bank",
-  "Shivalik Small Finance Bank",
-  "South Indian Bank",
-  "State Bank of India",
-  "Suryoday Small Finance Bank",
-  "Tamilnad Mercantile Bank",
-  "UCO Bank",
-  "Ujjivan Small Finance Bank",
-  "Union Bank of India",
-  "Unity Small Finance Bank",
-  "Utkarsh Small Finance Bank",
-  "YES Bank"
+// Categorized Top-30 RBI-Scheduled Commercial Banks Fallback (10 Small Finance, 10 Private Sector, 10 Public Sector)
+const BANK_CATEGORIES_DISPLAY = [
+  { key: "Small Finance Bank", heading: "Small Finance Banks", shortTag: "SFB" },
+  { key: "Private Sector Bank", heading: "Private Sector Banks", shortTag: "Private" },
+  { key: "Public Sector Bank", heading: "Public Sector Banks", shortTag: "Public" }
 ];
 
-function getLiveBankNamesAlphabetical() {
-  if (typeof RBI_BANKS !== "undefined" && Array.isArray(RBI_BANKS) && RBI_BANKS.length > 0) {
-    return Array.from(
-      new Set(RBI_BANKS.map(b => String(b && b.name ? b.name : "").trim()).filter(Boolean))
-    ).sort((a, b) => a.localeCompare(b));
+const RBI_30_BANKS_FALLBACK = [
+  // Small Finance Banks (10)
+  { name: "AU Small Finance Bank", category: "Small Finance Bank" },
+  { name: "Capital Small Finance Bank", category: "Small Finance Bank" },
+  { name: "Equitas Small Finance Bank", category: "Small Finance Bank" },
+  { name: "ESAF Small Finance Bank", category: "Small Finance Bank" },
+  { name: "Jana Small Finance Bank", category: "Small Finance Bank" },
+  { name: "Shivalik Small Finance Bank", category: "Small Finance Bank" },
+  { name: "Suryoday Small Finance Bank", category: "Small Finance Bank" },
+  { name: "Ujjivan Small Finance Bank", category: "Small Finance Bank" },
+  { name: "Unity Small Finance Bank", category: "Small Finance Bank" },
+  { name: "Utkarsh Small Finance Bank", category: "Small Finance Bank" },
+  // Private Sector Banks (10)
+  { name: "Bandhan Bank", category: "Private Sector Bank" },
+  { name: "City Union Bank", category: "Private Sector Bank" },
+  { name: "CSB Bank", category: "Private Sector Bank" },
+  { name: "DCB Bank", category: "Private Sector Bank" },
+  { name: "IndusInd Bank", category: "Private Sector Bank" },
+  { name: "Karnataka Bank", category: "Private Sector Bank" },
+  { name: "Karur Vysya Bank", category: "Private Sector Bank" },
+  { name: "RBL Bank", category: "Private Sector Bank" },
+  { name: "Tamilnad Mercantile Bank", category: "Private Sector Bank" },
+  { name: "YES Bank", category: "Private Sector Bank" },
+  // Public Sector Banks (10)
+  { name: "Bank of Baroda", category: "Public Sector Bank" },
+  { name: "Bank of India", category: "Public Sector Bank" },
+  { name: "Bank of Maharashtra", category: "Public Sector Bank" },
+  { name: "Canara Bank", category: "Public Sector Bank" },
+  { name: "Central Bank of India", category: "Public Sector Bank" },
+  { name: "Indian Overseas Bank", category: "Public Sector Bank" },
+  { name: "Punjab & Sind Bank", category: "Public Sector Bank" },
+  { name: "Punjab National Bank", category: "Public Sector Bank" },
+  { name: "UCO Bank", category: "Public Sector Bank" },
+  { name: "Union Bank of India", category: "Public Sector Bank" }
+];
+
+function getCategorizedBanksFromSource(source) {
+  return BANK_CATEGORIES_DISPLAY.map(cat => {
+    const seen = new Set();
+    const names = [];
+    source.forEach(b => {
+      if (!b || b.category !== cat.key) return;
+      const cleanName = String(b.name || "").trim();
+      if (!cleanName || seen.has(cleanName)) return;
+      seen.add(cleanName);
+      names.push(cleanName);
+    });
+    names.sort((a, b) => a.localeCompare(b));
+    return { ...cat, banks: names };
+  }).filter(group => group.banks.length > 0);
+}
+
+// Top-30 categorized banks (10 Small Finance, 10 Private Sector, 10 Public Sector) for splitting logic
+function getCategorizedLiveBanks() {
+  const source = (typeof RBI_BANKS !== "undefined" && Array.isArray(RBI_BANKS) && RBI_BANKS.length > 0)
+    ? RBI_BANKS
+    : RBI_30_BANKS_FALLBACK;
+  return getCategorizedBanksFromSource(source);
+}
+
+// All RBI-scheduled banks categorized for Existing/Current FD Bank Name dropdowns
+function getCategorizedAllRbiBanks() {
+  const hasAll = typeof RBI_ALL_BANKS !== "undefined" && Array.isArray(RBI_ALL_BANKS) && RBI_ALL_BANKS.length > 0;
+  const source = hasAll
+    ? RBI_ALL_BANKS
+    : ((typeof RBI_BANKS !== "undefined" && Array.isArray(RBI_BANKS) && RBI_BANKS.length > 0) ? RBI_BANKS : RBI_30_BANKS_FALLBACK);
+  return getCategorizedBanksFromSource(source);
+}
+
+const INTEREST_PAYOUT_FREQUENCIES = [
+  "Monthly",
+  "Quarterly",
+  "Half Yearly",
+  "Annually",
+  "At the time of maturity"
+];
+
+function normalizePayoutFrequency(rawVal) {
+  const clean = String(rawVal || "").trim().toLowerCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ");
+  if (!clean) return "";
+  if (clean.includes("month")) return "Monthly";
+  if (clean.includes("quarter")) return "Quarterly";
+  if (clean.includes("half") || clean.includes("semi")) return "Half Yearly";
+  if (clean.includes("annual") || clean.includes("year")) return "Annually";
+  if (clean.includes("matur") || clean.includes("cumul") || clean.includes("end of")) return "At the time of maturity";
+  const exact = INTEREST_PAYOUT_FREQUENCIES.find(f => f.toLowerCase() === clean);
+  return exact || "";
+}
+
+function getEffectiveFrequencyMultiplierAndRate(nominalRate, payoutFrequency, horizonDays = 365) {
+  const r = Number(nominalRate) || 0;
+  if (r <= 0) return { effectiveAnnualRate: 0, compoundFactor: 1, freqLabel: normalizePayoutFrequency(payoutFrequency) || "At the time of maturity" };
+  const freq = normalizePayoutFrequency(payoutFrequency) || "At the time of maturity";
+  const years = Math.max(0.25, (Number(horizonDays) || 365) / 365);
+
+  if (freq === "Monthly") {
+    // Monthly payout discounted from quarterly compounding
+    const eff = 12 * (Math.pow(1 + r / 4, 1 / 3) - 1);
+    return { effectiveAnnualRate: eff, compoundFactor: 1, freqLabel: freq };
   }
-  return RBI_44_BANKS_ALPHABETICAL;
+  if (freq === "Quarterly") {
+    return { effectiveAnnualRate: r, compoundFactor: 1, freqLabel: freq };
+  }
+  if (freq === "Half Yearly") {
+    const eff = 2 * (Math.pow(1 + r / 4, 2) - 1);
+    return { effectiveAnnualRate: eff, compoundFactor: 1, freqLabel: freq };
+  }
+  if (freq === "Annually") {
+    const eff = Math.pow(1 + r / 4, 4) - 1;
+    return { effectiveAnnualRate: eff, compoundFactor: 1, freqLabel: freq };
+  }
+  // At the time of maturity (cumulative quarterly compounding over full horizon)
+  const totalFactor = Math.pow(1 + r / 4, 4 * years);
+  const eff = (totalFactor - 1) / years;
+  return { effectiveAnnualRate: eff, compoundFactor: totalFactor, freqLabel: freq };
+}
+
+function getBankCategoryShortTag(bankName) {
+  const rec = findRbiBankRecord(bankName);
+  const cat = rec ? rec.category : "";
+  const match = BANK_CATEGORIES_DISPLAY.find(c => c.key === cat);
+  return match ? match.shortTag : "";
+}
+
+function getLiveBankNamesAlphabetical() {
+  const groups = getCategorizedLiveBanks();
+  return groups.flatMap(g => g.banks).sort((a, b) => a.localeCompare(b));
 }
 
 // ============================================================================
@@ -2300,14 +2379,22 @@ const BANK_NAME_ALIASES = {
 };
 
 function findRbiBankRecord(companyName) {
-  if (typeof RBI_BANKS === "undefined" || !Array.isArray(RBI_BANKS) || !companyName) return null;
+  if (!companyName) return null;
+  const pools = [];
+  if (typeof RBI_BANKS !== "undefined" && Array.isArray(RBI_BANKS)) pools.push(...RBI_BANKS);
+  if (typeof RBI_ALL_BANKS !== "undefined" && Array.isArray(RBI_ALL_BANKS)) {
+    RBI_ALL_BANKS.forEach(b => {
+      if (!pools.some(p => p && b && p.name === b.name)) pools.push(b);
+    });
+  }
+  if (pools.length === 0) return null;
   const normalized = companyName.trim().toLowerCase().replace(/\s+/g, " ");
   const aliased = BANK_NAME_ALIASES[normalized] || normalized;
 
-  const exact = RBI_BANKS.find(b => b.name && b.name.toLowerCase() === aliased);
+  const exact = pools.find(b => b.name && b.name.toLowerCase() === aliased);
   if (exact) return exact;
 
-  return RBI_BANKS.find(b => {
+  return pools.find(b => {
     const bankLower = (b.name || "").toLowerCase();
     return bankLower.includes(aliased) || aliased.includes(bankLower.replace(/\s+(small finance )?bank$/i, ""));
   }) || null;
@@ -2612,7 +2699,11 @@ function jumpToSelectedBankByQuery(rawQuery, cycleSameChar = false) {
   }
 
   let matchIdx = -1;
-  if (cycleSameChar && q.length === 1 && bankJumpHighlightName) {
+  const aliased = BANK_NAME_ALIASES[q] || "";
+  if (aliased) {
+    matchIdx = rows.findIndex(r => (r.dataset.bank || "").toLowerCase() === aliased);
+  }
+  if (matchIdx < 0 && cycleSameChar && q.length === 1 && bankJumpHighlightName) {
     const curIdx = rows.findIndex(r => r.dataset.bank === bankJumpHighlightName);
     if (curIdx >= 0) {
       matchIdx = rows.findIndex((r, idx) => idx > curIdx && (r.dataset.bank || "").toLowerCase().startsWith(q));
@@ -2637,13 +2728,13 @@ function renderSelectedBanksDropdownList() {
   const listEl = document.getElementById("selectedBanksList");
   if (!listEl) return;
 
-  const allBanks = getLiveBankNamesAlphabetical();
+  const categorizedGroups = getCategorizedLiveBanks();
+  const allBanks = categorizedGroups.flatMap(g => g.banks);
   const selectedSet = getSelectedBankSet();
-  const selectedBanks = allBanks.filter(b => selectedSet.has(b));
-  const unselectedBanks = allBanks.filter(b => !selectedSet.has(b));
+  const selectedBanks = allBanks.filter(b => selectedSet.has(b)).sort((a, b) => a.localeCompare(b));
 
   const fragment = document.createDocumentFragment();
-  const buildBankRow = (bankName, isChecked) => {
+  const buildBankRow = (bankName, isChecked, showCatTag = false) => {
     const label = document.createElement("label");
     label.className = `selected-bank-item${isChecked ? " is-selected" : ""}${bankJumpHighlightName === bankName ? " is-jump-match" : ""}`;
     label.dataset.bank = bankName;
@@ -2666,6 +2757,15 @@ function renderSelectedBanksDropdownList() {
     });
 
     label.appendChild(nameSpan);
+    if (showCatTag) {
+      const tagText = getBankCategoryShortTag(bankName);
+      if (tagText) {
+        const tag = document.createElement("span");
+        tag.className = "selected-bank-cat-tag";
+        tag.textContent = tagText;
+        label.appendChild(tag);
+      }
+    }
     label.appendChild(chk);
     return label;
   };
@@ -2675,17 +2775,18 @@ function renderSelectedBanksDropdownList() {
     selHeader.className = "selected-banks-divider";
     selHeader.textContent = `Selected (${selectedBanks.length}) — Moved to Top`;
     fragment.appendChild(selHeader);
-    selectedBanks.forEach(bankName => fragment.appendChild(buildBankRow(bankName, true)));
-
-    if (unselectedBanks.length > 0) {
-      const remHeader = document.createElement("div");
-      remHeader.className = "selected-banks-divider";
-      remHeader.textContent = "Remaining Banks (Alphabetical A–Z)";
-      fragment.appendChild(remHeader);
-    }
+    selectedBanks.forEach(bankName => fragment.appendChild(buildBankRow(bankName, true, true)));
   }
 
-  unselectedBanks.forEach(bankName => fragment.appendChild(buildBankRow(bankName, false)));
+  categorizedGroups.forEach(group => {
+    const remainingInGroup = group.banks.filter(b => !selectedSet.has(b));
+    if (remainingInGroup.length === 0) return;
+    const catHeader = document.createElement("div");
+    catHeader.className = "selected-banks-divider";
+    catHeader.textContent = `${group.heading} (${remainingInGroup.length})`;
+    fragment.appendChild(catHeader);
+    remainingInGroup.forEach(bankName => fragment.appendChild(buildBankRow(bankName, false, false)));
+  });
 
   const prevScrollTop = listEl.scrollTop;
   listEl.innerHTML = "";
@@ -2913,7 +3014,7 @@ function renderBankRatesDirectoryTable() {
   const newestDateCount = enriched.filter(x => x.ver.dateOnly === newestVer.dateOnly).length;
 
   const query = String(searchEl ? searchEl.value : "").trim().toLowerCase();
-  const sortMode = sortEl ? sortEl.value : "latest_updated";
+  const sortMode = sortEl ? sortEl.value : "category_grouped";
 
   const filtered = enriched.filter(({ bank }) => {
     if (!query) return true;
@@ -2925,7 +3026,17 @@ function renderBankRatesDirectoryTable() {
     );
   });
 
+  const catOrderMap = Object.fromEntries(BANK_CATEGORIES_DISPLAY.map((c, idx) => [c.key, idx]));
+
   filtered.sort((a, b) => {
+    if (sortMode === "category_grouped") {
+      const ca = catOrderMap[a.bank.category] ?? 99;
+      const cb = catOrderMap[b.bank.category] ?? 99;
+      if (ca !== cb) return ca - cb;
+      const srDiff = (Number(b.bank.senior_rate) || 0) - (Number(a.bank.senior_rate) || 0);
+      if (Math.abs(srDiff) > 1e-6) return srDiff;
+      return String(a.bank.name || "").localeCompare(String(b.bank.name || ""));
+    }
     if (sortMode === "latest_updated") {
       if (b.ver.ts !== a.ver.ts) return b.ver.ts - a.ver.ts;
       const srDiff = (Number(b.bank.senior_rate) || 0) - (Number(a.bank.senior_rate) || 0);
@@ -2942,13 +3053,13 @@ function renderBankRatesDirectoryTable() {
   });
 
   if (summaryEl) {
-    summaryEl.textContent = `Last Updated: ${newestVer.fullIst} • ${sourceList.length} RBI-Scheduled Banks`;
+    summaryEl.textContent = `Last Updated: ${newestVer.fullIst} • Top ${sourceList.length} RBI-Scheduled Banks (10 Small Finance • 10 Private • 10 Public)`;
   }
   if (metaBarEl) {
     metaBarEl.innerHTML = `
       <span class="bank-rates-meta-pill is-fresh">🕒 Latest Sync: ${escapeHtml(newestVer.fullIst)} (${newestDateCount} banks)</span>
       <span class="bank-rates-meta-pill">📅 Oldest Cached Entry: ${escapeHtml(oldestVer.dateOnly)}</span>
-      <span class="bank-rates-meta-pill">🏦 Showing ${filtered.length} of ${sourceList.length} Banks</span>
+      <span class="bank-rates-meta-pill">🏦 Showing ${filtered.length} of ${sourceList.length} Top Banks</span>
     `;
   }
 
@@ -2959,12 +3070,21 @@ function renderBankRatesDirectoryTable() {
     return;
   }
 
+  let lastRenderedCategory = null;
   bodyEl.innerHTML = filtered.map(({ bank, ver }, idx) => {
     const isNewest = ver.dateOnly === newestVer.dateOnly;
     const rateLinkHtml = bank.rate_url && /^https?:\/\//i.test(bank.rate_url)
       ? `<a class="br-source-link" href="${escapeHtml(bank.rate_url)}" target="_blank" rel="noopener noreferrer" title="Open official bank rate page">↗</a>`
       : "";
-    return `
+    let catRowHtml = "";
+    if (sortMode === "category_grouped" && bank.category !== lastRenderedCategory) {
+      lastRenderedCategory = bank.category;
+      const catInfo = BANK_CATEGORIES_DISPLAY.find(c => c.key === bank.category);
+      const heading = catInfo ? catInfo.heading : (bank.category || "Other Banks");
+      const countInCat = filtered.filter(x => x.bank.category === bank.category).length;
+      catRowHtml = `<tr class="br-category-row"><td colspan="10">${escapeHtml(heading)} (${countInCat})</td></tr>`;
+    }
+    return catRowHtml + `
       <tr>
         <td style="text-align: center; font-weight: 700; color: #475569;">${idx + 1}</td>
         <td>
@@ -3026,21 +3146,254 @@ function bindBankRatesModalEvents() {
 }
 
 function getBankDropdownOptions(selectedBank) {
-  const bankNames = getLiveBankNamesAlphabetical();
+  const categorizedGroups = getCategorizedAllRbiBanks();
+  const allBankNames = categorizedGroups.flatMap(g => g.banks);
   let options = `<option value="" ${!selectedBank ? "selected disabled" : ""}>-- Select Bank --</option>`;
   const trimmedSelected = (selectedBank || "").trim();
-  const isStandard = bankNames.includes(trimmedSelected);
+  const isStandard = allBankNames.includes(trimmedSelected);
 
   if (trimmedSelected && !isStandard) {
     options += `<option value="${escapeHtml(trimmedSelected)}" selected>📌 ${escapeHtml(trimmedSelected)} (Custom)</option>`;
   }
 
-  bankNames.forEach(bank => {
-    const isSel = bank === trimmedSelected ? "selected" : "";
-    options += `<option value="${escapeHtml(bank)}" ${isSel}>${escapeHtml(bank)}</option>`;
+  categorizedGroups.forEach(group => {
+    options += `<optgroup label="${escapeHtml(group.heading)}">`;
+    group.banks.forEach(bank => {
+      const isSel = bank === trimmedSelected ? "selected" : "";
+      options += `<option value="${escapeHtml(bank)}" ${isSel}>${escapeHtml(bank)}</option>`;
+    });
+    options += `</optgroup>`;
   });
   return options;
 }
+
+function getPayoutFrequencyOptions(selectedFreq) {
+  const norm = normalizePayoutFrequency(selectedFreq);
+  let options = `<option value="" ${!norm ? "selected disabled" : ""}>-- Select Frequency --</option>`;
+  INTEREST_PAYOUT_FREQUENCIES.forEach(freq => {
+    const isSel = freq === norm ? "selected" : "";
+    options += `<option value="${escapeHtml(freq)}" ${isSel}>${escapeHtml(freq)}</option>`;
+  });
+  return options;
+}
+
+let activeRowBankIdx = -1;
+let activeRowBankTrigger = null;
+
+function getOrCreateRowBankMenu() {
+  let menu = document.getElementById("rowBankFloatingMenu");
+  if (menu) return menu;
+
+  menu = document.createElement("div");
+  menu.id = "rowBankFloatingMenu";
+  menu.className = "row-bank-floating-menu";
+  menu.setAttribute("role", "listbox");
+  menu.innerHTML = `
+    <div class="row-bank-search-wrap">
+      <input type="text" id="rowBankSearchInput" class="row-bank-search-input" placeholder="Type bank name (e.g. SBI, HDFC, Ujjivan) + Enter..." autocomplete="off" spellcheck="false" aria-label="Search bank name">
+    </div>
+    <div id="rowBankOptionsList" class="row-bank-options-list"></div>
+  `;
+  document.body.appendChild(menu);
+
+  const searchInp = menu.querySelector("#rowBankSearchInput");
+  const listEl = menu.querySelector("#rowBankOptionsList");
+
+  const jumpRowBankMatch = (rawQ) => {
+    const q = String(rawQ || "").trim().toLowerCase();
+    const rows = Array.from(listEl.querySelectorAll(".row-bank-option"));
+    rows.forEach(el => el.classList.remove("is-jump-match"));
+    if (!q || rows.length === 0) return null;
+    const aliased = BANK_NAME_ALIASES[q] || "";
+    let match = aliased ? rows.find(r => (r.dataset.bank || "").toLowerCase() === aliased) : null;
+    if (!match) match = rows.find(r => (r.dataset.bank || "").toLowerCase().startsWith(q));
+    if (!match) match = rows.find(r => (r.dataset.bank || "").toLowerCase().includes(q));
+    if (match) {
+      match.classList.add("is-jump-match");
+      listEl.scrollTop = Math.max(0, match.offsetTop - 8);
+    }
+    return match || null;
+  };
+
+  menu._jumpRowBankMatch = jumpRowBankMatch;
+
+  searchInp.addEventListener("input", () => {
+    const q = searchInp.value;
+    const match = jumpRowBankMatch(q);
+    // Auto-select immediately when user types an exact bank name or known bank alias
+    const qClean = String(q || "").trim().toLowerCase();
+    if (match && qClean.length >= 2) {
+      const mName = (match.dataset.bank || "").toLowerCase();
+      if (mName === qClean || (BANK_NAME_ALIASES[qClean] && BANK_NAME_ALIASES[qClean] === mName && qClean.length >= 3)) {
+        // Highlighted cleanly; Enter/Tab or click confirms
+      }
+    }
+  });
+
+  searchInp.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      closeRowBankMenu(true);
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const rows = Array.from(listEl.querySelectorAll(".row-bank-option"));
+      if (rows.length === 0) return;
+      const curIdx = rows.findIndex(r => r.classList.contains("is-jump-match"));
+      const nextIdx = e.key === "ArrowDown"
+        ? (curIdx + 1) % rows.length
+        : (curIdx <= 0 ? rows.length - 1 : curIdx - 1);
+      rows.forEach(r => r.classList.remove("is-jump-match"));
+      rows[nextIdx].classList.add("is-jump-match");
+      listEl.scrollTop = Math.max(0, rows[nextIdx].offsetTop - 8);
+    } else if (e.key === "Enter" || e.key === "Tab") {
+      const highlighted = listEl.querySelector(".row-bank-option.is-jump-match")
+        || jumpRowBankMatch(searchInp.value);
+      if (highlighted && activeRowBankIdx >= 0) {
+        if (e.key === "Enter") e.preventDefault();
+        selectRowBankFromCombobox(activeRowBankIdx, highlighted.dataset.bank, e.key === "Tab");
+      } else if (e.key === "Tab") {
+        closeRowBankMenu(false);
+      }
+    }
+  });
+
+  document.addEventListener("click", (e) => {
+    if (menu.style.display === "none") return;
+    if (menu.contains(e.target)) return;
+    if (activeRowBankTrigger && activeRowBankTrigger.contains(e.target)) return;
+    closeRowBankMenu(false);
+  });
+
+  window.addEventListener("resize", () => {
+    if (menu.style.display !== "none") closeRowBankMenu(false);
+  });
+
+  return menu;
+}
+
+function selectRowBankFromCombobox(idx, bankName, moveNextOnTab = false) {
+  const cleanName = String(bankName || "").trim();
+  if (state.portfolio[idx]) {
+    state.portfolio[idx].companyName = cleanName;
+  }
+  const tr = document.querySelector(`#manualTableBody tr[data-row-idx="${idx}"]`);
+  if (tr) {
+    const trig = tr.querySelector(".row-bank-trigger");
+    if (trig) {
+      trig.dataset.value = cleanName;
+      trig.classList.toggle("is-placeholder", !cleanName);
+      const txt = trig.querySelector(".row-bank-trigger-text");
+      if (txt) txt.textContent = cleanName || "-- Select Bank --";
+      clearManualTabError(trig);
+    }
+  }
+  closeRowBankMenu(false);
+  updatePortfolioStats();
+  validateAllRequired();
+  if (!moveNextOnTab && tr) {
+    const amtEl = tr.querySelector('input[data-field="amount"]');
+    if (amtEl) amtEl.focus();
+  }
+}
+
+function closeRowBankMenu(restoreFocus = false) {
+  const menu = document.getElementById("rowBankFloatingMenu");
+  if (menu) menu.style.display = "none";
+  if (activeRowBankTrigger) {
+    const box = activeRowBankTrigger.closest(".row-bank-combobox");
+    if (box) box.classList.remove("is-open");
+    activeRowBankTrigger.setAttribute("aria-expanded", "false");
+    if (restoreFocus) activeRowBankTrigger.focus();
+  }
+  activeRowBankIdx = -1;
+  activeRowBankTrigger = null;
+}
+
+window.openRowBankMenu = function(idx, triggerEl, initialQuery = "") {
+  const menu = getOrCreateRowBankMenu();
+  const isSameOpen = menu.style.display !== "none" && activeRowBankIdx === idx && !initialQuery;
+  if (isSameOpen) {
+    closeRowBankMenu(true);
+    return;
+  }
+  closeRowBankMenu(false);
+
+  activeRowBankIdx = idx;
+  activeRowBankTrigger = triggerEl;
+  const box = triggerEl.closest(".row-bank-combobox");
+  if (box) box.classList.add("is-open");
+  triggerEl.setAttribute("aria-expanded", "true");
+
+  const listEl = menu.querySelector("#rowBankOptionsList");
+  const searchInp = menu.querySelector("#rowBankSearchInput");
+  const currentSelected = (state.portfolio[idx] && state.portfolio[idx].companyName) ? state.portfolio[idx].companyName : "";
+
+  const groups = getCategorizedAllRbiBanks();
+  const frag = document.createDocumentFragment();
+  groups.forEach(group => {
+    const hdr = document.createElement("div");
+    hdr.className = "selected-banks-divider";
+    hdr.textContent = `${group.heading} (${group.banks.length})`;
+    frag.appendChild(hdr);
+    group.banks.forEach(bankName => {
+      const opt = document.createElement("div");
+      opt.className = `row-bank-option${bankName === currentSelected ? " is-selected" : ""}`;
+      opt.dataset.bank = bankName;
+      opt.setAttribute("role", "option");
+      opt.setAttribute("aria-selected", bankName === currentSelected ? "true" : "false");
+      opt.textContent = bankName;
+      opt.addEventListener("click", () => selectRowBankFromCombobox(idx, bankName, false));
+      frag.appendChild(opt);
+    });
+  });
+
+  listEl.innerHTML = "";
+  listEl.appendChild(frag);
+
+  const rect = triggerEl.getBoundingClientRect();
+  const menuWidth = Math.max(rect.width, 290);
+  const spaceBelow = window.innerHeight - rect.bottom;
+  const menuHeight = 320;
+  const topPos = spaceBelow >= menuHeight || spaceBelow >= rect.top
+    ? Math.min(window.innerHeight - 12, rect.bottom + 4)
+    : Math.max(8, rect.top - menuHeight - 4);
+  const leftPos = Math.min(window.innerWidth - menuWidth - 8, Math.max(8, rect.left));
+
+  menu.style.width = `${menuWidth}px`;
+  menu.style.left = `${leftPos}px`;
+  menu.style.top = `${topPos}px`;
+  menu.style.display = "block";
+
+  searchInp.value = initialQuery;
+  searchInp.focus();
+  if (initialQuery && menu._jumpRowBankMatch) {
+    menu._jumpRowBankMatch(initialQuery);
+  }
+};
+
+window.handleRowBankTriggerKeydown = function(ev, idx, triggerEl) {
+  if (!ev) return;
+  if (ev.key === "Tab" && !ev.shiftKey) {
+    const val = state.portfolio[idx] ? state.portfolio[idx].companyName : "";
+    const msg = validateManualFieldValue(idx, "companyName", val, state.portfolio[idx]);
+    if (msg) {
+      ev.preventDefault();
+      showManualTabError(msg, triggerEl);
+      return;
+    }
+    clearManualTabError(triggerEl);
+    return;
+  }
+  if (ev.key === "ArrowDown" || ev.key === "Enter" || ev.key === " ") {
+    ev.preventDefault();
+    openRowBankMenu(idx, triggerEl, "");
+    return;
+  }
+  if (!ev.ctrlKey && !ev.metaKey && !ev.altKey && ev.key && ev.key.length === 1 && /[a-z0-9]/i.test(ev.key)) {
+    ev.preventDefault();
+    openRowBankMenu(idx, triggerEl, ev.key);
+  }
+};
 
 // ============================================================================
 // APP INITIALIZATION & EVENT LISTENERS
@@ -3608,7 +3961,8 @@ function initEventListeners() {
         maturityDate: "",
         maturityStatus: "On Going",
         holders: [],
-        depositFirstName: ""
+        depositFirstName: "",
+        payoutFrequency: ""
       });
       renderManualTable();
       updatePortfolioStats();
@@ -3944,36 +4298,40 @@ async function finalizeExcelTemplateXml(xlsxBuffer, bankCount, holderColsCount =
     .replace(/verticalDpi="4294967295"/g, 'verticalDpi="300"');
 
   const lastBankRow = 1 + bankCount;
+  const allNewFdColLetters = ["F", "G", "H", "I", "J", "K"];
+  const clampedHolders = Math.max(1, Math.min(5, holderColsCount));
+  const freqColLetter = allNewFdColLetters[clampedHolders];
   const validations = [
-    `<dataValidation type="list" allowBlank="1" showInputMessage="1" promptTitle="Select RBI Bank" prompt="Choose one of the ${bankCount} RBI-scheduled banks from the dropdown list." showErrorMessage="1" errorStyle="stop" errorTitle="Invalid Bank Name" error="Please select a valid bank from the dropdown list." sqref="A2:A60">` +
+    `<dataValidation type="list" allowBlank="1" showInputMessage="1" promptTitle="Select Current RBI Bank" prompt="Choose your existing FD bank from the categorized list of all RBI banks." showErrorMessage="1" errorStyle="stop" errorTitle="Invalid Bank Name" error="Please select a valid bank from the dropdown list." sqref="A3:A62">` +
       `<formula1>Bank_Names!$E$2:$E$${lastBankRow}</formula1>` +
     `</dataValidation>`,
-    `<dataValidation type="decimal" operator="greaterThan" allowBlank="1" showInputMessage="1" promptTitle="FD Amount (INR)" prompt="Enter deposit principal in Indian Rupees (greater than 0)." showErrorMessage="1" errorStyle="stop" errorTitle="Invalid Amount" error="FD Amount must be greater than 0." sqref="B2:B60">` +
+    `<dataValidation type="decimal" operator="greaterThan" allowBlank="1" showInputMessage="1" promptTitle="FD Amount (INR)" prompt="Enter deposit principal in Indian Rupees (greater than 0)." showErrorMessage="1" errorStyle="stop" errorTitle="Invalid Amount" error="FD Amount must be greater than 0." sqref="B3:B62">` +
       `<formula1>0</formula1>` +
     `</dataValidation>`,
-    `<dataValidation type="decimal" operator="between" allowBlank="1" showInputMessage="1" promptTitle="Interest Rate (%)" prompt="Enter annual FD interest rate % (0.01 to 25.00)." showErrorMessage="1" errorStyle="stop" errorTitle="Invalid Interest Rate" error="Interest Rate must be between 0.01% and 25.00%." sqref="C2:C60">` +
+    `<dataValidation type="decimal" operator="between" allowBlank="1" showInputMessage="1" promptTitle="Interest Rate (%)" prompt="Enter annual FD interest rate % (0.01 to 25.00)." showErrorMessage="1" errorStyle="stop" errorTitle="Invalid Interest Rate" error="Interest Rate must be between 0.01% and 25.00%." sqref="C3:C62">` +
       `<formula1>0.01</formula1>` +
       `<formula2>25</formula2>` +
     `</dataValidation>`,
-    `<dataValidation type="custom" allowBlank="1" showInputMessage="1" promptTitle="Start Date (DD/MM/YYYY)" prompt="Enter valid Start Date on or before today (DD/MM/YYYY)." showErrorMessage="1" errorStyle="stop" errorTitle="Invalid Start Date" error="Start Date must be a valid DD/MM/YYYY date on or before today." sqref="D2:D60">` +
-      `<formula1>IF(ISNUMBER(D2),D2,DATE(VALUE(RIGHT(TRIM(D2),4)),VALUE(MID(TRIM(D2),4,2)),VALUE(LEFT(TRIM(D2),2))))&lt;=TODAY()</formula1>` +
+    `<dataValidation type="custom" allowBlank="1" showInputMessage="1" promptTitle="Start Date (DD/MM/YYYY)" prompt="Enter valid Start Date on or before today (DD/MM/YYYY)." showErrorMessage="1" errorStyle="stop" errorTitle="Invalid Start Date" error="Start Date must be a valid DD/MM/YYYY date on or before today." sqref="D3:D62">` +
+      `<formula1>IF(ISNUMBER(D3),D3,DATE(VALUE(RIGHT(TRIM(D3),4)),VALUE(MID(TRIM(D3),4,2)),VALUE(LEFT(TRIM(D3),2))))&lt;=TODAY()</formula1>` +
     `</dataValidation>`,
-    `<dataValidation type="custom" allowBlank="1" showInputMessage="1" promptTitle="Maturity Date (DD/MM/YYYY)" prompt="Enter Maturity Date strictly after Start Date (DD/MM/YYYY)." showErrorMessage="1" errorStyle="stop" errorTitle="Invalid Maturity Date" error="Enter Start Date first, and make sure Maturity Date is after Start Date." sqref="E2:E60">` +
-      `<formula1>AND(D2&lt;&gt;&quot;&quot;,IF(ISNUMBER(E2),E2,DATE(VALUE(RIGHT(TRIM(E2),4)),VALUE(MID(TRIM(E2),4,2)),VALUE(LEFT(TRIM(E2),2))))&gt;IF(ISNUMBER(D2),D2,DATE(VALUE(RIGHT(TRIM(D2),4)),VALUE(MID(TRIM(D2),4,2)),VALUE(LEFT(TRIM(D2),2)))))</formula1>` +
+    `<dataValidation type="custom" allowBlank="1" showInputMessage="1" promptTitle="Maturity Date (DD/MM/YYYY)" prompt="Enter Maturity Date strictly after Start Date (DD/MM/YYYY)." showErrorMessage="1" errorStyle="stop" errorTitle="Invalid Maturity Date" error="Enter Start Date first, and make sure Maturity Date is after Start Date." sqref="E3:E62">` +
+      `<formula1>AND(D3&lt;&gt;&quot;&quot;,IF(ISNUMBER(E3),E3,DATE(VALUE(RIGHT(TRIM(E3),4)),VALUE(MID(TRIM(E3),4,2)),VALUE(LEFT(TRIM(E3),2))))&gt;IF(ISNUMBER(D3),D3,DATE(VALUE(RIGHT(TRIM(D3),4)),VALUE(MID(TRIM(D3),4,2)),VALUE(LEFT(TRIM(D3),2)))))</formula1>` +
+    `</dataValidation>`,
+    `<dataValidation type="list" allowBlank="1" showInputMessage="1" promptTitle="Interest Payout Frequency" prompt="Choose payout interval for the processed new FD." showErrorMessage="1" errorStyle="stop" errorTitle="Invalid Payout Frequency" error="Select Monthly, Quarterly, Half Yearly, Annually, or At the time of maturity." sqref="${freqColLetter}3:${freqColLetter}62">` +
+      `<formula1>&quot;Monthly,Quarterly,Half Yearly,Annually,At the time of maturity&quot;</formula1>` +
     `</dataValidation>`
   ];
 
-  const colLetters = ["F", "G", "H", "I", "J"];
-  const clampedHolders = Math.max(1, Math.min(5, holderColsCount));
   for (let h = 1; h < clampedHolders; h++) {
-    const curCol = colLetters[h];
+    const curCol = allNewFdColLetters[h];
     const prereqs = [];
     for (let p = 0; p < h; p++) {
-      prereqs.push(`LEN(TRIM(${colLetters[p]}2))&gt;0`);
+      prereqs.push(`LEN(TRIM(${allNewFdColLetters[p]}3))&gt;0`);
     }
     const seqFormula = prereqs.length === 1 ? prereqs[0] : `AND(${prereqs.join(",")})`;
     validations.push(
-      `<dataValidation type="custom" allowBlank="1" showInputMessage="1" promptTitle="Holder ${h + 1} Name (Sequential)" prompt="Enter Holder ${h} Name before entering Holder ${h + 1} Name." showErrorMessage="1" errorStyle="stop" errorTitle="Holder ${h} Name Required" error="Please enter Holder ${h} Name before entering Holder ${h + 1} Name." sqref="${curCol}2:${curCol}60">` +
+      `<dataValidation type="custom" allowBlank="1" showInputMessage="1" promptTitle="Holder ${h + 1} Name (Sequential)" prompt="Enter Holder ${h} Name before entering Holder ${h + 1} Name." showErrorMessage="1" errorStyle="stop" errorTitle="Holder ${h} Name Required" error="Please enter Holder ${h} Name before entering Holder ${h + 1} Name." sqref="${curCol}3:${curCol}62">` +
         `<formula1>${seqFormula}</formula1>` +
       `</dataValidation>`
     );
@@ -3995,7 +4353,13 @@ async function finalizeExcelTemplateXml(xlsxBuffer, bankCount, holderColsCount =
 }
 
 async function downloadExcelTemplate() {
-  const bankNames = getLiveBankNamesAlphabetical();
+  const categorizedAllGroups = getCategorizedAllRbiBanks();
+  const categorizedDropdownEntries = [];
+  categorizedAllGroups.forEach(group => {
+    categorizedDropdownEntries.push(`--- ${group.heading} ---`);
+    group.banks.forEach(b => categorizedDropdownEntries.push(b));
+  });
+  const bankNames = categorizedAllGroups.flatMap(g => g.banks);
   const holderColsCount = state.accountMode === "joint"
     ? Math.max(2, Math.min(5, parseInt(state.jointHolderCount, 10) || 2))
     : 1;
@@ -4010,6 +4374,7 @@ async function downloadExcelTemplate() {
   for (let h = 1; h <= holderColsCount; h++) {
     headers.push(`Holder ${h} Name`);
   }
+  headers.push("Interest Payout Frequency");
 
   const downloadBlob = (bytes, filename) => {
     const blob = new Blob([bytes], {
@@ -4032,92 +4397,149 @@ async function downloadExcelTemplate() {
       wb.created = new Date();
 
       const wsPortfolio = wb.addWorksheet("FD_Portfolio", {
-        views: [{ state: "frozen", ySplit: 1 }],
+        views: [{ state: "frozen", ySplit: 2 }],
         pageSetup: { orientation: "landscape", paperSize: 9, fitToPage: true, horizontalDpi: 300, verticalDpi: 300 }
       });
 
       const colSpecs = [
-        { header: headers[0], width: 32 },
-        { header: headers[1], width: 18, numFmt: "#,##0" },
-        { header: headers[2], width: 11, numFmt: "0.00" },
-        { header: headers[3], width: 24, numFmt: "dd/mm/yyyy" },
-        { header: headers[4], width: 26, numFmt: "dd/mm/yyyy" }
+        { width: 32 },
+        { width: 18, numFmt: "#,##0" },
+        { width: 11, numFmt: "0.00" },
+        { width: 24, numFmt: "dd/mm/yyyy" },
+        { width: 26, numFmt: "dd/mm/yyyy" }
       ];
       for (let h = 1; h <= holderColsCount; h++) {
-        colSpecs.push({ header: `Holder ${h} Name`, width: 23, numFmt: "@" });
+        colSpecs.push({ width: 23, numFmt: "@" });
       }
+      colSpecs.push({ width: 26, numFmt: "@" });
       wsPortfolio.columns = colSpecs;
 
-      // Make heading Row 1 visibly taller than all data rows
-      const headerRow = wsPortfolio.getRow(1);
-      headerRow.height = 42;
-      for (let c = 1; c <= headers.length; c++) {
-        const cell = headerRow.getCell(c);
+      // Row 1: Two Color-Coded Section Banners (Current FD vs Processed New FD)
+      const groupRow = wsPortfolio.getRow(1);
+      groupRow.height = 28;
+      wsPortfolio.mergeCells(1, 1, 1, 5);
+      wsPortfolio.mergeCells(1, 6, 1, headers.length);
+      for (let c = 1; c <= 5; c++) {
+        const cell = groupRow.getCell(c);
+        if (c === 1) cell.value = "CURRENT FD (Existing Deposit Details)";
         cell.font = { bold: true, size: 11, color: { argb: "FFFFFFFF" } };
         cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF16325C" } };
+        cell.alignment = { horizontal: "center", vertical: "middle" };
+        cell.border = {
+          top: { style: "thin", color: { argb: "FF0F172A" } },
+          bottom: { style: "thin", color: { argb: "FFFFFFFF" } },
+          right: c === 5 ? { style: "thick", color: { argb: "FFFFFFFF" } } : { style: "thin", color: { argb: "FF16325C" } }
+        };
+      }
+      for (let c = 6; c <= headers.length; c++) {
+        const cell = groupRow.getCell(c);
+        if (c === 6) cell.value = "PROCESSED NEW FD (Splitting Logic & Payout)";
+        cell.font = { bold: true, size: 11, color: { argb: "FFFFFFFF" } };
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0F766E" } };
+        cell.alignment = { horizontal: "center", vertical: "middle" };
+        cell.border = {
+          top: { style: "thin", color: { argb: "FF0F172A" } },
+          bottom: { style: "thin", color: { argb: "FFFFFFFF" } },
+          left: c === 6 ? { style: "thick", color: { argb: "FFFFFFFF" } } : { style: "thin", color: { argb: "FF0F766E" } }
+        };
+      }
+
+      // Row 2: Tall Column Header Row matching each section's color
+      const headerRow = wsPortfolio.getRow(2);
+      headerRow.height = 42;
+      for (let c = 1; c <= headers.length; c++) {
+        const isCurrentSection = c <= 5;
+        const cell = headerRow.getCell(c);
+        cell.value = headers[c - 1];
+        cell.font = { bold: true, size: 11, color: { argb: "FFFFFFFF" } };
+        cell.fill = {
+          type: "pattern",
+          pattern: "solid",
+          fgColor: { argb: isCurrentSection ? "FF1E3A8A" : "FF0D9488" }
+        };
         cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
         cell.border = {
           top: { style: "thin", color: { argb: "FF0F172A" } },
           bottom: { style: "medium", color: { argb: "FF0F172A" } },
-          left: { style: "thin", color: { argb: "FF334155" } },
-          right: { style: "thin", color: { argb: "FF334155" } }
+          left: { style: c === 6 ? "thick" : "thin", color: { argb: c === 6 ? "FF64748B" : "FF334155" } },
+          right: { style: c === 5 ? "thick" : "thin", color: { argb: c === 5 ? "FF64748B" : "FF334155" } }
         };
       }
 
-      const thinCellBorder = {
+      const currentCellBorder = {
         top: { style: "thin", color: { argb: "FFE2E8F0" } },
         bottom: { style: "thin", color: { argb: "FFE2E8F0" } },
         left: { style: "thin", color: { argb: "FFE2E8F0" } },
         right: { style: "thin", color: { argb: "FFE2E8F0" } }
       };
+      const dividerCellBorder = {
+        top: { style: "thin", color: { argb: "FFE2E8F0" } },
+        bottom: { style: "thin", color: { argb: "FFE2E8F0" } },
+        left: { style: "thin", color: { argb: "FFE2E8F0" } },
+        right: { style: "medium", color: { argb: "FF64748B" } }
+      };
+      const currentFill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF8FAFC" } };
+      const newFdFill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF0FDFA" } };
 
-      // Pre-format rows 2..60 cleanly (non-overlapping range validations injected in finalizeExcelTemplateXml)
-      for (let r = 2; r <= 60; r++) {
+      // Pre-format rows 3..62 cleanly (non-overlapping range validations injected in finalizeExcelTemplateXml)
+      for (let r = 3; r <= 62; r++) {
         const row = wsPortfolio.getRow(r);
         row.height = 22;
 
         const cBank = row.getCell(1);
-        cBank.border = thinCellBorder;
+        cBank.border = currentCellBorder;
+        cBank.fill = currentFill;
         cBank.alignment = { vertical: "middle" };
 
         const cAmt = row.getCell(2);
         cAmt.numFmt = "#,##0";
-        cAmt.border = thinCellBorder;
+        cAmt.border = currentCellBorder;
+        cAmt.fill = currentFill;
         cAmt.alignment = { horizontal: "right", vertical: "middle" };
 
         const cRate = row.getCell(3);
         cRate.numFmt = "0.00";
-        cRate.border = thinCellBorder;
+        cRate.border = currentCellBorder;
+        cRate.fill = currentFill;
         cRate.alignment = { horizontal: "center", vertical: "middle" };
 
         const cStart = row.getCell(4);
         cStart.numFmt = "dd/mm/yyyy";
-        cStart.border = thinCellBorder;
+        cStart.border = currentCellBorder;
+        cStart.fill = currentFill;
         cStart.alignment = { horizontal: "center", vertical: "middle" };
 
         const cMat = row.getCell(5);
         cMat.numFmt = "dd/mm/yyyy";
-        cMat.border = thinCellBorder;
+        cMat.border = dividerCellBorder;
+        cMat.fill = currentFill;
         cMat.alignment = { horizontal: "center", vertical: "middle" };
 
         for (let h = 0; h < holderColsCount; h++) {
           const cHolder = row.getCell(6 + h);
           cHolder.numFmt = "@";
-          cHolder.border = thinCellBorder;
+          cHolder.border = currentCellBorder;
+          cHolder.fill = newFdFill;
           cHolder.alignment = { vertical: "middle" };
         }
+
+        const cFreq = row.getCell(6 + holderColsCount);
+        cFreq.numFmt = "@";
+        cFreq.border = currentCellBorder;
+        cFreq.fill = newFdFill;
+        cFreq.alignment = { vertical: "middle" };
       }
 
-      // Sheet 2: Bank_Names (Instructions & 44 RBI-Scheduled Banks lookup table)
+      // Sheet 2: Bank_Names (Instructions & All Categorized RBI-Scheduled Banks lookup table)
       const wsRef = wb.addWorksheet("Bank_Names", {
         pageSetup: { orientation: "landscape", paperSize: 9, fitToPage: true, horizontalDpi: 300, verticalDpi: 300 }
       });
       wsRef.columns = [
         { header: "Column", width: 28 },
-        { header: "How to Fill", width: 46 },
-        { header: "Example", width: 22 },
+        { header: "Section & How to Fill", width: 52 },
+        { header: "Example", width: 24 },
         { header: "", width: 4 },
-        { header: "Valid RBI Bank Names", width: 32 }
+        { header: "Valid RBI Bank Names (All RBI Banks Categorized)", width: 38 }
       ];
       const refHeaderRow = wsRef.getRow(1);
       refHeaderRow.height = 32;
@@ -4129,35 +4551,45 @@ async function downloadExcelTemplate() {
       }
 
       const guideRows = [
-        ["COMPANY NAME", `Select from Dropdown (${bankNames.length} RBI Banks)`, bankNames[0] || "State Bank of India"],
-        ["AMOUNT", "Deposit Principal in Indian Rupees (₹)", 500000],
-        ["INT %", "Annual Interest Rate %", 7.25],
-        ["Start Date (DD/MM/YYYY)", "DD/MM/YYYY format (<= Today)", new Date(Date.UTC(2025, 0, 15))],
-        ["MATURITY DATE (DD/MM/YYYY)", "DD/MM/YYYY format (> Start Date)", new Date(Date.UTC(2028, 0, 15))],
-        ["Holder 1 Name", "Primary / 1st Account Holder (required)", "Rajesh Kumar"]
+        ["COMPANY NAME", `[Current FD] Select from Dropdown (${bankNames.length} Categorized RBI Banks)`, bankNames[0] || "State Bank of India"],
+        ["AMOUNT", "[Current FD] Deposit Principal in Indian Rupees (₹)", 500000],
+        ["INT %", "[Current FD] Annual Interest Rate %", 7.25],
+        ["Start Date (DD/MM/YYYY)", "[Current FD] DD/MM/YYYY format (<= Today)", new Date(Date.UTC(2025, 0, 15))],
+        ["MATURITY DATE (DD/MM/YYYY)", "[Current FD] DD/MM/YYYY format (> Start Date)", new Date(Date.UTC(2028, 0, 15))],
+        ["Holder 1 Name", "[Processed New FD — Splitting] Primary / 1st Account Holder (required)", "Rajesh Kumar"]
       ];
       for (let h = 2; h <= holderColsCount; h++) {
-        guideRows.push([`Holder ${h} Name`, `Joint Holder ${h} (enter Holder ${h - 1} Name first — leave blank if unused)`, ""]);
+        guideRows.push([`Holder ${h} Name`, `[Processed New FD — Splitting] Joint Holder ${h} (enter Holder ${h - 1} Name first)`, ""]);
       }
+      guideRows.push([
+        "Interest Payout Frequency",
+        "[Processed New FD] Monthly, Quarterly, Half Yearly, Annually, or At the time of maturity",
+        "At the time of maturity"
+      ]);
 
-      const maxRefLen = Math.max(guideRows.length, bankNames.length);
+      const maxRefLen = Math.max(guideRows.length, categorizedDropdownEntries.length);
       for (let i = 0; i < maxRefLen; i++) {
         const g = guideRows[i] || ["", "", ""];
-        const bankName = i < bankNames.length ? bankNames[i] : "";
-        const refRow = wsRef.addRow([g[0], g[1], g[2], "", bankName]);
+        const bankEntry = i < categorizedDropdownEntries.length ? categorizedDropdownEntries[i] : "";
+        const refRow = wsRef.addRow([g[0], g[1], g[2], "", bankEntry]);
         refRow.height = 20;
         if (i === 1) refRow.getCell(3).numFmt = "#,##0";
         if (i === 2) refRow.getCell(3).numFmt = "0.00";
         if (i === 3 || i === 4) refRow.getCell(3).numFmt = "dd/mm/yyyy";
+        if (bankEntry.startsWith("--- ")) {
+          const bankCell = refRow.getCell(5);
+          bankCell.font = { bold: true, color: { argb: "FF1E3A8A" } };
+          bankCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFEFF6FF" } };
+        }
       }
 
       const rawBuffer = await wb.xlsx.writeBuffer();
-      const finalBytes = await finalizeExcelTemplateXml(rawBuffer, bankNames.length, holderColsCount);
+      const finalBytes = await finalizeExcelTemplateXml(rawBuffer, categorizedDropdownEntries.length, holderColsCount);
       downloadBlob(finalBytes, "FD_Portfolio_Template.xlsx");
 
       const statusEl = document.getElementById("fileStatusText");
       if (statusEl) {
-        statusEl.textContent = `✅ Downloaded 'FD_Portfolio_Template.xlsx' (${bankNames.length}-bank dropdown, tall header row, dd/mm/yyyy validation, and ${holderColsCount} holder column${holderColsCount > 1 ? "s" : ""}). Fill, save, and upload above.`;
+        statusEl.textContent = `✅ Downloaded 'FD_Portfolio_Template.xlsx' (Color-coded Current FD vs Processed New FD, all ${bankNames.length} categorized RBI banks, Interest Payout Frequency dropdown, and ${holderColsCount} holder column${holderColsCount > 1 ? "s" : ""}).`;
       }
       return;
     } catch (excelErr) {
@@ -4434,6 +4866,7 @@ function handleFileUpload(file, fileHandle = null) {
         const cMat = findCol("MATURITY DATE", "MATURITY");
         const cType = findCol("TYPE");
         const cStatus = findCol("MATURITY STATUS", "STATUS");
+        const cFreq = findCol("INTEREST PAYOUT FREQUENCY", "PAYOUT FREQUENCY", "FREQUENCY");
         const holderCols = [1, 2, 3, 4, 5].map(num =>
           headers.findIndex(h => h === `HOLDER ${num} NAME` || h === `HOLDER ${num}` || h.includes(`HOLDER ${num}`))
         );
@@ -4448,13 +4881,15 @@ function handleFileUpload(file, fileHandle = null) {
           const getCol = (idx) => (idx >= 0 && idx < rowArr.length && rowArr[idx] !== null && rowArr[idx] !== undefined) ? rowArr[idx] : "";
           const rawCompany = String(getCol(cBank)).trim();
           const amt = parseFloat(String(getCol(cAmt)).replace(/[₹,\s]/g, "")) || 0;
-          if (!rawCompany || amt <= 0) continue;
+          if (!rawCompany || rawCompany.startsWith("---") || amt <= 0) continue;
 
           const rate = parseFloat(String(getCol(cRate)).replace(/[%\s]/g, "")) || 0;
           const rawStart = normalizeExcelDate(getCol(cStart));
           const rawMat = normalizeExcelDate(getCol(cMat));
           const rawType = String(getCol(cType) || "DEPOSIT").trim() || "DEPOSIT";
           const rawStatus = String(getCol(cStatus) || "").trim();
+          const rawFreq = cFreq >= 0 ? normalizePayoutFrequency(getCol(cFreq)) : "";
+          const resolvedFreq = rawFreq || "At the time of maturity";
 
           let rowHoldersRaw = [];
           const hasSeparateHolderCols = holderCols.some(ci => ci >= 0);
@@ -4504,7 +4939,8 @@ function handleFileUpload(file, fileHandle = null) {
             maturityDateDisplay: formatIsoToDdmmyyyy(rawMat),
             maturityStatus: resolvedStatus,
             holders: cleanRowHolders,
-            depositFirstName: rawHolder
+            depositFirstName: rawHolder,
+            payoutFrequency: resolvedFreq
           });
         }
 
@@ -4612,6 +5048,7 @@ function parseCsvData(csvText) {
   const startIdx = headers.findIndex(h => h.includes("START"));
   const matIdx = headers.findIndex(h => h.includes("MATURITY") && !h.includes("STATUS"));
   const statusIdx = headers.findIndex(h => h.includes("STATUS"));
+  const freqIdx = headers.findIndex(h => h.includes("PAYOUT") || h.includes("FREQUENCY"));
   const holderIdx = headers.findIndex(h => h.includes("DEPOSITOR") || h.includes("JOINT") || h.includes("NAME") || h.includes("HOLDER"));
 
   const todayIso = getTodayLocalIso();
@@ -4620,12 +5057,13 @@ function parseCsvData(csvText) {
     const cols = lines[i].split(",").map(c => c.trim().replace(/^"|"$/g, ""));
     const comp = cols[compIdx !== -1 ? compIdx : 0] || "";
     const amt = parseFloat((cols[amtIdx !== -1 ? amtIdx : 1] || "0").replace(/[₹,\s]/g, "")) || 0;
-    if (!comp || amt <= 0) continue;
+    if (!comp || comp.startsWith("---") || amt <= 0) continue;
 
     const rate = parseFloat((cols[rateIdx !== -1 ? rateIdx : 2] || "0").replace(/[%\s]/g, "")) || 0;
     const rawStart = normalizeExcelDate(cols[startIdx !== -1 ? startIdx : 3]);
     const rawMat = normalizeExcelDate(cols[matIdx !== -1 ? matIdx : 4]);
     const derivedStatus = rawMat && rawMat <= todayIso ? "Matured" : "On Going";
+    const parsedFreq = freqIdx !== -1 ? normalizePayoutFrequency(cols[freqIdx]) : "";
 
     state.portfolio.push({
       rowNumber: i + 1,
@@ -4636,7 +5074,8 @@ function parseCsvData(csvText) {
       startDate: rawStart,
       maturityDate: rawMat,
       maturityStatus: statusIdx !== -1 ? (cols[statusIdx] || derivedStatus) : derivedStatus,
-      depositFirstName: cols[holderIdx !== -1 ? holderIdx : 5] || ""
+      depositFirstName: cols[holderIdx !== -1 ? holderIdx : 5] || "",
+      payoutFrequency: parsedFreq || "At the time of maturity"
     });
   }
 }
@@ -4762,6 +5201,10 @@ function validateManualFieldValue(idx, fieldKey, rawVal, item = state.portfolio[
     if (!valStr) {
       return `⚠️ Row #${rowNum}: Enter Holder 1 Name before moving on.`;
     }
+  } else if (fieldKey === "payoutFrequency") {
+    if (!normalizePayoutFrequency(valStr)) {
+      return `⚠️ Row #${rowNum}: Select an Interest Payout Frequency before moving on.`;
+    }
   }
   return "";
 }
@@ -4781,7 +5224,8 @@ function getFirstManualRowError(idx) {
     ["interestRate", item.interestRate],
     ["startDate", startRaw],
     ["maturityDate", matRaw],
-    ["holder_0", holders[0] || item.depositFirstName || ""]
+    ["holder_0", holders[0] || item.depositFirstName || ""],
+    ["payoutFrequency", item.payoutFrequency || ""]
   ];
 
   for (const [fieldKey, val] of checks) {
@@ -4858,27 +5302,33 @@ function renderManualTable() {
   if (!tbody) return;
 
   const holderColsCount = getManualHolderColCount();
+  const processedColsCount = holderColsCount + 1; // Holder 1..N + Interest Payout Frequency
   if (thead) {
     let holderHeaders = "";
     for (let h = 1; h <= holderColsCount; h++) {
-      holderHeaders += `<th class="holder-col-th" style="min-width: 165px; width: 175px;">Holder ${h} Name ${h === 1 ? '<span class="req">*</span>' : '<span class="th-subhint">(optional if fewer)</span>'}</th>`;
+      holderHeaders += `<th class="holder-col-th th-sub-new" style="min-width: 165px; width: 175px;">Holder ${h} Name ${h === 1 ? '<span class="req">*</span>' : '<span class="th-subhint">(optional if fewer)</span>'}</th>`;
     }
     thead.innerHTML = `
       <tr>
-        <th style="width: 40px;">#</th>
-        <th style="min-width: 215px; width: 225px;" data-i18n="thBank">Bank Name<span class="th-subhint">(where you currently hold your FD)</span></th>
-        <th style="min-width: 185px; width: 195px;" data-i18n="thAmount">Amount (₹)<span class="th-subhint">(how much FD you are holding)</span></th>
-        <th style="min-width: 145px; width: 155px;" data-i18n="thInt">Int %<span class="th-subhint">(annual FD rate %)</span></th>
-        <th style="min-width: 145px; width: 150px;" data-i18n="thStart">FD Start Date</th>
-        <th style="min-width: 145px; width: 150px;" data-i18n="thMat">FD Maturity Date</th>
+        <th rowspan="2" style="width: 40px;">#</th>
+        <th colspan="5" class="th-group-current th-group-divider">Current FD (Existing Deposit Details)</th>
+        <th colspan="${processedColsCount}" class="th-group-new">Processed New FD (Splitting Logic &amp; Payout)</th>
+        <th rowspan="2" style="width: 45px;"></th>
+      </tr>
+      <tr>
+        <th class="th-sub-current" style="min-width: 225px; width: 235px;" data-i18n="thBank">Bank Name<span class="th-subhint">(where you currently hold your FD)</span></th>
+        <th class="th-sub-current" style="min-width: 185px; width: 195px;" data-i18n="thAmount">Amount (₹)<span class="th-subhint">(how much FD you are holding)</span></th>
+        <th class="th-sub-current" style="min-width: 145px; width: 155px;" data-i18n="thInt">Int %<span class="th-subhint">(annual FD rate %)</span></th>
+        <th class="th-sub-current" style="min-width: 145px; width: 150px;" data-i18n="thStart">FD Start Date</th>
+        <th class="th-sub-current th-group-divider" style="min-width: 145px; width: 150px;" data-i18n="thMat">FD Maturity Date</th>
         ${holderHeaders}
-        <th style="width: 45px;"></th>
+        <th class="th-sub-new" style="min-width: 195px; width: 205px;">Interest Payout Frequency <span class="req">*</span></th>
       </tr>
     `;
   }
 
   tbody.innerHTML = "";
-  const totalCols = 7 + holderColsCount;
+  const totalCols = 8 + holderColsCount;
 
   if (!state.portfolio || state.portfolio.length === 0) {
     const emptyTr = document.createElement("tr");
@@ -4930,7 +5380,7 @@ function renderManualTable() {
         ? "Holder 1 full name"
         : (isLocked ? `Fill Holder ${h} first` : `Holder ${h + 1} (optional)`);
       holderCellsHtml += `
-        <td>
+        <td class="td-new-fd">
           <input type="text"
             class="data-table-input manual-cell-input ${isLocked ? "holder-locked-input" : ""}"
             data-field="holder_${h}"
@@ -4944,17 +5394,25 @@ function renderManualTable() {
       `;
     }
 
+    const bankDisplayText = item.companyName ? item.companyName : "-- Select Bank --";
     tr.innerHTML = `
       <td style="text-align: center; font-weight: 700; color: #64748B;">${index + 1}</td>
-      <td>
-        <select class="form-select-table manual-cell-input"
-          data-field="companyName"
-          onchange="clearManualTabError(this); updateRowField(${index}, 'companyName', this.value)"
-          onkeydown="handleManualCellKeydown(event, ${index}, 'companyName', this)">
-          ${getBankDropdownOptions(item.companyName)}
-        </select>
+      <td class="td-current-fd">
+        <div class="row-bank-combobox">
+          <button type="button"
+            class="row-bank-trigger manual-cell-input${item.companyName ? "" : " is-placeholder"}"
+            data-field="companyName"
+            data-value="${escapeHtml(item.companyName || "")}"
+            aria-haspopup="listbox"
+            aria-expanded="false"
+            onclick="openRowBankMenu(${index}, this)"
+            onkeydown="handleRowBankTriggerKeydown(event, ${index}, this)">
+            <span class="row-bank-trigger-text">${escapeHtml(bankDisplayText)}</span>
+            <span aria-hidden="true">▾</span>
+          </button>
+        </div>
       </td>
-      <td>
+      <td class="td-current-fd">
         <div class="currency-input-wrap">
           <span class="currency-symbol-prefix">₹</span>
           <input type="text" inputmode="numeric" class="data-table-input manual-cell-input amount-input-field"
@@ -4969,7 +5427,7 @@ function renderManualTable() {
         </div>
         <div class="indian-currency-subtext">${amtVal ? `₹ ${formatIndianLakhs(amtVal)}` : ""}</div>
       </td>
-      <td>
+      <td class="td-current-fd">
         <div class="percent-input-wrap">
           <input type="number" step="0.01" min="0" max="25" class="data-table-input manual-cell-input interest-input-field"
             data-field="interestRate"
@@ -4983,7 +5441,7 @@ function renderManualTable() {
           <span class="percent-symbol-suffix">%</span>
         </div>
       </td>
-      <td>
+      <td class="td-current-fd">
         <input type="text" inputmode="numeric" maxlength="10"
           class="data-table-input manual-cell-input ${hasStartError ? "input-date-error" : ""}"
           data-field="startDate"
@@ -4994,7 +5452,7 @@ function renderManualTable() {
           onkeydown="handleManualCellKeydown(event, ${index}, 'startDate', this)">
         <div class="date-err-slot">${startErrHtml}</div>
       </td>
-      <td>
+      <td class="td-current-fd td-group-divider">
         <input type="text" inputmode="numeric" maxlength="10"
           class="data-table-input manual-cell-input ${hasMatError ? "input-date-error" : ""}"
           data-field="maturityDate"
@@ -5006,6 +5464,14 @@ function renderManualTable() {
         <div class="date-err-slot">${matErrHtml}</div>
       </td>
       ${holderCellsHtml}
+      <td class="td-new-fd">
+        <select class="form-select-table manual-cell-input"
+          data-field="payoutFrequency"
+          onchange="clearManualTabError(this); updateRowField(${index}, 'payoutFrequency', this.value)"
+          onkeydown="handleManualCellKeydown(event, ${index}, 'payoutFrequency', this)">
+          ${getPayoutFrequencyOptions(item.payoutFrequency)}
+        </select>
+      </td>
       <td style="text-align: center;"><button type="button" class="btn-del-row" onclick="deleteRow(${index})" title="Delete Row">&times;</button></td>
     `;
     tbody.appendChild(tr);
@@ -5059,8 +5525,21 @@ window.handleMaskedDateInput = function(idx, field, el, ev) {
   if (formatted.length === 10) {
     const iso = parseDdmmyyyyToIso(formatted);
     item[field] = iso;
+    const todayIso = getTodayLocalIso();
+    if (field === "startDate" && iso && iso <= todayIso) {
+      el.classList.remove("input-date-error");
+      const slot = el.parentElement ? el.parentElement.querySelector(".date-err-slot") : null;
+      if (slot) slot.innerHTML = "";
+      updatePortfolioStats();
+      validateAllRequired();
+      const tr = el.closest("tr");
+      const matInput = tr ? tr.querySelector('input[data-field="maturityDate"]') : null;
+      if (matInput) {
+        matInput.focus();
+      }
+      return;
+    }
     if (field === "maturityDate" && iso) {
-      const todayIso = getTodayLocalIso();
       item.maturityStatus = iso <= todayIso ? "Matured" : "On Going";
       if (iso <= todayIso) {
         showShareConfirmModal(
@@ -5277,6 +5756,9 @@ function validateAllRequired(skipAutoSync = false) {
           if (!rowHolders[0] || !String(rowHolders[0]).trim()) {
             missing.push("Holder 1 Name");
           }
+          if (!normalizePayoutFrequency(item.payoutFrequency)) {
+            missing.push("Interest Payout Frequency");
+          }
 
           if (missing.length > 0) errors.push(`Row #${rowNum}: Missing ${missing.join(", ")}`);
           if (seqCheck.seqError) errors.push(`Row #${rowNum}: ${seqCheck.seqError}`);
@@ -5441,12 +5923,16 @@ function getDynamicDicgcSplit(
   accountMode = state.accountMode,
   bankSplitLimit = state.bankSplitLimit,
   dicgcUsed = null,
-  commitAllocation = false
+  commitAllocation = false,
+  payoutOptions = null
 ) {
   const DICGC_CAP = 500000;
   const resolved = (holdersInput && typeof holdersInput === "object" && Array.isArray(holdersInput.genericHolders))
     ? holdersInput
     : resolveEffectiveHolders(typeof holdersInput === "string" ? { depositFirstName: holdersInput } : null);
+
+  const payoutFreq = normalizePayoutFrequency(payoutOptions && payoutOptions.payoutFrequency) || "At the time of maturity";
+  const horizonDays = (payoutOptions && payoutOptions.horizonDays) || 365;
 
   const isJointMode = accountMode === "joint";
   const slotCount = isJointMode ? resolved.actualCount : 1;
@@ -5455,12 +5941,22 @@ function getDynamicDicgcSplit(
   const usedTracker = dicgcUsed || {};
   const localDelta = {};
 
+  const getEffectiveSlotCap = (bankObj) => {
+    if (payoutFreq !== "At the time of maturity") return DICGC_CAP;
+    const { compoundFactor } = getEffectiveFrequencyMultiplierAndRate(bankObj ? bankObj.rate : 0.075, payoutFreq, horizonDays);
+    if (!Number.isFinite(compoundFactor) || compoundFactor <= 1) return DICGC_CAP;
+    return Math.max(300000, Math.floor((DICGC_CAP / compoundFactor) / 1000) * 1000);
+  };
+
   const getUsed = (bankName, genericSlot) => {
     const key = `${genericSlot}::${bankName}`;
     return (usedTracker[key] || 0) + (localDelta[key] || 0);
   };
 
-  const getInsuredAvail = (bankName, genericSlot) => Math.max(0, DICGC_CAP - getUsed(bankName, genericSlot));
+  const getInsuredAvail = (bankName, genericSlot, bankObj = null) => {
+    const capPerSlot = getEffectiveSlotCap(bankObj);
+    return Math.max(0, capPerSlot - getUsed(bankName, genericSlot));
+  };
 
   const getBankTotalUsed = (bankName) => {
     return genericSlots.reduce((sum, slot) => sum + getUsed(bankName, slot), 0);
@@ -5469,7 +5965,7 @@ function getDynamicDicgcSplit(
   const getBankTotalCap = (bankObj) => {
     const rule = getBankTierRule(bankObj);
     if (rule.isUnlimited) return Infinity;
-    const baseInsured = DICGC_CAP * slotCount;
+    const baseInsured = getEffectiveSlotCap(bankObj) * slotCount;
     return baseInsured + rule.riskAllowance;
   };
 
@@ -5482,10 +5978,11 @@ function getDynamicDicgcSplit(
   let uninsuredAmount = 0;
   const recordAllocation = (bankObj, genericSlot, val) => {
     if (val <= 0) return;
+    const capPerSlot = getEffectiveSlotCap(bankObj);
     const key = `${genericSlot}::${bankObj.bank}`;
     const prev = getUsed(bankObj.bank, genericSlot);
     const next = prev + val;
-    uninsuredAmount += Math.max(0, next - DICGC_CAP) - Math.max(0, prev - DICGC_CAP);
+    uninsuredAmount += Math.max(0, next - capPerSlot) - Math.max(0, prev - capPerSlot);
     localDelta[key] = (localDelta[key] || 0) + val;
     if (commitAllocation) {
       usedTracker[key] = (usedTracker[key] || 0) + val;
@@ -5513,6 +6010,7 @@ function getDynamicDicgcSplit(
     const bankLabel = formatSlotBankLabel(baseBank, slotIdx);
     const genericKey = genericSlots[slotIdx];
     const actualName = actualNames[slotIdx] || "";
+    const { effectiveAnnualRate } = getEffectiveFrequencyMultiplierAndRate(rate, payoutFreq, horizonDays);
     const existing = allocations.find(a => a.baseBank === baseBank && a.holderGenericKey === genericKey);
     if (existing) {
       existing.amount += addAmount;
@@ -5521,6 +6019,8 @@ function getDynamicDicgcSplit(
         bank: bankLabel,
         baseBank,
         rate,
+        effectiveRate: effectiveAnnualRate,
+        payoutFrequency: payoutFreq,
         tenure,
         amount: addAmount,
         holderName: actualName,
@@ -5530,7 +6030,7 @@ function getDynamicDicgcSplit(
     }
   };
 
-  // Allocates up to `maxTake` inside one bank: fills ₹5L DICGC insured per active holder slot (Holder 1..K), then eligible risk buffer
+  // Allocates up to `maxTake` inside one bank: fills DICGC insured cap per active holder slot (Holder 1..K) adjusted for Interest Payout Frequency, then eligible risk buffer
   const allocateIntoBank = (b, maxTake, ignoreCap = false) => {
     const room = ignoreCap ? Infinity : getBankRemainingRoom(b);
     let budget = Math.min(maxTake, room);
@@ -5539,7 +6039,7 @@ function getDynamicDicgcSplit(
 
     for (let sIdx = 0; sIdx < slotCount && budget > 0; sIdx++) {
       const slotKey = genericSlots[sIdx];
-      const avail = getInsuredAvail(b.bank, slotKey);
+      const avail = getInsuredAvail(b.bank, slotKey, b);
       const take = Math.min(budget, avail);
       if (take > 0) {
         pushOrMergeAllocation(b.bank, sIdx, b.rate, b.tenure, take);
@@ -5631,6 +6131,7 @@ function getDynamicDicgcSplit(
   }
 
   const weightedRate = allocations.reduce((sum, a) => sum + (a.rate * a.amount), 0) / amount;
+  const weightedEffectiveRate = allocations.reduce((sum, a) => sum + ((a.effectiveRate || a.rate) * a.amount), 0) / amount;
   const splitDescriptions = allocations.map(a => `${a.bank} (${formatInr(a.amount)})`);
   const uniqueTenures = allocations
     .map(a => (a.tenure || "").trim())
@@ -5641,6 +6142,8 @@ function getDynamicDicgcSplit(
   return {
     bank: splitDescriptions.join(" + "),
     rate: weightedRate,
+    effectiveRate: weightedEffectiveRate,
+    payoutFrequency: payoutFreq,
     tenure: uniqueTenures || "666 Days",
     allocations,
     split: true,
@@ -5714,13 +6217,25 @@ function runOptimization() {
     const rawHolderInfo = resolveEffectiveHolders(item);
     const rawHolderName = rawHolderInfo.actualNames.join(", ");
 
+    const itemPayoutFreq = normalizePayoutFrequency(item.payoutFrequency) || "At the time of maturity";
+
     // 1. SECTION 1: OVERDUE / ALREADY MATURED (Commit to portfolio-wide DICGC tracker)
     if (matDate <= execDate || (item.maturityStatus && item.maturityStatus.toLowerCase().includes("matured"))) {
-      const splitPlan = getDynamicDicgcSplit(item.amount, rankedBanks, rawHolderInfo, state.accountMode, state.bankSplitLimit, dicgcUsed, true);
       const targetDays = 666;
+      const splitPlan = getDynamicDicgcSplit(
+        item.amount,
+        rankedBanks,
+        rawHolderInfo,
+        state.accountMode,
+        state.bankSplitLimit,
+        dicgcUsed,
+        true,
+        { payoutFrequency: itemPayoutFreq, horizonDays: targetDays }
+      );
       const targetRate = splitPlan.rate;
-      const idleGain = item.amount * (targetRate - 0.03) * (targetDays / 365);
-      const totalEarn = item.amount * targetRate * (targetDays / 365);
+      const effectiveTargetRate = splitPlan.effectiveRate || targetRate;
+      const idleGain = item.amount * (effectiveTargetRate - 0.03) * (targetDays / 365);
+      const totalEarn = item.amount * effectiveTargetRate * (targetDays / 365);
 
       totalReallocatedPrincipal += item.amount;
       totalNetGain += idleGain;
@@ -5734,6 +6249,7 @@ function runOptimization() {
         holderName: rawHolderName,
         actualHolders: rawHolderInfo.actualNames,
         actualHolderCount: splitPlan.actualHolderCount,
+        payoutFrequency: itemPayoutFreq,
         bank: item.companyName,
         amount: item.amount,
         startDate: item.startDate,
@@ -5745,6 +6261,7 @@ function runOptimization() {
         uninsuredAmount: splitPlan.uninsuredAmount,
         tenure: splitPlan.tenure,
         newRate: `${(targetRate * 100).toFixed(2)}%`,
+        effectiveRateLabel: `${(effectiveTargetRate * 100).toFixed(2)}%`,
         gain: idleGain,
         gainFormatted: `+${formatInr(idleGain)}`,
         totalEarn,
@@ -5792,20 +6309,39 @@ function runOptimization() {
     }
     const statusQuoRemainingInterest = item.amount * (item.interestRate / 100) * (remainingDays / 365);
 
-    // Preview split plan first without committing DICGC tracker
-    const previewPlan = getDynamicDicgcSplit(item.amount, rankedBanks, rawHolderInfo, state.accountMode, state.bankSplitLimit, dicgcUsed, false);
+    // Preview split plan first without committing DICGC tracker (using Holder Names count & Interest Payout Frequency)
+    const previewPlan = getDynamicDicgcSplit(
+      item.amount,
+      rankedBanks,
+      rawHolderInfo,
+      state.accountMode,
+      state.bankSplitLimit,
+      dicgcUsed,
+      false,
+      { payoutFrequency: itemPayoutFreq, horizonDays: remainingDays }
+    );
     const targetRate = previewPlan.rate;
-    const newExpectedInterest = item.amount * targetRate * (remainingDays / 365);
+    const effectiveTargetRate = previewPlan.effectiveRate || targetRate;
+    const newExpectedInterest = item.amount * effectiveTargetRate * (remainingDays / 365);
     const netGain = newExpectedInterest - statusQuoRemainingInterest - penaltyCost;
 
     if (netGain >= 1500) {
       // Passes hurdle! Now commit allocation into portfolio-wide DICGC tracker
-      const splitPlan = getDynamicDicgcSplit(item.amount, rankedBanks, rawHolderInfo, state.accountMode, state.bankSplitLimit, dicgcUsed, true);
+      const splitPlan = getDynamicDicgcSplit(
+        item.amount,
+        rankedBanks,
+        rawHolderInfo,
+        state.accountMode,
+        state.bankSplitLimit,
+        dicgcUsed,
+        true,
+        { payoutFrequency: itemPayoutFreq, horizonDays: remainingDays }
+      );
       totalReallocatedPrincipal += item.amount;
       totalNetGain += netGain;
       totalUninsured += splitPlan.uninsuredAmount;
 
-      const rateSpread = (targetRate * 100) - item.interestRate;
+      const rateSpread = (effectiveTargetRate * 100) - item.interestRate;
       const isTypoDate = item.maturityDate.startsWith("2030") || item.maturityDate.startsWith("2031");
 
       sec2BreakMove.push({
@@ -5814,6 +6350,7 @@ function runOptimization() {
         holderName: rawHolderName,
         actualHolders: rawHolderInfo.actualNames,
         actualHolderCount: splitPlan.actualHolderCount,
+        payoutFrequency: itemPayoutFreq,
         bank: item.companyName,
         amount: item.amount,
         startDate: item.startDate,
@@ -5829,6 +6366,7 @@ function runOptimization() {
         uninsuredAmount: splitPlan.uninsuredAmount,
         tenure: splitPlan.tenure,
         newRate: `${(targetRate * 100).toFixed(2)}%`,
+        effectiveRateLabel: `${(effectiveTargetRate * 100).toFixed(2)}%`,
         gain: netGain,
         gainFormatted: `+${formatInr(netGain)}`
       });
@@ -6298,7 +6836,7 @@ function renderChecklistReport() {
               ${renderSourceBankCell(item, `<div class="rep-cell-muted">${escapeHtml(fmt("lblCurrent", { rate: item.currentRate }))} | ${escapeHtml(fmt("lblPen", { pen: "0.0" }))}</div>`)}
               ${renderAmountAndDatesCell(item)}
               <td class="col-rep-action col-rep-action-subtable">${renderAllocationSubtable(item, isSimpleReport)}</td>
-              <td class="col-rep-benefit"><div class="rep-cell-bold">${escapeHtml(item.newRate)}</div><div class="rep-cell-green">${escapeHtml(fmt("lblGain", { gain: item.gainFormatted }))}</div><div class="rep-cell-muted">${escapeHtml(fmt("lblGross", { gross: formatInr(item.totalEarn) }))}</div></td>
+              <td class="col-rep-benefit"><div class="rep-cell-bold">${escapeHtml(item.newRate)}</div><div class="rep-cell-green">${escapeHtml(fmt("lblGain", { gain: item.gainFormatted }))}</div><div class="rep-cell-muted">${escapeHtml(fmt("lblGross", { gross: formatInr(item.totalEarn) }))}</div><div class="rep-cell-muted">Payout: ${escapeHtml(item.payoutFrequency || "At the time of maturity")}</div></td>
             </tr>
           </tbody>
         `).join("")}
@@ -6332,7 +6870,7 @@ function renderChecklistReport() {
               ${renderSourceBankCell(item, `<div class="rep-cell-muted">${escapeHtml(fmt("lblCurrent", { rate: item.currentRate }))} | ${escapeHtml(fmt("lblPen", { pen: (item.penaltyRate * 100).toFixed(1) }))}</div>`)}
               ${renderAmountAndDatesCell(item)}
               <td class="col-rep-action col-rep-action-subtable">${renderAllocationSubtable(item, isSimpleReport)}</td>
-              <td class="col-rep-benefit"><div class="rep-cell-bold">${escapeHtml(item.newRate)}</div><div class="rep-cell-green">${escapeHtml(fmt("lblGain", { gain: item.gainFormatted }))}</div></td>
+              <td class="col-rep-benefit"><div class="rep-cell-bold">${escapeHtml(item.newRate)}</div><div class="rep-cell-green">${escapeHtml(fmt("lblGain", { gain: item.gainFormatted }))}</div><div class="rep-cell-muted">Payout: ${escapeHtml(item.payoutFrequency || "At the time of maturity")}</div></td>
             </tr>
           </tbody>
         `).join("")}
