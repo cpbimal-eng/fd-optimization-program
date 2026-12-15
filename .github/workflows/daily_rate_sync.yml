@@ -2,8 +2,8 @@ name: Daily RBI 44-Bank Rate Recalibration
 
 on:
   schedule:
-    # 02:00 AM IST daily (20:30 UTC previous day)
-    - cron: '30 20 * * *'
+    # 07:53 AM IST daily (02:23 UTC) — off-peak GitHub Actions window on an odd minute
+    - cron: '23 2 * * *'
   workflow_dispatch:
   push:
     branches:
