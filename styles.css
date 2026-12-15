@@ -306,6 +306,18 @@ body {
   transform: translateY(-1px);
 }
 
+.badge-rates {
+  cursor: pointer;
+  background: linear-gradient(135deg, #0D9488 0%, #0F766E 100%);
+  border-color: rgba(167, 243, 208, 0.7);
+  box-shadow: 0 2px 8px rgba(13, 148, 136, 0.32);
+}
+
+.badge-rates:hover {
+  background: linear-gradient(135deg, #14B8A6 0%, #0D9488 100%);
+  transform: translateY(-1px);
+}
+
 .badge-danger {
   cursor: pointer;
   background: rgba(239, 68, 68, 0.26);
@@ -1944,6 +1956,215 @@ body {
   font-size: 24px;
   cursor: pointer;
   padding: 4px 8px;
+}
+
+/* Latest Bank FD Rates Modal */
+.bank-rates-modal-content {
+  max-width: 1220px;
+  height: 92vh;
+}
+
+.bank-rates-modal-header {
+  gap: 14px;
+}
+
+.bank-rates-modal-title {
+  font-family: "Plus Jakarta Sans", "Inter", sans-serif;
+  font-size: 19px;
+  font-weight: 800;
+  color: #FFFFFF;
+}
+
+.bank-rates-modal-subtitle {
+  font-size: 13px;
+  color: #E2E8F0;
+  margin-top: 3px;
+  font-weight: 600;
+}
+
+.bank-rates-modal-body {
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1;
+  min-height: 0;
+  background: #F8FAFC;
+}
+
+.bank-rates-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.bank-rates-search-input {
+  flex: 1 1 260px;
+  min-width: 0;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1.5px solid #CBD5E1;
+  background: #FFFFFF;
+  font-family: inherit;
+  font-size: 14px;
+  color: #0F172A;
+}
+
+.bank-rates-search-input:focus {
+  outline: none;
+  border-color: #16325C;
+  box-shadow: 0 0 0 3px rgba(22, 50, 92, 0.12);
+}
+
+.bank-rates-sort-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bank-rates-sort-label {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #334155;
+}
+
+.bank-rates-sort-select {
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1.5px solid #CBD5E1;
+  background: #FFFFFF;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #0F172A;
+  cursor: pointer;
+}
+
+.bank-rates-meta-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.bank-rates-meta-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: #E0E7FF;
+  color: #1E3A8A;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.bank-rates-meta-pill.is-fresh {
+  background: #DCFCE7;
+  color: #166534;
+}
+
+.bank-rates-table-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background: #FFFFFF;
+  border: 1.5px solid #CBD5E1;
+  border-radius: 12px;
+}
+
+table.bank-rates-table {
+  width: 100%;
+  min-width: 920px;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+table.bank-rates-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #16325C;
+  color: #FFFFFF;
+  font-weight: 700;
+  text-align: left;
+  padding: 10px 10px;
+  border-bottom: 2px solid #0F172A;
+  white-space: nowrap;
+}
+
+table.bank-rates-table tbody td {
+  padding: 9px 10px;
+  border-bottom: 1px solid #E2E8F0;
+  vertical-align: top;
+  color: #0F172A;
+}
+
+table.bank-rates-table tbody tr:nth-child(even) {
+  background: #F8FAFC;
+}
+
+table.bank-rates-table tbody tr:hover {
+  background: #EFF6FF;
+}
+
+.br-bank-name {
+  font-weight: 700;
+  color: #16325C;
+}
+
+.br-bank-cat {
+  font-size: 11.5px;
+  color: #475569;
+  margin-top: 2px;
+}
+
+.br-source-link {
+  display: inline-block;
+  margin-left: 5px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #0D9488;
+  text-decoration: none;
+}
+
+.br-source-link:hover {
+  text-decoration: underline;
+}
+
+.br-rate-senior {
+  font-weight: 800;
+  color: #166534;
+  white-space: nowrap;
+}
+
+.br-rate-num {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.br-updated-cell {
+  font-size: 12px;
+  font-weight: 600;
+  color: #334155;
+  white-space: nowrap;
+}
+
+.br-updated-pill {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: #DCFCE7;
+  color: #166534;
+  font-weight: 700;
+}
+
+.br-updated-date-sub {
+  font-size: 11px;
+  color: #64748B;
+  margin-top: 2px;
 }
 
 /* M3 Expressive Upload Choice Dialog */

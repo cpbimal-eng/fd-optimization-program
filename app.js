@@ -2865,6 +2865,166 @@ function bindBankSelectionEvents() {
   syncBankSelectionUi();
 }
 
+function formatBankSyncTimestampIst(isoString) {
+  const clean = String(isoString || "").trim();
+  if (!clean) return { dateOnly: "—", fullIst: "Not recorded", ts: 0 };
+  const d = new Date(clean);
+  if (Number.isNaN(d.getTime())) return { dateOnly: clean, fullIst: clean, ts: 0 };
+  try {
+    const dateOnly = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Kolkata",
+      day: "2-digit",
+      month: "short",
+      year: "numeric"
+    }).format(d);
+    const fullIst = new Intl.DateTimeFormat("en-IN", {
+      timeZone: "Asia/Kolkata",
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: true
+    }).format(d) + " IST";
+    return { dateOnly, fullIst, ts: d.getTime() };
+  } catch (_) {
+    return { dateOnly: clean.slice(0, 10), fullIst: clean, ts: d.getTime() };
+  }
+}
+
+function renderBankRatesDirectoryTable() {
+  const bodyEl = document.getElementById("bankRatesTableBody");
+  const summaryEl = document.getElementById("bankRatesLastUpdatedSummary");
+  const metaBarEl = document.getElementById("bankRatesMetaBar");
+  const searchEl = document.getElementById("bankRatesSearchInput");
+  const sortEl = document.getElementById("bankRatesSortSelect");
+  if (!bodyEl) return;
+
+  const sourceList = (typeof RBI_BANKS !== "undefined" && Array.isArray(RBI_BANKS)) ? RBI_BANKS : [];
+  const enriched = sourceList.map(b => {
+    const ver = formatBankSyncTimestampIst(b.last_verified);
+    return { bank: b, ver };
+  });
+
+  const maxTs = enriched.reduce((mx, x) => Math.max(mx, x.ver.ts), 0);
+  const newestVer = maxTs > 0 ? formatBankSyncTimestampIst(new Date(maxTs).toISOString()) : { dateOnly: "—", fullIst: "Unknown" };
+  const minTs = enriched.filter(x => x.ver.ts > 0).reduce((mn, x) => Math.min(mn, x.ver.ts), Infinity);
+  const oldestVer = Number.isFinite(minTs) ? formatBankSyncTimestampIst(new Date(minTs).toISOString()) : { dateOnly: "—", fullIst: "Unknown" };
+  const newestDateCount = enriched.filter(x => x.ver.dateOnly === newestVer.dateOnly).length;
+
+  const query = String(searchEl ? searchEl.value : "").trim().toLowerCase();
+  const sortMode = sortEl ? sortEl.value : "latest_updated";
+
+  const filtered = enriched.filter(({ bank }) => {
+    if (!query) return true;
+    return (
+      String(bank.name || "").toLowerCase().includes(query) ||
+      String(bank.category || "").toLowerCase().includes(query) ||
+      String(bank.crisil_rating || "").toLowerCase().includes(query) ||
+      String(bank.tenure || "").toLowerCase().includes(query)
+    );
+  });
+
+  filtered.sort((a, b) => {
+    if (sortMode === "latest_updated") {
+      if (b.ver.ts !== a.ver.ts) return b.ver.ts - a.ver.ts;
+      const srDiff = (Number(b.bank.senior_rate) || 0) - (Number(a.bank.senior_rate) || 0);
+      if (Math.abs(srDiff) > 1e-6) return srDiff;
+    } else if (sortMode === "general_desc") {
+      const grDiff = (Number(b.bank.general_rate) || 0) - (Number(a.bank.general_rate) || 0);
+      if (Math.abs(grDiff) > 1e-6) return grDiff;
+    } else if (sortMode === "name_asc") {
+      return String(a.bank.name || "").localeCompare(String(b.bank.name || ""));
+    }
+    const srDiff = (Number(b.bank.senior_rate) || 0) - (Number(a.bank.senior_rate) || 0);
+    if (Math.abs(srDiff) > 1e-6) return srDiff;
+    return String(a.bank.name || "").localeCompare(String(b.bank.name || ""));
+  });
+
+  if (summaryEl) {
+    summaryEl.textContent = `Last Updated: ${newestVer.fullIst} • ${sourceList.length} RBI-Scheduled Banks`;
+  }
+  if (metaBarEl) {
+    metaBarEl.innerHTML = `
+      <span class="bank-rates-meta-pill is-fresh">🕒 Latest Sync: ${escapeHtml(newestVer.fullIst)} (${newestDateCount} banks)</span>
+      <span class="bank-rates-meta-pill">📅 Oldest Cached Entry: ${escapeHtml(oldestVer.dateOnly)}</span>
+      <span class="bank-rates-meta-pill">🏦 Showing ${filtered.length} of ${sourceList.length} Banks</span>
+    `;
+  }
+
+  const fmtPct = (v) => (typeof v === "number" && Number.isFinite(v)) ? `${(v * 100).toFixed(2)}%` : "—";
+
+  if (filtered.length === 0) {
+    bodyEl.innerHTML = `<tr><td colspan="10" style="text-align: center; padding: 24px; color: #64748B; font-weight: 600;">No banks match "${escapeHtml(query)}".</td></tr>`;
+    return;
+  }
+
+  bodyEl.innerHTML = filtered.map(({ bank, ver }, idx) => {
+    const isNewest = ver.dateOnly === newestVer.dateOnly;
+    const rateLinkHtml = bank.rate_url && /^https?:\/\//i.test(bank.rate_url)
+      ? `<a class="br-source-link" href="${escapeHtml(bank.rate_url)}" target="_blank" rel="noopener noreferrer" title="Open official bank rate page">↗</a>`
+      : "";
+    return `
+      <tr>
+        <td style="text-align: center; font-weight: 700; color: #475569;">${idx + 1}</td>
+        <td>
+          <div class="br-bank-name">${escapeHtml(bank.name || "—")}${rateLinkHtml}</div>
+          <div class="br-bank-cat">${escapeHtml(bank.category || "Commercial Bank")}</div>
+        </td>
+        <td style="font-weight: 700; color: #1E3A8A; white-space: nowrap;">${escapeHtml(bank.crisil_rating || "—")}</td>
+        <td style="text-align: right;" class="br-rate-senior">${fmtPct(bank.senior_rate)}</td>
+        <td style="text-align: right;" class="br-rate-num">${fmtPct(bank.general_rate)}</td>
+        <td style="text-align: right;" class="br-rate-num">${fmtPct(bank.nro_rate)}</td>
+        <td style="text-align: right;" class="br-rate-num">${fmtPct(bank.nri_rate)}</td>
+        <td>${escapeHtml(bank.tenure || "—")}</td>
+        <td>${escapeHtml(bank.penalty || "—")}</td>
+        <td class="br-updated-cell">
+          <span class="${isNewest ? "br-updated-pill" : ""}">${escapeHtml(ver.dateOnly)}</span>
+          <div class="br-updated-date-sub">${escapeHtml(ver.fullIst.replace(ver.dateOnly + ", ", ""))}</div>
+        </td>
+      </tr>
+    `;
+  }).join("");
+}
+
+function bindBankRatesModalEvents() {
+  const modalEl = document.getElementById("bankRatesModal");
+  const openBtn = document.getElementById("btnViewBankRates");
+  const closeBtn = document.getElementById("btnCloseBankRates");
+  const searchEl = document.getElementById("bankRatesSearchInput");
+  const sortEl = document.getElementById("bankRatesSortSelect");
+  if (!modalEl || !openBtn) return;
+
+  const openModal = () => {
+    renderBankRatesDirectoryTable();
+    modalEl.style.display = "flex";
+    modalEl.setAttribute("aria-hidden", "false");
+    if (searchEl) searchEl.focus();
+  };
+
+  const closeModal = () => {
+    modalEl.style.display = "none";
+    modalEl.setAttribute("aria-hidden", "true");
+  };
+
+  openBtn.addEventListener("click", openModal);
+  if (closeBtn) closeBtn.addEventListener("click", closeModal);
+  modalEl.addEventListener("click", (e) => {
+    if (e.target === modalEl) closeModal();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && modalEl.style.display === "flex") {
+      closeModal();
+    }
+  });
+  if (searchEl) {
+    searchEl.addEventListener("input", renderBankRatesDirectoryTable);
+  }
+  if (sortEl) {
+    sortEl.addEventListener("change", renderBankRatesDirectoryTable);
+  }
+}
+
 function getBankDropdownOptions(selectedBank) {
   const bankNames = getLiveBankNamesAlphabetical();
   let options = `<option value="" ${!selectedBank ? "selected disabled" : ""}>-- Select Bank --</option>`;
@@ -3193,6 +3353,7 @@ function initEventListeners() {
   }
 
   bindBankSelectionEvents();
+  bindBankRatesModalEvents();
 
   // Bottom Slim Calculation Rules Accordion
   if (promptToggleHeader) {

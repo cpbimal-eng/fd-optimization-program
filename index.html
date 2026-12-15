@@ -6,7 +6,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
-  <meta name="app-build" content="20261207-47">
+  <meta name="app-build" content="20261207-48">
   <title>FD Optimization Program - RBI &amp; DICGC Compliant</title>
   <script>
     (function () {
@@ -46,7 +46,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261207-47">
+  <link rel="stylesheet" href="styles.css?v=20261207-48">
   <!-- ExcelJS for standards-compliant .xlsx templates (row heights, formatting & OOXML data validations) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
   <!-- SheetJS with cell styling support for reading uploads & in-file matured annotations -->
@@ -91,6 +91,7 @@
           <option value="pa">🌐 ਪੰਜਾਬੀ (Punjabi)</option>
           <option value="or">🌐 ଓଡ଼ିଆ (Odia)</option>
         </select>
+        <button type="button" class="badge-tag badge-rates" id="btnViewBankRates">📊 Latest Bank Rates</button>
         <button type="button" class="badge-tag badge-action" id="btnOpenDisclaimer" data-i18n="btnDisclaimer">⚖️ Disclaimer</button>
         <button type="button" class="badge-tag badge-danger" id="btnWipeSession" data-i18n="btnReset">🔒 Reset</button>
       </div>
@@ -687,9 +688,56 @@
   </div>
 </div>
 
+<!-- MODAL: LATEST BANK FD INTEREST RATES & UPDATES TABLE -->
+<div class="modal-overlay" id="bankRatesModal" aria-hidden="true">
+  <div class="modal-content bank-rates-modal-content">
+    <div class="modal-header bank-rates-modal-header">
+      <div>
+        <div class="bank-rates-modal-title">📊 Latest Bank FD Interest Rates &amp; Updates</div>
+        <div id="bankRatesLastUpdatedSummary" class="bank-rates-modal-subtitle">Loading latest RBI bank rates...</div>
+      </div>
+      <button type="button" class="btn-close-modal" id="btnCloseBankRates" aria-label="Close Latest Bank Rates">&times;</button>
+    </div>
+    <div class="bank-rates-modal-body">
+      <div class="bank-rates-toolbar">
+        <input type="text" id="bankRatesSearchInput" class="bank-rates-search-input" placeholder="Search bank name, category, or CRISIL rating..." autocomplete="off" spellcheck="false" aria-label="Filter banks">
+        <div class="bank-rates-sort-wrap">
+          <label for="bankRatesSortSelect" class="bank-rates-sort-label">Sort:</label>
+          <select id="bankRatesSortSelect" class="bank-rates-sort-select" aria-label="Sort bank rates table">
+            <option value="latest_updated">Latest Updated First</option>
+            <option value="senior_desc">Highest Senior Rate</option>
+            <option value="general_desc">Highest General Rate</option>
+            <option value="name_asc">Bank Name (A–Z)</option>
+          </select>
+        </div>
+      </div>
+      <div id="bankRatesMetaBar" class="bank-rates-meta-bar"></div>
+      <div class="bank-rates-table-wrap">
+        <table class="bank-rates-table">
+          <thead>
+            <tr>
+              <th style="width: 4%; text-align: center;">#</th>
+              <th style="width: 22%;">Bank Name &amp; Category</th>
+              <th style="width: 10%;">CRISIL</th>
+              <th style="width: 9%; text-align: right;">Senior (60+)</th>
+              <th style="width: 8%; text-align: right;">General</th>
+              <th style="width: 8%; text-align: right;">NRO</th>
+              <th style="width: 8%; text-align: right;">NRE</th>
+              <th style="width: 12%;">Peak Tenure</th>
+              <th style="width: 9%;">Penalty</th>
+              <th style="width: 10%;">Last Updated</th>
+            </tr>
+          </thead>
+          <tbody id="bankRatesTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- SCRIPTS -->
-<script src="banks_data.js?v=20261207-47"></script>
-<script src="app.js?v=20261207-47"></script>
+<script src="banks_data.js?v=20261207-48"></script>
+<script src="app.js?v=20261207-48"></script>
 
 </body>
 </html>
