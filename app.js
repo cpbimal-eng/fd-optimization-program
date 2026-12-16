@@ -7017,14 +7017,16 @@ function renderJustificationTableSection(res) {
     const splitNote = (item.allocations && item.allocations.length > 1)
       ? ` Diversified across ${item.allocations.length} tranches to enforce bank caps.`
       : "";
-    const appPct = typeof item.applicableCardRate === "number" ? (item.applicableCardRate * 100).toFixed(2) : Number(item.currentRate || 0).toFixed(2);
-    const brkPct = typeof item.effectiveBreakRate === "number" ? (item.effectiveBreakRate * 100).toFixed(2) : appPct;
+    const cardPct = typeof item.applicableCardRate === "number" ? (item.applicableCardRate * 100).toFixed(2) : Number(item.currentRate || 0).toFixed(2);
+    const basePct = typeof item.appliedBaseRate === "number" ? (item.appliedBaseRate * 100).toFixed(2) : cardPct;
+    const brkPct = typeof item.effectiveBreakRate === "number" ? (item.effectiveBreakRate * 100).toFixed(2) : basePct;
     const totCost = typeof item.totalBreakCost === "number" ? item.totalBreakCost : (item.penaltyCost || 0);
+    const capNote = item.wasCappedByContracted ? ` (slab ${cardPct}% capped at contracted ${Number(item.currentRate || 0).toFixed(2)}%)` : "";
     rows.push(`
       <tr>
         <td class="just-col-fd"><div class="rep-cell-bold">${escapeHtml(item.fdNo)}</div><div class="rep-cell-muted">Row ${item.rowNumber}</div><span class="just-action-pill just-pill-move">Break &amp; Move</span></td>
-        <td class="just-col-existing"><div class="rep-cell-bold">${escapeHtml(item.bank)}</div><div>${formatInr(item.amount)} @ ${Number(item.currentRate || 0).toFixed(2)}%</div><div class="rep-cell-muted">Applicable (${item.elapsedDays}d): ${appPct}%</div><div class="rep-cell-muted">${item.remainingDays}d (${(item.remainingDays / 365).toFixed(2)} yrs) left</div></td>
-        <td class="just-col-econ"><strong>Elapsed ${item.elapsedDays}d break:</strong> applicable ${appPct}%${item.applicableSlabLabel ? ` (${escapeHtml(item.applicableSlabLabel)})` : ""} − ${(item.penaltyRate * 100).toFixed(1)}% penalty = <strong>${brkPct}%</strong> (total break cost ${formatInr(totCost)}). Moving to ${escapeHtml(item.newRate)} (+${item.rateSpread.toFixed(2)}%) yields net gain over ${item.remainingDays}d.${escapeHtml(splitNote)}</td>
+        <td class="just-col-existing"><div class="rep-cell-bold">${escapeHtml(item.bank)}</div><div>${formatInr(item.amount)} @ ${Number(item.currentRate || 0).toFixed(2)}%</div><div class="rep-cell-muted">Applicable (${item.elapsedDays}d): ${basePct}%${item.wasCappedByContracted ? ` (slab ${cardPct}%)` : ""}</div><div class="rep-cell-muted">${item.remainingDays}d (${(item.remainingDays / 365).toFixed(2)} yrs) left</div></td>
+        <td class="just-col-econ"><strong>Elapsed ${item.elapsedDays}d break:</strong> lower-of base ${basePct}%${capNote}${item.applicableSlabLabel ? ` [${escapeHtml(item.applicableSlabLabel)}]` : ""} − ${(item.penaltyRate * 100).toFixed(1)}% penalty = <strong>${brkPct}%</strong> (total break cost ${formatInr(totCost)}). Moving to ${escapeHtml(item.newRate)} (+${item.rateSpread.toFixed(2)}%) yields net gain over ${item.remainingDays}d.${escapeHtml(splitNote)}</td>
         <td class="just-col-target">${targetHtml}</td>
         <td class="just-col-safety">${safetyHtml}</td>
         <td class="just-col-outcome"><div class="rep-cell-bold">${escapeHtml(item.newRate)}</div><div class="rep-cell-green">${escapeHtml(item.gainFormatted)}</div></td>
@@ -7170,7 +7172,7 @@ function renderChecklistReport() {
           <tbody class="rep-row-group">
             <tr>
               ${renderFdNoCell(item)}
-              ${renderSourceBankCell(item, `<div class="rep-cell-muted">Contracted: ${Number(item.currentRate || 0).toFixed(2)}% | Applicable (${item.elapsedDays}d): ${(Number(item.applicableCardRate ?? (item.currentRate / 100)) * 100).toFixed(2)}%</div><div class="rep-cell-muted">Pen: ${(item.penaltyRate * 100).toFixed(1)}% | Break Rate: ${(Number(item.effectiveBreakRate ?? 0) * 100).toFixed(2)}%</div>`)}
+              ${renderSourceBankCell(item, `<div class="rep-cell-muted">Contracted: ${Number(item.currentRate || 0).toFixed(2)}% | Lower-of (${item.elapsedDays}d): ${(Number(item.appliedBaseRate ?? item.applicableCardRate ?? (item.currentRate / 100)) * 100).toFixed(2)}%${item.wasCappedByContracted ? ` (slab ${(Number(item.applicableCardRate) * 100).toFixed(2)}%)` : ""}</div><div class="rep-cell-muted">Pen: ${(item.penaltyRate * 100).toFixed(1)}% | Break Rate: ${(Number(item.effectiveBreakRate ?? 0) * 100).toFixed(2)}%</div>`)}
               ${renderAmountAndDatesCell(item)}
               <td class="col-rep-action col-rep-action-subtable">${renderAllocationSubtable(item, isSimpleReport)}</td>
               <td class="col-rep-benefit"><div class="rep-cell-bold">${escapeHtml(item.newRate)}</div><div class="rep-cell-green">${escapeHtml(fmt("lblGain", { gain: item.gainFormatted }))}</div><div class="rep-cell-muted">Break Cost: ${formatInr(item.totalBreakCost || 0)}</div><div class="rep-cell-muted">Payout: ${escapeHtml(item.payoutFrequency || "At the time of maturity")}</div></td>
@@ -7307,6 +7309,7 @@ function renderChecklistReport() {
           ? {
               cardRateForElapsed: evalEnt.applicableCardRate,
               appliedBaseRate: evalEnt.appliedBaseRate,
+              wasCappedByContracted: Boolean(evalEnt.wasCappedByContracted),
               slabLabel: evalEnt.applicableSlabLabel || `${elapsedD}d`,
               source: evalEnt.applicableRateSource || "Verified"
             }
@@ -7318,9 +7321,14 @@ function renderChecklistReport() {
           ? evalEnt.effectiveBreakRate
           : Math.max(0, details.appliedBaseRate - penR);
 
+        const capLineHtml = details.wasCappedByContracted
+          ? `<div class="rep-cell-muted" style="font-size: 7.0pt; line-height: 1.15; color: #92400E;">Slab ${(details.cardRateForElapsed * 100).toFixed(2)}% capped at contracted</div>`
+          : "";
+
         applicableColHtml = `
-          <div class="rep-cell-bold" style="color: #1E3A8A; white-space: nowrap;">${(details.cardRateForElapsed * 100).toFixed(2)}%</div>
+          <div class="rep-cell-bold" style="color: #1E3A8A; white-space: nowrap;">${(details.appliedBaseRate * 100).toFixed(2)}%</div>
           <div class="rep-cell-muted" style="font-size: 7.3pt; line-height: 1.2;">${elapsedD}d run (${escapeHtml(details.slabLabel)})</div>
+          ${capLineHtml}
           <div class="rep-cell-muted" style="font-size: 7.1pt; line-height: 1.2; color: #0F766E;">Net after ${(penR * 100).toFixed(1)}% pen: ${(effBreak * 100).toFixed(2)}%</div>
           <div class="rep-cell-muted" style="font-size: 6.8pt; line-height: 1.15; color: #64748B;">${escapeHtml(details.source)}</div>
         `;
