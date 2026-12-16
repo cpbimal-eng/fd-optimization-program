@@ -49,7 +49,9 @@ const MAX_TEXT_LEN = 40000;
 
 const AGGREGATOR_SOURCES = [
   { name: "PaisaBazaar", url: "https://www.paisabazaar.com/fixed-deposit/" },
-  { name: "BankBazaar", url: "https://www.bankbazaar.com/fixed-deposit-rate.html" }
+  { name: "BankBazaar", url: "https://www.bankbazaar.com/fixed-deposit-rate.html" },
+  { name: "StableMoney", url: "https://stablemoney.in/fixed-deposit-interest-rates" },
+  { name: "Groww", url: "https://groww.in/fixed-deposit" }
 ];
 
 const PREFERRED_MODELS = [
@@ -69,6 +71,8 @@ function sleep(ms) {
 
 function clearSyncCaches() {
   discoveredModelsPromise = null;
+  geminiQuotaExhausted = false;
+  geminiConsecutive429 = 0;
   try {
     delete require.cache[require.resolve(BANKS_PATH)];
   } catch {
@@ -154,7 +158,7 @@ function getCandidateBankUrls(primaryUrl) {
   return [...new Set(urls)];
 }
 
-async function fetchPageText(url, focusRegex = null) {
+async function fetchPageText(url, focusRegex = null, maxLen = MAX_TEXT_LEN, includeScriptData = false) {
   if (!url) return { ok: false, status: 0, text: "" };
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), REQUEST_TIMEOUT_MS);
@@ -174,7 +178,21 @@ async function fetchPageText(url, focusRegex = null) {
     });
     if (!res.ok) return { ok: false, status: res.status, text: "" };
     const html = await res.text();
-    const text = extractRelevantFdText(stripHtml(html), MAX_TEXT_LEN, focusRegex);
+    let combined = stripHtml(html);
+    if (includeScriptData) {
+      const jsonChunks = [];
+      const scriptRe = /<script[^>]*>([\s\S]*?)<\/script>/gi;
+      let sm;
+      while ((sm = scriptRe.exec(html)) !== null) {
+        if (/fixed deposit|senior citizen|interest rate/i.test(sm[1])) {
+          jsonChunks.push(sm[1].replace(/\s+/g, " "));
+        }
+      }
+      if (jsonChunks.length > 0) {
+        combined = `${combined}\n${jsonChunks.join("\n")}`;
+      }
+    }
+    const text = maxLen ? extractRelevantFdText(combined, maxLen, focusRegex) : combined;
     return {
       ok: true,
       status: res.status,
@@ -606,26 +624,41 @@ function verifyDirectDeterministic(bank, rateText, nowIso, summary, methodPrefix
   return true;
 }
 
+function escapeRegexLiteral(str) {
+  return String(str || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 function verifyFromAggregatorsDeterministic(item, corpus, nowIso) {
   const bank = item.bankRef;
   if (!corpus || !hasCompleteValidRecord(bank)) return false;
-  const names = [bank.name, ...(BANK_ALIASES[bank.name.toLowerCase()] || [])];
-  const lowerCorpus = corpus.toLowerCase();
+  const shortCore = bank.name
+    .replace(/\s+small\s+finance\s+bank$/i, "")
+    .replace(/\s+bank$/i, "")
+    .trim();
+  const candidateNames = [
+    bank.name,
+    ...(shortCore.length >= 4 ? [shortCore] : []),
+    ...(BANK_ALIASES[bank.name.toLowerCase()] || [])
+  ].filter(Boolean);
 
-  for (const candidateName of names) {
-    const idx = lowerCorpus.indexOf(candidateName.toLowerCase());
-    if (idx < 0) continue;
-    const windowText = corpus.slice(Math.max(0, idx - 60), idx + 450);
-    const pctValues = [...windowText.matchAll(/\b([3-9](?:\.\d{1,2})?|10(?:\.\d{1,2})?)\s*%/g)]
-      .map(m => Number((parseFloat(m[1]) / 100).toFixed(4)))
-      .filter(isValidRate);
-    if (pctValues.length > 0) {
-      bank.last_verified = nowIso;
-      item.method = "Aggregator Live (Deterministic)";
-      item.needsFallback = false;
-      delete item.aiError;
-      item.candidates = `${formatPct(bank.senior_rate)} / ${formatPct(bank.general_rate)}`;
-      return true;
+  for (const candidateName of candidateNames) {
+    if (candidateName.length < 3) continue;
+    const re = new RegExp(`\\b${escapeRegexLiteral(candidateName)}\\b`, "gi");
+    let m;
+    while ((m = re.exec(corpus)) !== null) {
+      const startIdx = Math.max(0, m.index - 40);
+      const windowText = corpus.slice(startIdx, Math.min(corpus.length, m.index + 850));
+      const pctValues = [...windowText.matchAll(/\b([3-9](?:\.\d{1,2})?|10(?:\.\d{1,2})?)\s*%/g)]
+        .map(x => Number((parseFloat(x[1]) / 100).toFixed(4)))
+        .filter(isValidRate);
+      if (pctValues.length > 0) {
+        bank.last_verified = nowIso;
+        item.method = "Aggregator Live (Deterministic)";
+        item.needsFallback = false;
+        delete item.aiError;
+        item.candidates = `${formatPct(bank.senior_rate)} / ${formatPct(bank.general_rate)}`;
+        return true;
+      }
     }
   }
   return false;
@@ -882,13 +915,13 @@ async function fetchAggregatorCorpus() {
   const aiChunks = [];
   const fullChunks = [];
   for (const src of AGGREGATOR_SOURCES) {
-    let page = await fetchPageText(src.url);
+    let page = await fetchPageText(src.url, null, 250000, true);
     if (!page.ok || page.text.length < 1500) {
       const pw = await fetchWithPlaywright(src.url);
       if (pw.ok && pw.text.length >= 1000) page = pw;
     }
     if (page.ok && page.text) {
-      aiChunks.push(`=== SOURCE: ${src.name} (${src.url}) ===\n${page.text.slice(0, 15500)}`);
+      aiChunks.push(`=== SOURCE: ${src.name} (${src.url}) ===\n${page.text.slice(0, 10000)}`);
       fullChunks.push(`=== SOURCE: ${src.name} (${src.url}) ===\n${page.text}`);
     }
   }
@@ -899,10 +932,30 @@ async function fetchAggregatorCorpus() {
 }
 
 const BANK_ALIASES = {
+  "ujjivan small finance bank": ["ujjivan", "ujjivan sfb", "ujjivan small finance"],
+  "equitas small finance bank": ["equitas", "equitas sfb", "equitas small finance"],
+  "jana small finance bank": ["jana", "jana sfb", "jana small finance"],
+  "suryoday small finance bank": ["suryoday", "suryoday sfb", "suryoday small finance"],
+  "utkarsh small finance bank": ["utkarsh", "utkarsh sfb", "utkarsh small finance"],
+  "unity small finance bank": ["unity bank", "unity sfb", "unity small finance"],
+  "esaf small finance bank": ["esaf", "esaf sfb", "esaf small finance"],
+  "shivalik small finance bank": ["shivalik", "shivalik sfb", "shivalik small finance"],
+  "au small finance bank": ["au bank", "au sfb", "au small finance"],
+  "capital small finance bank": ["capital sfb", "capital small finance"],
   "north east small finance bank": ["slice", "slice small finance", "slice sfb", "nesfb", "north east sfb"],
-  "jammu & kashmir bank": ["j k", "jk", "jammu and kashmir"],
+  "jammu & kashmir bank": ["j k", "jk", "jammu and kashmir", "j&k bank"],
   "idfc first bank": ["idfc", "idfc first"],
-  "tamilnad mercantile bank": ["tmb", "tamilnad mercantile"]
+  "tamilnad mercantile bank": ["tmb", "tamilnad mercantile"],
+  "karur vysya bank": ["kvb", "karur vysya"],
+  "state bank of india": ["sbi"],
+  "punjab national bank": ["pnb"],
+  "bank of baroda": ["bob"],
+  "bank of india": ["boi"],
+  "central bank of india": ["central bank", "cbi"],
+  "union bank of india": ["union bank"],
+  "indian overseas bank": ["iob"],
+  "city union bank": ["city union", "cub"],
+  "dhanlaxmi bank": ["dhanlaxmi"]
 };
 
 function normalizeBankKey(name) {
