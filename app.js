@@ -3259,16 +3259,62 @@ function getOrCreateRowBankMenu() {
 
   document.addEventListener("click", (e) => {
     if (menu.style.display === "none") return;
+    if (!e.target || !e.target.isConnected) return;
     if (menu.contains(e.target)) return;
     if (activeRowBankTrigger && activeRowBankTrigger.contains(e.target)) return;
     closeRowBankMenu(false);
   });
 
-  window.addEventListener("resize", () => {
-    if (menu.style.display !== "none") closeRowBankMenu(false);
-  });
+  const repositionOpenMenu = () => {
+    if (menu.style.display !== "none" && activeRowBankTrigger && activeRowBankTrigger.isConnected) {
+      positionRowBankMenu(menu, activeRowBankTrigger);
+    }
+  };
+  window.addEventListener("resize", repositionOpenMenu);
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", repositionOpenMenu);
+  }
 
   return menu;
+}
+
+function positionRowBankMenu(menu, triggerEl) {
+  if (!menu || !triggerEl) return;
+  const listEl = menu.querySelector("#rowBankOptionsList");
+  const rect = triggerEl.getBoundingClientRect();
+  const vp = window.visualViewport;
+  const vpHeight = vp ? vp.height : window.innerHeight;
+  const vpWidth = vp ? vp.width : window.innerWidth;
+  const vpOffsetTop = vp ? vp.offsetTop : 0;
+  const vpOffsetLeft = vp ? vp.offsetLeft : 0;
+
+  const menuWidth = Math.min(vpWidth - 16, Math.max(rect.width, 280));
+  const leftPos = Math.max(
+    vpOffsetLeft + 8,
+    Math.min(vpOffsetLeft + vpWidth - menuWidth - 8, rect.left)
+  );
+
+  const availBelow = Math.max(0, (vpOffsetTop + vpHeight) - rect.bottom - 12);
+  const availAbove = Math.max(0, rect.top - vpOffsetTop - 12);
+  const openBelow = availBelow >= 190 || availBelow >= availAbove;
+  const availVertical = openBelow ? availBelow : availAbove;
+  const searchHeaderH = 56;
+  const maxListH = Math.min(270, Math.max(130, availVertical - searchHeaderH));
+  if (listEl) listEl.style.maxHeight = `${maxListH}px`;
+
+  menu.style.width = `${menuWidth}px`;
+  menu.style.left = `${leftPos}px`;
+  menu.style.display = "block";
+
+  const actualMenuH = menu.offsetHeight || Math.min(326, maxListH + searchHeaderH);
+  let topPos = openBelow
+    ? rect.bottom + 4
+    : rect.top - actualMenuH - 4;
+  topPos = Math.max(
+    vpOffsetTop + 8,
+    Math.min(vpOffsetTop + vpHeight - actualMenuH - 8, topPos)
+  );
+  menu.style.top = `${topPos}px`;
 }
 
 function selectRowBankFromCombobox(idx, bankName, moveNextOnTab = false) {
@@ -3350,22 +3396,13 @@ window.openRowBankMenu = function(idx, triggerEl, initialQuery = "") {
   listEl.innerHTML = "";
   listEl.appendChild(frag);
 
-  const rect = triggerEl.getBoundingClientRect();
-  const menuWidth = Math.max(rect.width, 290);
-  const spaceBelow = window.innerHeight - rect.bottom;
-  const menuHeight = 320;
-  const topPos = spaceBelow >= menuHeight || spaceBelow >= rect.top
-    ? Math.min(window.innerHeight - 12, rect.bottom + 4)
-    : Math.max(8, rect.top - menuHeight - 4);
-  const leftPos = Math.min(window.innerWidth - menuWidth - 8, Math.max(8, rect.left));
-
-  menu.style.width = `${menuWidth}px`;
-  menu.style.left = `${leftPos}px`;
-  menu.style.top = `${topPos}px`;
-  menu.style.display = "block";
+  positionRowBankMenu(menu, triggerEl);
 
   searchInp.value = initialQuery;
-  searchInp.focus();
+  const isTouchMobile = window.innerWidth <= 767 && !initialQuery;
+  if (!isTouchMobile) {
+    searchInp.focus();
+  }
   if (initialQuery && menu._jumpRowBankMatch) {
     menu._jumpRowBankMatch(initialQuery);
   }
