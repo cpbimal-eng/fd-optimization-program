@@ -3109,6 +3109,91 @@ function renderBankRatesDirectoryTable() {
   }).join("");
 }
 
+function extractNamedJsonArray(sourceText, varName) {
+  const marker = `const ${varName} =`;
+  const idx = sourceText.indexOf(marker);
+  if (idx === -1) return null;
+  const startBracket = sourceText.indexOf("[", idx + marker.length);
+  if (startBracket === -1) return null;
+  let depth = 0;
+  let inStr = false;
+  let escaped = false;
+  for (let i = startBracket; i < sourceText.length; i++) {
+    const ch = sourceText[i];
+    if (inStr) {
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === '"') inStr = false;
+    } else {
+      if (ch === '"') inStr = true;
+      else if (ch === "[") depth++;
+      else if (ch === "]") {
+        depth--;
+        if (depth === 0) {
+          try {
+            return JSON.parse(sourceText.slice(startBracket, i + 1));
+          } catch {
+            return null;
+          }
+        }
+      }
+    }
+  }
+  return null;
+}
+
+let lastBankCatalogFetchMs = 0;
+let inFlightBankCatalogPromise = null;
+
+async function refreshLatestBankDataCatalog(options = {}) {
+  const now = Date.now();
+  if (!options.force && (now - lastBankCatalogFetchMs) < 15000) return false;
+  if (inFlightBankCatalogPromise) return inFlightBankCatalogPromise;
+  if (typeof location !== "undefined" && location.protocol === "file:") return false;
+
+  inFlightBankCatalogPromise = (async () => {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 5000);
+    try {
+      const res = await fetch(`banks_data.js?_cb=${Date.now()}`, {
+        signal: ctrl.signal,
+        cache: "no-store",
+        headers: { "Cache-Control": "no-cache, no-store, must-revalidate", "Pragma": "no-cache" }
+      });
+      if (!res.ok) return false;
+      const jsText = await res.text();
+      const freshTop = extractNamedJsonArray(jsText, "RBI_BANKS");
+      const freshAll = extractNamedJsonArray(jsText, "RBI_ALL_BANKS");
+      let changed = false;
+      if (Array.isArray(freshTop) && freshTop.length > 0 && typeof RBI_BANKS !== "undefined" && Array.isArray(RBI_BANKS)) {
+        RBI_BANKS.splice(0, RBI_BANKS.length, ...freshTop);
+        changed = true;
+      }
+      if (Array.isArray(freshAll) && freshAll.length > 0 && typeof RBI_ALL_BANKS !== "undefined" && Array.isArray(RBI_ALL_BANKS)) {
+        RBI_ALL_BANKS.splice(0, RBI_ALL_BANKS.length, ...freshAll);
+        changed = true;
+      }
+      lastBankCatalogFetchMs = Date.now();
+      if (changed) {
+        const modalEl = document.getElementById("bankRatesModal");
+        if (modalEl && modalEl.style.display === "flex") renderBankRatesDirectoryTable();
+        if (typeof syncBankSelectionUi === "function") syncBankSelectionUi();
+        if (state.analysisResults && validateAllRequired(true)) {
+          runOptimization();
+        }
+      }
+      return changed;
+    } catch {
+      return false;
+    } finally {
+      clearTimeout(timer);
+      inFlightBankCatalogPromise = null;
+    }
+  })();
+
+  return inFlightBankCatalogPromise;
+}
+
 function bindBankRatesModalEvents() {
   const modalEl = document.getElementById("bankRatesModal");
   const openBtn = document.getElementById("btnViewBankRates");
@@ -3122,6 +3207,7 @@ function bindBankRatesModalEvents() {
     modalEl.style.display = "flex";
     modalEl.setAttribute("aria-hidden", "false");
     if (searchEl) searchEl.focus();
+    refreshLatestBankDataCatalog({ force: true });
   };
 
   const closeModal = () => {
@@ -3466,6 +3552,13 @@ function initApp() {
   if (dropZone) dropZone.style.display = "flex";
   if (statusEl) statusEl.textContent = t("privacyLine");
   if (resultsSection) resultsSection.style.display = "none";
+
+  refreshLatestBankDataCatalog({ force: true });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      refreshLatestBankDataCatalog();
+    }
+  });
 }
 
 if (document.readyState === "loading") {
@@ -4041,7 +4134,10 @@ function initEventListeners() {
       if (hasUncached && resEl) {
         resEl.style.display = "none";
       }
-      await refreshLivePrematureRatesForPortfolio({ showProgress: true });
+      await Promise.all([
+        refreshLatestBankDataCatalog({ force: true }),
+        refreshLivePrematureRatesForPortfolio({ showProgress: true })
+      ]);
       runOptimization();
       if (resEl) {
         resEl.style.display = "block";
