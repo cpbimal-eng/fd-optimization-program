@@ -6340,7 +6340,7 @@ async function refreshLivePrematureRatesForPortfolio(options = {}) {
 
   let progressStepTimer = null;
   progressStepTimer = setTimeout(() => {
-    setExtractionProgressUi(true, 48, titleTxt, "Checking official bank rate tables & live aggregator fallbacks...");
+    setExtractionProgressUi(true, 48, titleTxt, "Checking official bank rate tables & empirical curve fallbacks...");
     progressStepTimer = setTimeout(() => {
       setExtractionProgressUi(true, 76, titleTxt, "Matching elapsed FD tenure slabs & premature penalties...");
     }, 1400);

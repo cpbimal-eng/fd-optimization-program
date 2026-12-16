@@ -2,14 +2,13 @@
  * Daily RBI Top-30 Bank Rate, Performance & Penalty Verification / Sync Script
  * Executed via .github/workflows/daily_rate_sync.yml
  *
- * Multi-Tier Fresh Verification & Dynamic Top-30 Selection Pipeline:
+ * Multi-Tier Official Verification & Dynamic Top-30 Selection Pipeline:
  *   Pre-step: Clear caches & enforce no-store HTTP headers
  *   Tier 0:   Reconcile full RBI bank pool (banks_pool.json) against live RBI directory
- *   Tier 1:   Direct HTTP fetch on official bank URL (+ automatic .bank.in domain fallback)
- *   Tier 2:   Playwright headless Chromium stealth rendering for JS-driven / protected pages
- *   Tier 3:   Live Indian FD Aggregator tables (PaisaBazaar + BankBazaar) batched extraction
- *   Tier 4:   Batched Gemini + Google Search grounding for rates & performance (CAR/GNPA/CRISIL)
- *   Tier 5:   Dynamic Top-10 per category selection (Small Finance, Private, Public = 30 banks),
+ *   Tier 1:   Direct HTTP fetch on official bank URL (+ automatic .bank.in domain aliases)
+ *   Tier 2:   Playwright headless Chromium stealth rendering on official bank websites only
+ *   Tier 3:   Batched Gemini + Google Search grounding strictly on official bank websites (.bank.in) & RBI disclosures (no third-party aggregators)
+ *   Tier 4:   Dynamic Top-10 per category selection (Small Finance, Private, Public = 30 banks),
  *             write banks_data.js (30) + banks_pool.json (all), 30/30 gate & SMTP email report
  */
 const crypto = require("crypto");
@@ -64,13 +63,6 @@ const CONCURRENCY = 8;
 const RBI_DIRECTORY_URL = "https://www.rbi.org.in/commonperson/english/scripts/banksinindia.aspx";
 const SEARCH_DELAY_MS = 2000;
 const MAX_TEXT_LEN = 40000;
-
-const AGGREGATOR_SOURCES = [
-  { name: "PaisaBazaar", url: "https://www.paisabazaar.com/fixed-deposit/" },
-  { name: "BankBazaar", url: "https://www.bankbazaar.com/fixed-deposit-rate.html" },
-  { name: "StableMoney", url: "https://stablemoney.in/fixed-deposit-interest-rates" },
-  { name: "Groww", url: "https://groww.in/fixed-deposit" }
-];
 
 const PREFERRED_MODELS = [
   "gemini-2.5-flash",
@@ -535,70 +527,13 @@ function verifyDirectDeterministic(bank, rateText, nowIso, summary, methodPrefix
   return true;
 }
 
-function escapeRegexLiteral(str) {
-  return String(str || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-function verifyFromAggregatorsDeterministic(item, corpus, nowIso) {
-  const bank = item.bankRef;
-  if (!corpus || !hasCompleteValidRecord(bank)) return false;
-  const shortCore = bank.name
-    .replace(/\s+small\s+finance\s+bank$/i, "")
-    .replace(/\s+bank$/i, "")
-    .trim();
-  const candidateNames = [
-    bank.name,
-    ...(shortCore.length >= 4 ? [shortCore] : []),
-    ...(BANK_ALIASES[bank.name.toLowerCase()] || [])
-  ].filter(Boolean);
-
-  for (const candidateName of candidateNames) {
-    if (candidateName.length < 3) continue;
-    const re = new RegExp(`\\b${escapeRegexLiteral(candidateName)}\\b`, "gi");
-    let m;
-    while ((m = re.exec(corpus)) !== null) {
-      const startIdx = Math.max(0, m.index - 40);
-      const windowText = corpus.slice(startIdx, Math.min(corpus.length, m.index + 850));
-      const pctValues = [...windowText.matchAll(/\b([3-9](?:\.\d{1,2})?|10(?:\.\d{1,2})?)\s*%/g)]
-        .map(x => Number((parseFloat(x[1]) / 100).toFixed(4)))
-        .filter(isValidRate);
-      if (pctValues.length > 0) {
-        bank.last_verified = nowIso;
-        item.method = "Aggregator Live (Deterministic)";
-        item.needsFallback = false;
-        delete item.aiError;
-        item.candidates = `${formatPct(bank.senior_rate)} / ${formatPct(bank.general_rate)}`;
-        return true;
-      }
-    }
-  }
-  return false;
-}
-
-async function extractBatchFromAggregators(banksBatch, aggregatorText, apiKey) {
-  const prompt = [
-    `Below is live scraped text from Indian FD comparison sites (PaisaBazaar and BankBazaar).`,
-    `Verify and extract the latest retail (< Rs 3 Cr, callable) Fixed Deposit rates & premature penalty for each bank listed below.`,
-    `Banks to verify (current stored baseline):`,
-    JSON.stringify(banksBatch.map(b => JSON.parse(buildBankBaseline(b)))),
-    `Live scraped aggregator text:`,
-    aggregatorText.slice(0, 32000),
-    `Return ONLY a JSON array of objects, one per bank, with keys: name (exact bank name from list), confirmed (boolean, true if this bank's current rates appear in the live scraped text), senior_rate (decimal e.g. 0.081), general_rate (decimal e.g. 0.076), nro_rate (decimal or null), nri_rate (decimal or null), penalty (string or null), tenure (string or null), conditions (string or null).`
-  ].join("\n\n");
-
-  return callGeminiJson(apiKey, {
-    contents: [{ parts: [{ text: prompt }] }],
-    generationConfig: { responseMimeType: "application/json", temperature: 0 }
-  }).then(unwrapArrayPayload);
-}
-
 async function batchSearchWithGemini(banksBatch, apiKey) {
   const prompt = [
-    `Use Google Search to verify the latest official Indian retail Fixed Deposit (< Rs 3 Crore, callable) interest rates, premature withdrawal penalty, AND financial performance parameters (Credit Rating, Capital Adequacy Ratio / CAR %, Gross NPA / GNPA %) from credible websites (official bank investor disclosures, RBI, CRISIL/ICRA/CARE, Moneycontrol, Trendlyne, Screener) for ALL of these Indian banks:`,
+    `Use Google Search strictly on each bank's OFFICIAL website (including *.bank.in domains), official bank press releases, and official RBI/CRISIL/ICRA/CARE filings to verify the latest Indian retail Fixed Deposit (< Rs 3 Crore, callable) interest rates, tenure_slabs, premature withdrawal penalty, AND financial performance parameters (Credit Rating, CAR %, GNPA %) for ALL of these Indian banks:`,
     JSON.stringify(banksBatch.map(b => JSON.parse(buildBankBaseline(b)))),
-    `Check each bank's official website (including .bank.in domains), RBI bank tables, and latest quarterly financial disclosures.`,
+    `CRITICAL SOURCE RULE: For interest rates, rely ONLY on each bank's official portal/domain. Do NOT rely on third-party financial aggregators (PaisaBazaar, BankBazaar, StableMoney, Groww, BankRate, etc.) as they lag rate revisions.`,
     `Respond with ONLY a raw JSON array (one object per bank, matching exact "name") with keys:`,
-    `name, confirmed (boolean, true once current retail FD rates & penalty are verified via search), senior_rate (decimal e.g. 0.085), general_rate (decimal e.g. 0.08), nro_rate (decimal or null), nri_rate (decimal or null), penalty (short string e.g. "1.00%"), tenure (short string), conditions (short premature withdrawal rule <= 240 chars), rate_url (official URL if known/missing), penalty_url (official T&C URL if missing), crisil_rating (e.g. "CRISIL AAA", "CRISIL AA+", "CRISIL AA", "CRISIL AA-", "CRISIL A+" mapped from latest CRISIL/ICRA/CARE rating), car_percent (number e.g. 18.5), gnpa_percent (number e.g. 2.1), notes (short summary if missing).`,
+    `name, confirmed (boolean, true once current official retail FD rates & penalty are verified via official site search), senior_rate (decimal e.g. 0.085), general_rate (decimal e.g. 0.08), nro_rate (decimal or null), nri_rate (decimal or null), penalty (short string e.g. "1.00%"), tenure (short string), conditions (short premature withdrawal rule <= 240 chars), rate_url (official URL e.g. *.bank.in if changed/missing), penalty_url (official T&C URL if missing), tenure_slabs (array of { min_days, max_days, label, general_rate, senior_rate }), crisil_rating (e.g. "CRISIL AAA", "CRISIL AA+", "CRISIL AA", "CRISIL AA-", "CRISIL A+"), car_percent (number e.g. 18.5), gnpa_percent (number e.g. 2.1), notes (short summary if missing).`,
     `Never use bulk (>= 3 Cr), non-callable, or super-senior (80+) rates.`
   ].join("\n");
 
@@ -611,11 +546,11 @@ async function batchSearchWithGemini(banksBatch, apiKey) {
 
 async function searchSingleWithGemini(bank, apiKey) {
   const prompt = [
-    `Use Google Search to find the latest official Indian retail Fixed Deposit (< Rs 3 Crore, callable) interest rates, premature withdrawal penalty, AND financial performance parameters (Credit Rating, CAR %, GNPA %) from credible websites (official investor disclosures, RBI, CRISIL/ICRA/CARE, Moneycontrol, Screener) for "${bank.name}".`,
-    `Check the bank's official website (including .bank.in domains) and recent Indian FD rate tables.`,
+    `Use Google Search strictly on the OFFICIAL website of "${bank.name}" (including *.bank.in domains) and official investor disclosures to find the latest retail Fixed Deposit (< Rs 3 Crore, callable) interest rates, tenure_slabs, premature withdrawal penalty, AND financial performance parameters (Credit Rating, CAR %, GNPA %).`,
+    `CRITICAL SOURCE RULE: Rely ONLY on the bank's official website and RBI disclosures; do NOT rely on third-party financial aggregators (PaisaBazaar, BankBazaar, StableMoney, Groww).`,
     `Current stored baseline:`,
     buildBankBaseline(bank),
-    `Respond with ONLY a raw JSON object with keys: name, confirmed (boolean), senior_rate (decimal), general_rate (decimal), nro_rate (decimal or null), nri_rate (decimal or null), penalty (short string), tenure (short string), conditions (short summary <= 240 chars), rate_url (official URL if missing), penalty_url (official URL if missing), crisil_rating (string e.g. "CRISIL AA+"), car_percent (number), gnpa_percent (number), notes (short summary if missing).`
+    `Respond with ONLY a raw JSON object with keys: name, confirmed (boolean), senior_rate (decimal), general_rate (decimal), nro_rate (decimal or null), nri_rate (decimal or null), penalty (short string), tenure (short string), conditions (short summary <= 240 chars), rate_url (official URL if changed/missing), penalty_url (official URL if missing), tenure_slabs (array of { min_days, max_days, label, general_rate, senior_rate }), crisil_rating (string e.g. "CRISIL AA+"), car_percent (number), gnpa_percent (number), notes (short summary if missing).`
   ].join("\n");
 
   return callGeminiJson(apiKey, {
@@ -766,12 +701,12 @@ function sanitizeCell(val) {
   return String(val || "").replace(/\s+/g, " ").replace(/\|/g, "/").trim();
 }
 
-async function fetchWithUrlCandidates(primaryUrl) {
-  const candidates = getCandidateBankUrls(primaryUrl);
+async function fetchWithUrlCandidates(primaryUrl, bankName = "") {
+  const candidates = getCandidateBankUrls(primaryUrl, bankName);
   let lastAttempt = { ok: false, status: 0, text: "", error: "no url" };
 
   for (const url of candidates) {
-    const direct = await fetchPageText(url);
+    const direct = await fetchPageText(url, null, MAX_TEXT_LEN, true);
     if (direct.ok && isUsableRateText(direct.text)) {
       return { page: direct, method: "Direct HTML" };
     }
@@ -788,9 +723,13 @@ async function fetchWithUrlCandidates(primaryUrl) {
 }
 
 async function processDirectAndBrowser(bank, nowIso, apiKey) {
-  const { page: ratePage, method } = await fetchWithUrlCandidates(bank.rate_url);
+  const { page: ratePage, method } = await fetchWithUrlCandidates(bank.rate_url, bank.name);
 
   if (method !== "Unreachable" && ratePage.ok) {
+    if (ratePage.finalUrl && /^https?:\/\//i.test(ratePage.finalUrl)) {
+      bank.rate_url = ratePage.finalUrl;
+      bank.tenure_url = ratePage.finalUrl;
+    }
     const parsedSlabs = extractTenureSlabsFromHtmlOrText(ratePage.rawHtml || ratePage.text, bank);
     if (parsedSlabs.length >= 3) {
       bank.tenure_slabs = parsedSlabs;
@@ -846,26 +785,6 @@ async function processDirectAndBrowser(bank, nowIso, apiKey) {
   }
 
   return summary;
-}
-
-async function fetchAggregatorCorpus() {
-  const aiChunks = [];
-  const fullChunks = [];
-  for (const src of AGGREGATOR_SOURCES) {
-    let page = await fetchPageText(src.url, null, 250000, true);
-    if (!page.ok || page.text.length < 1500) {
-      const pw = await fetchWithPlaywright(src.url);
-      if (pw.ok && pw.text.length >= 1000) page = pw;
-    }
-    if (page.ok && page.text) {
-      aiChunks.push(`=== SOURCE: ${src.name} (${src.url}) ===\n${page.text.slice(0, 10000)}`);
-      fullChunks.push(`=== SOURCE: ${src.name} (${src.url}) ===\n${page.text}`);
-    }
-  }
-  return {
-    aiCorpus: aiChunks.join("\n\n"),
-    fullCorpus: fullChunks.join("\n\n")
-  };
 }
 
 function normalizeBankKey(name) {
@@ -1162,41 +1081,7 @@ async function main() {
       }
     }
 
-    // Tier 3: Live Indian FD Aggregator tables (PaisaBazaar + BankBazaar) for remaining banks
-    const afterTier2Targets = results.filter(r => r.needsFallback || r.bankRef.last_verified !== nowIso);
-    if (afterTier2Targets.length > 0 && hasTimeBudget()) {
-      const { aiCorpus, fullCorpus } = await fetchAggregatorCorpus();
-      if (fullCorpus.length >= 1000) {
-        for (let i = 0; i < afterTier2Targets.length; i += 8) {
-          const batch = afterTier2Targets.slice(i, i + 8);
-          if (apiKey && !geminiQuotaExhausted && hasTimeBudget() && aiCorpus.length >= 1000) {
-            try {
-              const parsedList = await extractBatchFromAggregators(batch.map(x => x.bankRef), aiCorpus, apiKey);
-              if (Array.isArray(parsedList)) {
-                for (const entry of parsedList) {
-                  const target = matchBankItem(entry.name, batch);
-                  if (target && applyParsedData(target.bankRef, entry, target)) {
-                    target.bankRef.last_verified = nowIso;
-                    target.method = "Aggregator Live";
-                    target.needsFallback = false;
-                    delete target.aiError;
-                    target.candidates = `${formatPct(target.bankRef.senior_rate)} / ${formatPct(target.bankRef.general_rate)}`;
-                  }
-                }
-              }
-            } catch (err) {
-              console.warn("Aggregator batch extraction warning:", err.message);
-            }
-          }
-          for (const item of batch) {
-            if (item.bankRef.last_verified !== nowIso) {
-              verifyFromAggregatorsDeterministic(item, fullCorpus, nowIso);
-            }
-          }
-        }
-      }
-    }
-    // Tier 3b: Populate or refresh tenure_slabs cleanly for banks without fresh complete short+long coverage
+    // Tier 2b: Refresh tenure_slabs strictly from official bank URLs when missing complete short+long coverage
     const missingSlabBanks = banks.filter(b => !b._slabsVerifiedThisRun || !hasCompleteTenureCoverage(b.tenure_slabs));
     if (missingSlabBanks.length > 0 && hasTimeBudget()) {
       for (let i = 0; i < missingSlabBanks.length; i += CONCURRENCY) {
@@ -1226,13 +1111,13 @@ async function main() {
     await closePlaywrightBrowser();
   }
 
-  // Tier 4: Batched Gemini + Google Search Grounding (bounded by quota & 20-min deadline)
-  const afterTier3Targets = results.filter(r => r.needsFallback || r.bankRef.last_verified !== nowIso);
-  if (apiKey && afterTier3Targets.length > 0 && !geminiQuotaExhausted && hasTimeBudget()) {
-    for (let i = 0; i < afterTier3Targets.length; i += 5) {
+  // Tier 3: Batched Gemini + Google Search Grounding strictly on official bank portals (.bank.in / official domains)
+  const afterTier2Targets = results.filter(r => r.needsFallback || r.bankRef.last_verified !== nowIso);
+  if (apiKey && afterTier2Targets.length > 0 && !geminiQuotaExhausted && hasTimeBudget()) {
+    for (let i = 0; i < afterTier2Targets.length; i += 8) {
       if (geminiQuotaExhausted || !hasTimeBudget()) break;
       if (i > 0) await sleep(SEARCH_DELAY_MS);
-      const batch = afterTier3Targets.slice(i, i + 5);
+      const batch = afterTier2Targets.slice(i, i + 8);
       try {
         const parsedList = await batchSearchWithGemini(batch.map(x => x.bankRef), apiKey);
         if (Array.isArray(parsedList)) {
@@ -1240,7 +1125,7 @@ async function main() {
             const target = matchBankItem(entry.name, batch);
             if (target && applyParsedData(target.bankRef, entry, target)) {
               target.bankRef.last_verified = nowIso;
-              target.method = "Gemini Search";
+              target.method = "Official Site Search";
               target.needsFallback = false;
               delete target.aiError;
               target.candidates = `${formatPct(target.bankRef.senior_rate)} / ${formatPct(target.bankRef.general_rate)}`;
@@ -1329,8 +1214,7 @@ async function main() {
 
   const directCount = results.filter(r => String(r.method).startsWith("Direct HTML")).length;
   const playwrightCount = results.filter(r => String(r.method).startsWith("Playwright JS")).length;
-  const aggCount = results.filter(r => String(r.method).startsWith("Aggregator Live")).length;
-  const searchCount = results.filter(r => String(r.method).startsWith("Gemini Search")).length;
+  const searchCount = results.filter(r => String(r.method).startsWith("Official Site Search") || String(r.method).startsWith("Gemini Search")).length;
   const updatedCount = results.filter(r => r.updated).length;
 
   const top30Results = results.filter(r => top30NameSet.has(r.name));
@@ -1374,7 +1258,7 @@ async function main() {
       `Status: Top 30 banks (10 Small Finance + 10 Private Sector + 10 Public Sector = 30/30) verified & selected from ${verifiedPoolCount}/${banks.length} RBI-scheduled banks.`,
       registryNote,
       rotationNote,
-      `Source breakdown (pool): ${directCount} Direct HTML, ${playwrightCount} Playwright JS, ${aggCount} Aggregator Live, ${searchCount} Gemini Search.`,
+      `Source breakdown (pool): ${directCount} Direct HTML, ${playwrightCount} Playwright JS, ${searchCount} Official Site Search.`,
       `Rate/performance updates applied: ${updatedCount}`,
       ``,
       ...CATEGORY_ORDER.flatMap(cat => [
@@ -1459,7 +1343,7 @@ async function main() {
           removedBanks: registry.removedBanks,
           note: registry.note
         },
-        breakdown: { directCount, playwrightCount, aggCount, searchCount },
+        breakdown: { directCount, playwrightCount, searchCount },
         updatedCount,
         failedBanks: failedBanks.map(r => ({
           name: r.name,
@@ -1485,7 +1369,7 @@ async function main() {
     const lines = [
       `## Daily RBI Top-30 Bank Rate & Performance Sync (${nowIso})`,
       `- **Selected:** ${top30Banks.length}/30 banks (Small Finance: ${categoryCounts["Small Finance Bank"]}, Private: ${categoryCounts["Private Sector Bank"]}, Public: ${categoryCounts["Public Sector Bank"]})`,
-      `- **Pool Verified:** ${verifiedPoolCount}/${banks.length} banks (${directCount} Direct HTML, ${playwrightCount} Playwright JS, ${aggCount} Aggregator Live, ${searchCount} Gemini Search)`,
+      `- **Pool Verified:** ${verifiedPoolCount}/${banks.length} banks (${directCount} Direct HTML, ${playwrightCount} Playwright JS, ${searchCount} Official Site Search)`,
       `- **Dynamic Top-30 Rotation:** +${enteredTop30.length} added (${enteredTop30.join(", ") || "none"}), -${exitedTop30.length} removed (${exitedTop30.join(", ") || "none"})`,
       `- **Updated rates/performance:** ${updatedCount}`,
       `- **AI extraction & grounding:** ${apiKey ? "enabled" : "disabled"}`,

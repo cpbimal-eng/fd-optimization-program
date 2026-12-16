@@ -41,19 +41,14 @@ const BANK_ALIASES = {
   "dhanlaxmi bank": ["dhanlaxmi"]
 };
 
-const SHORT_SLUG_OVERRIDES = {
-  "state bank of india": "sbi",
-  "hdfc bank": "hdfc",
-  "icici bank": "icici",
-  "punjab national bank": "pnb",
-  "bank of baroda": "bob",
-  "bank of india": "boi",
-  "union bank of india": "union-bank",
-  "central bank of india": "central-bank-of-india",
-  "indian overseas bank": "iob",
-  "idbi bank": "idbi",
-  "jammu & kashmir bank": "jammu-kashmir-bank",
-  "kotak mahindra bank": "kotak-mahindra-bank"
+const OFFICIAL_BANK_URL_ALIASES = {
+  "au small finance bank": [
+    "https://www.au.bank.in/interest-rates/fixed-deposit-interest-rates",
+    "https://www.au.bank.in/personal-banking/deposits/fixed-deposit"
+  ],
+  "ujjivan small finance bank": [
+    "https://www.ujjivansfb.bank.in/interest-rates"
+  ]
 };
 
 function stripHtml(html) {
@@ -105,37 +100,29 @@ function extractRelevantFdText(rawText, maxLen = 40000, focusRegex = null) {
   return clean.slice(start, start + maxLen);
 }
 
-function getCandidateBankUrls(primaryUrl) {
-  if (!primaryUrl) return [];
-  const urls = [primaryUrl];
+function getCandidateBankUrls(primaryUrl, bankName = "") {
+  const urls = [];
+  const aliasKey = String(bankName || "").trim().toLowerCase();
+  if (aliasKey && Array.isArray(OFFICIAL_BANK_URL_ALIASES[aliasKey])) {
+    urls.push(...OFFICIAL_BANK_URL_ALIASES[aliasKey]);
+  }
+  if (primaryUrl) urls.push(primaryUrl);
   try {
-    const parsed = new URL(primaryUrl);
-    if (!parsed.hostname.endsWith(".bank.in")) {
-      const bankInHost = parsed.hostname.replace(/\.(co\.in|com|in|bank)$/i, ".bank.in");
-      if (bankInHost !== parsed.hostname) {
-        const alt = new URL(primaryUrl);
-        alt.hostname = bankInHost;
-        urls.push(alt.toString());
+    if (primaryUrl) {
+      const parsed = new URL(primaryUrl);
+      if (!parsed.hostname.endsWith(".bank.in")) {
+        const bankInHost = parsed.hostname.replace(/\.(co\.in|com|in|bank)$/i, ".bank.in");
+        if (bankInHost !== parsed.hostname) {
+          const alt = new URL(primaryUrl);
+          alt.hostname = bankInHost;
+          urls.push(alt.toString());
+        }
       }
     }
   } catch {
     // Ignore malformed URL
   }
   return [...new Set(urls)];
-}
-
-function getPerBankAggregatorUrls(bankName) {
-  const clean = String(bankName || "").trim().toLowerCase();
-  if (!clean) return [];
-  const defaultSlug = clean.replace(/&/g, "and").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-  const shortSlug = SHORT_SLUG_OVERRIDES[clean] || defaultSlug;
-  const slugs = [...new Set([shortSlug, defaultSlug].filter(Boolean))];
-  const urls = [];
-  for (const s of slugs) {
-    urls.push(`https://www.paisabazaar.com/fixed-deposit/${s}-fd-rates/`);
-    urls.push(`https://www.bankbazaar.com/fixed-deposit/${s}-fixed-deposit-rate.html`);
-  }
-  return urls;
 }
 
 async function fetchHtmlAndText(url, options = {}) {
@@ -267,52 +254,34 @@ async function extractLiveSlabsForSingleBank(bankName, bankObj, options = {}) {
   let source = "";
   let sourceUrl = "";
 
-  // Tier 1: Direct bank website(s)
-  if (bankObj && bankObj.rate_url) {
-    for (const url of getCandidateBankUrls(bankObj.rate_url)) {
-      const page = await fetchHtmlAndText(url, { timeoutMs, includeScriptData: true });
-      if (page.ok && !isChallengeOrErrorPage(page.text)) {
-        const parsed = extractTenureSlabsFromHtmlOrText(page.rawHtml || page.text, bankObj);
-        if (parsed.length > 0) {
-          slabs = mergeSlabList([...slabs, ...parsed]);
-          source = "Live Bank Website";
-          sourceUrl = page.finalUrl || url;
-          if (hasCompleteTenureCoverage(slabs)) break;
-        }
+  // Tier 1: Official bank portal(s) only (including .bank.in aliases; never third-party aggregators)
+  const targetBankName = (bankObj && bankObj.name) || bankName;
+  const candidateUrls = getCandidateBankUrls(bankObj && bankObj.rate_url, targetBankName);
+  for (const url of candidateUrls) {
+    const page = await fetchHtmlAndText(url, { timeoutMs, includeScriptData: true });
+    if (page.ok && !isChallengeOrErrorPage(page.text)) {
+      const parsed = extractTenureSlabsFromHtmlOrText(page.rawHtml || page.text, bankObj);
+      if (parsed.length > 0) {
+        slabs = mergeSlabList([...slabs, ...parsed]);
+        source = "Live Bank Website";
+        sourceUrl = page.finalUrl || url;
+        if (hasCompleteTenureCoverage(slabs)) break;
       }
     }
   }
 
-  // Tier 2: Per-bank live FD aggregator pages (PaisaBazaar & BankBazaar) if missing or incomplete short-tenure coverage
-  if (!hasCompleteTenureCoverage(slabs)) {
-    const aggUrls = getPerBankAggregatorUrls((bankObj && bankObj.name) || bankName);
-    for (const url of aggUrls) {
-      const page = await fetchHtmlAndText(url, { timeoutMs, includeScriptData: true });
-      if (page.ok && !isChallengeOrErrorPage(page.text)) {
-        const parsed = extractTenureSlabsFromHtmlOrText(page.rawHtml || page.text, bankObj);
-        if (parsed.length > 0) {
-          slabs = mergeSlabList([...slabs, ...parsed]);
-          if (!source) source = url.includes("paisabazaar") ? "Live PaisaBazaar Slab" : "Live BankBazaar Slab";
-          if (!sourceUrl) sourceUrl = page.finalUrl || url;
-          if (hasCompleteTenureCoverage(slabs)) break;
-        }
-      }
-    }
-  }
-
-  // Tier 3: Gemini Google Search grounding fallback if API key is configured on server
+  // Tier 2: Gemini Google Search grounding strictly on official bank portal if API key is configured on server
   const apiKey = options.apiKey || process.env.GEMINI_API_KEY || "";
   if (!hasCompleteTenureCoverage(slabs) && apiKey) {
     try {
-      const targetName = (bankObj && bankObj.name) || bankName;
-      const geminiSlabs = await fetchTenureSlabsWithGemini(targetName, bankObj, apiKey);
+      const geminiSlabs = await fetchTenureSlabsWithGemini(targetBankName, bankObj, apiKey);
       if (geminiSlabs.length > 0) {
         slabs = mergeSlabList([...slabs, ...geminiSlabs]);
-        if (!source) source = "Live Gemini Search";
+        if (!source) source = "Live Official Portal Search";
         if (!sourceUrl) sourceUrl = (bankObj && bankObj.rate_url) || "";
       }
     } catch {
-      // Graceful fallback to stored daily slab / curve
+      // Graceful fallback to stored daily slab / empirical curve
     }
   }
 
@@ -333,7 +302,8 @@ async function fetchTenureSlabsWithGemini(bankName, bankObj, apiKey) {
   if (!apiKey || apiGeminiQuotaExhausted) return [];
   const models = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"];
   const prompt = [
-    `Use Google Search to get the full retail Domestic Callable Fixed Deposit (< Rs 3 Crore) tenure-wise interest rate slab table for "${bankName}" as of today.`,
+    `Use Google Search ONLY on the official website of "${bankName}" (including *.bank.in / official bank portal) to get the full retail Domestic Callable Fixed Deposit (< Rs 3 Crore) tenure-wise interest rate slab table as of today.`,
+    `Do NOT use third-party financial aggregators (such as PaisaBazaar, BankBazaar, StableMoney, Groww, or BankRate).`,
     `Return ONLY a raw JSON object with key "tenure_slabs" containing an array of objects sorted ascending by min_days:`,
     `{ "min_days": number, "max_days": number, "label": string, "general_rate": decimal (e.g. 0.065), "senior_rate": decimal (e.g. 0.07) }`
   ].join("\n");
@@ -472,7 +442,6 @@ module.exports = {
   isUsableRateText,
   extractRelevantFdText,
   getCandidateBankUrls,
-  getPerBankAggregatorUrls,
   fetchHtmlAndText,
   loadSyncedBankCatalog,
   findCatalogBankRecord,
