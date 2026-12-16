@@ -794,6 +794,7 @@ async function processDirectAndBrowser(bank, nowIso, apiKey) {
     const parsedSlabs = extractTenureSlabsFromHtmlOrText(ratePage.rawHtml || ratePage.text, bank);
     if (parsedSlabs.length >= 3) {
       bank.tenure_slabs = parsedSlabs;
+      bank._slabsVerifiedThisRun = true;
     }
   }
 
@@ -1195,8 +1196,8 @@ async function main() {
         }
       }
     }
-    // Tier 3b: Populate or enrich tenure_slabs for banks missing full short+long slab coverage
-    const missingSlabBanks = banks.filter(b => !hasCompleteTenureCoverage(b.tenure_slabs));
+    // Tier 3b: Populate or refresh tenure_slabs cleanly for banks without fresh complete short+long coverage
+    const missingSlabBanks = banks.filter(b => !b._slabsVerifiedThisRun || !hasCompleteTenureCoverage(b.tenure_slabs));
     if (missingSlabBanks.length > 0 && hasTimeBudget()) {
       for (let i = 0; i < missingSlabBanks.length; i += CONCURRENCY) {
         if (!hasTimeBudget()) break;
@@ -1206,9 +1207,11 @@ async function main() {
             try {
               const live = await extractLiveSlabsForSingleBank(b.name, b, { dateKey: todayIstKey, timeoutMs: 8000 });
               if (live && Array.isArray(live.slabs) && live.slabs.length > 0) {
-                const merged = mergeSlabList([...(b.tenure_slabs || []), ...live.slabs]);
-                if (merged.length > (Array.isArray(b.tenure_slabs) ? b.tenure_slabs.length : 0) || hasCompleteTenureCoverage(merged)) {
+                const baseSlabs = b._slabsVerifiedThisRun ? (b.tenure_slabs || []) : [];
+                const merged = mergeSlabList([...baseSlabs, ...live.slabs]);
+                if (hasCompleteTenureCoverage(merged) || merged.length >= 3) {
                   b.tenure_slabs = merged;
+                  b._slabsVerifiedThisRun = true;
                 }
               }
             } catch {
@@ -1218,6 +1221,7 @@ async function main() {
         );
       }
     }
+    banks.forEach(b => { delete b._slabsVerifiedThisRun; });
   } finally {
     await closePlaywrightBrowser();
   }

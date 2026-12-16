@@ -66,7 +66,7 @@
   }
 
   function parseTenureRange(rawText) {
-    const clean = decodeBasicHtmlEntities(rawText)
+    let clean = decodeBasicHtmlEntities(rawText)
       .replace(/\([^)]*\)/g, " ")
       .replace(/\s+/g, " ")
       .trim();
@@ -75,6 +75,12 @@
     if (!/\b(days?|months?|mnths?|mths?|years?|yrs?|weeks?)\b/i.test(clean)) {
       return null;
     }
+
+    // Inherit right-hand unit when left side omits it (e.g. "7 - 14 days", "180 to 270 days", "1 - 2 years")
+    clean = clean.replace(
+      /^(\d+(?:\.\d+)?)\s*(?:to|-|–|—)\s*(\d+(?:\.\d+)?)\s*(years?|yrs?|months?|mnths?|mths?|weeks?|days?)\b/i,
+      "$1 $3 to $2 $3"
+    );
 
     const durationPart = "(?:\\d+(?:\\.\\d+)?\\s*(?:years?|yrs?|months?|mnths?|mths?|weeks?|days?)(?:\\s*(?:and|,)?\\s*\\d+(?:\\.\\d+)?\\s*(?:months?|mnths?|mths?|days?))?)";
     const rangeRe = new RegExp(
@@ -332,12 +338,20 @@
     if (candidateGroups.length === 0) return [];
     candidateGroups.sort((a, b) => b.score - a.score);
 
-    // Combine top tables if bank split Senior vs General into adjacent tables
-    const bestScore = candidateGroups[0].score;
-    const mergedInputs = [];
-    for (const grp of candidateGroups) {
-      if (grp.score >= bestScore - 25 || grp.rows.some(r => r.seniorRate === null) !== grp.rows.some(r => r.generalRate === null)) {
-        mergedInputs.push(...grp.rows);
+    const bestGrp = candidateGroups[0];
+    const bestHasBoth = bestGrp.rows.some(r => r.generalRate !== null && r.seniorRate !== null);
+    const mergedInputs = [...bestGrp.rows];
+    if (!bestHasBoth) {
+      const wantSen = bestGrp.rows.every(r => r.seniorRate === null);
+      for (let i = 1; i < candidateGroups.length; i++) {
+        const grp = candidateGroups[i];
+        const hasWanted = wantSen
+          ? grp.rows.some(r => r.seniorRate !== null)
+          : grp.rows.some(r => r.generalRate !== null);
+        if (hasWanted) {
+          mergedInputs.push(...grp.rows);
+          break;
+        }
       }
     }
     return mergeSlabList(mergedInputs, seniorSpreadHint);
