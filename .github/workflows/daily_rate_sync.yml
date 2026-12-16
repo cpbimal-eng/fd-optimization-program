@@ -2,8 +2,10 @@ name: Daily RBI Top-30 Bank Rate & Performance Recalibration
 
 on:
   schedule:
-    # 07:53 AM IST daily (02:23 UTC) — off-peak GitHub Actions window on an odd minute
+    # Primary: 07:53 AM IST daily (02:23 UTC) — off-peak GitHub Actions window on an odd minute
     - cron: '23 2 * * *'
+    # Catch-up retry: 11:11 AM IST daily (05:41 UTC) — retries only banks not yet verified today
+    - cron: '41 5 * * *'
   workflow_dispatch:
   push:
     branches:
@@ -57,6 +59,7 @@ jobs:
           NOTIFY_EMAIL: ${{ secrets.NOTIFY_EMAIL || 'cpbimal@gmail.com' }}
           NODE_PATH: /tmp/pw/node_modules
           PLAYWRIGHT_BROWSERS_PATH: /tmp/pw-browsers
+          CATCHUP_ONLY: ${{ github.event.schedule == '41 5 * * *' && 'true' || 'false' }}
         run: node daily_bank_sync.js
 
       - name: 🚀 Commit Updated Bank Data & Rebuild GitHub Pages

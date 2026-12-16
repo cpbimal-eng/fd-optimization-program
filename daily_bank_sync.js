@@ -26,7 +26,8 @@ const CATEGORY_ORDER = [
   "Public Sector Bank"
 ];
 const TOP_PER_CATEGORY = 10;
-const PERFORMANCE_REFRESH_MAX_AGE_MS = 20 * 60 * 60 * 1000; // Check performance ratings on every daily sync run
+const PERFORMANCE_REFRESH_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000; // Refresh CAR/GNPA/CRISIL weekly (or immediately when missing)
+const SYNC_BUDGET_MS = 20 * 60 * 1000; // Hard 20-minute cap inside 35-minute workflow limit
 const RATING_BASE_SCORES = {
   "CRISIL AAA": 100,
   "CRISIL AA+": 92,
@@ -40,7 +41,7 @@ const RATING_BASE_SCORES = {
 };
 const REQUEST_TIMEOUT_MS = 15000;
 const PLAYWRIGHT_TIMEOUT_MS = 16000;
-const GEMINI_TIMEOUT_MS = 25000;
+const GEMINI_TIMEOUT_MS = 18000;
 const CONCURRENCY = 8;
 const RBI_DIRECTORY_URL = "https://www.rbi.org.in/commonperson/english/scripts/banksinindia.aspx";
 const SEARCH_DELAY_MS = 2000;
@@ -352,8 +353,30 @@ function parseJsonPayload(raw) {
   }
 }
 
-async function callGeminiRaw(apiKey, body, retries = 2) {
-  const models = (await getCandidateModels(apiKey)).slice(0, 4);
+let geminiQuotaExhausted = false;
+let geminiConsecutive429 = 0;
+
+function getIstDateKey(isoStr) {
+  if (!isoStr) return "";
+  const d = new Date(isoStr);
+  if (Number.isNaN(d.getTime())) return "";
+  try {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Kolkata",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit"
+    }).format(d);
+  } catch {
+    return String(isoStr).slice(0, 10);
+  }
+}
+
+async function callGeminiRaw(apiKey, body, retries = 1) {
+  if (geminiQuotaExhausted) {
+    throw new Error("Gemini daily quota exhausted — skipping redundant AI calls");
+  }
+  const models = (await getCandidateModels(apiKey)).slice(0, 2);
   let lastError = "No Gemini models available";
 
   for (const model of models) {
@@ -370,6 +393,7 @@ async function callGeminiRaw(apiKey, body, retries = 2) {
           body: JSON.stringify(body)
         });
         if (res.ok) {
+          geminiConsecutive429 = 0;
           const payload = await res.json();
           const parts = payload?.candidates?.[0]?.content?.parts || [];
           return parts.map(p => p.text || "").join("\n").trim();
@@ -379,17 +403,25 @@ async function callGeminiRaw(apiKey, body, retries = 2) {
         if (res.status === 404 || res.status === 400) {
           break; // Try next Flash model
         }
+        if (res.status === 429) {
+          geminiConsecutive429++;
+          if (/quota|exhausted|limit:\s*0|per_day/i.test(errText) || geminiConsecutive429 >= 4) {
+            geminiQuotaExhausted = true;
+            throw new Error(lastError);
+          }
+        }
         if ((res.status === 429 || res.status === 503) && attempt < retries) {
           const retryAfterSec = parseInt(res.headers.get("retry-after") || "0", 10);
-          const waitMs = Math.min(Math.max(retryAfterSec * 1000, 4000 * Math.pow(2, attempt)), 18000);
+          const waitMs = Math.min(Math.max(retryAfterSec * 1000, 3000 * Math.pow(2, attempt)), 10000);
           await sleep(waitMs);
           continue;
         }
         break;
       } catch (err) {
         lastError = `${model}: ${err.message}`;
+        if (geminiQuotaExhausted) throw err;
         if (attempt < retries) {
-          await sleep(2500 * (attempt + 1));
+          await sleep(2000 * (attempt + 1));
           continue;
         }
         break;
@@ -1053,6 +1085,8 @@ async function reconcileRbiBankRegistry(currentBanks) {
 }
 
 async function main() {
+  const syncStartMs = Date.now();
+  const hasTimeBudget = (reserveMs = 90000) => (Date.now() - syncStartMs) < (SYNC_BUDGET_MS - reserveMs);
   clearSyncCaches();
   let previousActiveBanks = [];
   try {
@@ -1074,11 +1108,36 @@ async function main() {
     throw new Error("Invalid RBI bank pool in banks_pool.json / banks_data.js");
   }
 
+  const nowIso = new Date().toISOString();
+  const todayIstKey = getIstDateKey(nowIso);
+  const catchupOnly = process.env.CATCHUP_ONLY === "true";
+  if (catchupOnly && Array.isArray(previousActiveBanks) && previousActiveBanks.length === 30) {
+    const allTop30FreshToday = previousActiveBanks.every(b =>
+      getIstDateKey(b.last_verified) === todayIstKey &&
+      isValidRate(b.senior_rate) &&
+      isValidRate(b.general_rate)
+    );
+    if (allTop30FreshToday) {
+      console.log(`Catch-up check: All 30 Top Banks already verified today (${todayIstKey} IST). Nothing to retry.`);
+      fs.writeFileSync(SYNC_REPORT_PATH, JSON.stringify({
+        timestamp: nowIso,
+        catchupSkipped: true,
+        totalPoolBanks: initialPool.length,
+        verifiedPoolCount: initialPool.filter(b => getIstDateKey(b.last_verified) === todayIstKey).length,
+        selectedCount: 30,
+        verifiedCount: 30,
+        categoryCounts: Object.fromEntries(CATEGORY_ORDER.map(cat => [cat, previousActiveBanks.filter(b => b.category === cat).length])),
+        all30Successful: true,
+        failedBanks: []
+      }, null, 2), "utf8");
+      return;
+    }
+  }
+
   // Tier 0: Reconcile full candidate pool against live official RBI directory (handles RBI additions/removals)
   const registry = await reconcileRbiBankRegistry(initialPool);
   const banks = registry.banks;
 
-  const nowIso = new Date().toISOString();
   const apiKey = process.env.GEMINI_API_KEY || "";
   if (apiKey) await getCandidateModels(apiKey);
   const results = [];
@@ -1088,7 +1147,21 @@ async function main() {
     for (let i = 0; i < banks.length; i += CONCURRENCY) {
       const batch = banks.slice(i, i + CONCURRENCY);
       const batchResults = await Promise.all(
-        batch.map(b => processDirectAndBrowser(b, nowIso, apiKey))
+        batch.map(b => {
+          if (catchupOnly && getIstDateKey(b.last_verified) === todayIstKey && hasCompleteValidRecord(b)) {
+            b.last_verified = nowIso;
+            return Promise.resolve({
+              name: b.name,
+              method: "Verified Earlier Today",
+              rateStatus: "Cached Today",
+              penaltyStatus: "Cached Today",
+              updated: false,
+              needsFallback: false,
+              bankRef: b
+            });
+          }
+          return processDirectAndBrowser(b, nowIso, apiKey);
+        })
       );
       results.push(...batchResults);
     }
@@ -1098,7 +1171,7 @@ async function main() {
     if (directAiTargets.length > 0) {
       for (let i = 0; i < directAiTargets.length; i += 6) {
         const batch = directAiTargets.slice(i, i + 6);
-        if (apiKey) {
+        if (apiKey && !geminiQuotaExhausted && hasTimeBudget()) {
           try {
             const parsedList = await extractBatchDirectWithGemini(batch, apiKey);
             if (Array.isArray(parsedList) && parsedList.length > 0) {
@@ -1128,12 +1201,12 @@ async function main() {
 
     // Tier 3: Live Indian FD Aggregator tables (PaisaBazaar + BankBazaar) for remaining banks
     const afterTier2Targets = results.filter(r => r.needsFallback || r.bankRef.last_verified !== nowIso);
-    if (afterTier2Targets.length > 0) {
+    if (afterTier2Targets.length > 0 && hasTimeBudget()) {
       const { aiCorpus, fullCorpus } = await fetchAggregatorCorpus();
       if (fullCorpus.length >= 1000) {
         for (let i = 0; i < afterTier2Targets.length; i += 8) {
           const batch = afterTier2Targets.slice(i, i + 8);
-          if (apiKey && aiCorpus.length >= 1000) {
+          if (apiKey && !geminiQuotaExhausted && hasTimeBudget() && aiCorpus.length >= 1000) {
             try {
               const parsedList = await extractBatchFromAggregators(batch.map(x => x.bankRef), aiCorpus, apiKey);
               if (Array.isArray(parsedList)) {
@@ -1164,10 +1237,11 @@ async function main() {
     await closePlaywrightBrowser();
   }
 
-  // Tier 4: Batched Gemini + Google Search Grounding, then individual Tier 4b/4c per-bank fallback
+  // Tier 4: Batched Gemini + Google Search Grounding (bounded by quota & 20-min deadline)
   const afterTier3Targets = results.filter(r => r.needsFallback || r.bankRef.last_verified !== nowIso);
-  if (apiKey && afterTier3Targets.length > 0) {
+  if (apiKey && afterTier3Targets.length > 0 && !geminiQuotaExhausted && hasTimeBudget()) {
     for (let i = 0; i < afterTier3Targets.length; i += 5) {
+      if (geminiQuotaExhausted || !hasTimeBudget()) break;
       if (i > 0) await sleep(SEARCH_DELAY_MS);
       const batch = afterTier3Targets.slice(i, i + 5);
       try {
@@ -1189,9 +1263,10 @@ async function main() {
       }
     }
 
-    // Tier 4b: Individual retry for any stragglers missed in batches
-    const stragglers = results.filter(r => r.needsFallback || r.bankRef.last_verified !== nowIso);
+    // Tier 4b: Bounded individual retry (max 8 stragglers) only when quota & time budget remain
+    const stragglers = results.filter(r => r.needsFallback || r.bankRef.last_verified !== nowIso).slice(0, 8);
     for (let i = 0; i < stragglers.length; i++) {
+      if (geminiQuotaExhausted || !hasTimeBudget()) break;
       if (i > 0) await sleep(SEARCH_DELAY_MS);
       const item = stragglers[i];
       try {
@@ -1207,30 +1282,10 @@ async function main() {
         item.aiError = sanitizeCell(err.message);
       }
     }
-
-    // Tier 4c: Second cooldown retry individually for any stubborn stragglers
-    const finalStragglers = results.filter(r => r.needsFallback || r.bankRef.last_verified !== nowIso);
-    if (finalStragglers.length > 0) {
-      await sleep(8000);
-      for (const item of finalStragglers) {
-        try {
-          const parsed = await searchSingleWithGemini(item.bankRef, apiKey);
-          if (applyParsedData(item.bankRef, parsed, item)) {
-            item.bankRef.last_verified = nowIso;
-            item.method = "Gemini Search";
-            item.needsFallback = false;
-            delete item.aiError;
-            item.candidates = `${formatPct(item.bankRef.senior_rate)} / ${formatPct(item.bankRef.general_rate)}`;
-          }
-        } catch (err) {
-          item.aiError = sanitizeCell(err.message);
-        }
-      }
-    }
   }
 
-  // Tier 4d: Verify/refresh performance parameters (CAR %, GNPA %, Credit Rating) for stale or new banks
-  if (apiKey) {
+  // Tier 4d: Refresh performance metrics (CAR %, GNPA %, CRISIL) weekly or for newly added/incomplete banks
+  if (apiKey && !geminiQuotaExhausted && hasTimeBudget()) {
     const nowMs = Date.parse(nowIso);
     const stalePerfTargets = results.filter(r => {
       const b = r.bankRef || {};
@@ -1239,6 +1294,7 @@ async function main() {
       return missingMetric || !pvMs || (nowMs - pvMs) >= PERFORMANCE_REFRESH_MAX_AGE_MS;
     });
     for (let i = 0; i < stalePerfTargets.length; i += 8) {
+      if (geminiQuotaExhausted || !hasTimeBudget()) break;
       if (i > 0) await sleep(SEARCH_DELAY_MS);
       const batch = stalePerfTargets.slice(i, i + 8);
       try {
