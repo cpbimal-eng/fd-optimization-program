@@ -46,7 +46,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261215-51">
+  <link rel="stylesheet" href="styles.css?v=20261216-52">
   <!-- ExcelJS for standards-compliant .xlsx templates (row heights, formatting & OOXML data validations) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
   <!-- SheetJS with cell styling support for reading uploads & in-file matured annotations -->
@@ -439,6 +439,21 @@
     </button>
   </div>
 
+  <!-- LIVE EXTRACTION PROGRESS BAR SHOWN BEFORE REPORT -->
+  <div id="reportExtractionProgressBox" class="progress-container" style="display: none; margin: 12px 0 18px 0;">
+    <div class="progress-top-info">
+      <div class="progress-status-box">
+        <span class="progress-spinner-ring"></span>
+        <span id="reportExtractionProgressTitle" class="progress-status-title">Extracting Exact-Day Bank Rates...</span>
+      </div>
+      <span id="reportExtractionProgressPercent" class="progress-percentage-val">0%</span>
+    </div>
+    <div class="progress-track">
+      <div id="reportExtractionProgressLine" class="progress-fill" style="width: 0%;"></div>
+    </div>
+    <div id="reportExtractionProgressDetail" class="progress-detail-text">Preparing source bank lookups...</div>
+  </div>
+
   <!-- RESULTS & REPORT SECTION -->
   <section class="results-container" id="resultsSection">
     
@@ -742,8 +757,9 @@
 </div>
 
 <!-- SCRIPTS -->
-<script src="banks_data.js?v=20261215-51"></script>
-<script src="app.js?v=20261215-51"></script>
+<script src="banks_data.js?v=20261216-52"></script>
+<script src="tenure_slab_utils.js?v=20261216-52"></script>
+<script src="app.js?v=20261216-52"></script>
 
 </body>
 </html>

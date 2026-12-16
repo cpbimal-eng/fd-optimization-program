@@ -47,7 +47,9 @@ const state = {
   executionDate: getTodayLocalIso(),
   inputMode: "", // "" | "upload" | "manual"
   portfolio: [],
-  analysisResults: null
+  analysisResults: null,
+  livePrematureRatesCache: {},
+  livePrematureSyncState: { status: "idle", message: "" }
 };
 
 // ============================================================================
@@ -3611,6 +3613,8 @@ function initEventListeners() {
         state.inputMode = "";
         state.portfolio = [];
         state.analysisResults = null;
+        state.livePrematureRatesCache = {};
+        state.livePrematureSyncState = { status: "idle", message: "" };
 
         if (fdCategorySelect) fdCategorySelect.value = "";
         if (customerDob) customerDob.value = "";
@@ -4024,18 +4028,25 @@ function initEventListeners() {
     });
   }
 
-  // Scroll to Report Button (report auto-calculates in real time on input changes)
+  // Scroll to Report Button (fetch live exact-day premature break rates with visible progress bar before showing report)
   if (btnExecuteOptimization) {
-    btnExecuteOptimization.addEventListener("click", () => {
+    btnExecuteOptimization.addEventListener("click", async () => {
       if (!validateAllRequired(true)) {
         alert("Please complete all required fields before viewing the checklist.");
         return;
       }
-      if (!state.analysisResults) {
-        runOptimization();
+      const queries = buildPortfolioPrematureQueries();
+      const hasUncached = queries.some(q => !state.livePrematureRatesCache[q.key]);
+      const resEl = document.getElementById("resultsSection");
+      if (hasUncached && resEl) {
+        resEl.style.display = "none";
       }
-      const res = document.getElementById("resultsSection");
-      if (res) res.scrollIntoView({ behavior: "smooth" });
+      await refreshLivePrematureRatesForPortfolio({ showProgress: true });
+      runOptimization();
+      if (resEl) {
+        resEl.style.display = "block";
+        resEl.scrollIntoView({ behavior: "smooth" });
+      }
     });
   }
 
@@ -5023,6 +5034,7 @@ function ingestParsedPortfolio(fileName, sizeStr, parsed, excelAnnotationResult 
     const hasMaturedRow = parsed.some(item => item.maturityDate && item.maturityDate <= todayIso);
     if (validateAllRequired(true)) {
       runOptimization();
+      refreshLivePrematureRatesForPortfolio();
     } else {
       state.analysisResults = null;
       const resultsSection = document.getElementById("resultsSection");
@@ -5845,6 +5857,7 @@ function validateAllRequired(skipAutoSync = false) {
   if (!skipAutoSync) {
     if (isValid) {
       runOptimization();
+      scheduleLivePrematureRateRefresh();
     } else {
       state.analysisResults = null;
       const resultsSection = document.getElementById("resultsSection");
@@ -6191,10 +6204,207 @@ function getDynamicDicgcSplit(
 }
 
 // ============================================================================
-// QUANTITATIVE OPTIMIZATION ENGINE
+// QUANTITATIVE OPTIMIZATION ENGINE & LIVE PREMATURE RATE LOOKUP
 // ============================================================================
 
+let livePrematureRefreshTimer = null;
+
+function getPrematureRateCacheKey(bankName, elapsedDays, execDate = state.executionDate, fdType = state.fdType) {
+  return `${execDate || getTodayLocalIso()}|${fdType || "senior citizen FD"}|${String(bankName || "").trim().toLowerCase()}|${Math.max(1, Math.round(Number(elapsedDays) || 1))}`;
+}
+
+function resolveApplicablePrematureRate(companyName, elapsedDays, fdType, contractedRatePct) {
+  const bankObj = findRbiBankRecord(companyName);
+  const execDate = state.executionDate || getTodayLocalIso();
+  const cacheKey = getPrematureRateCacheKey(companyName, elapsedDays, execDate, fdType);
+  const liveResult = (state.livePrematureRatesCache && state.livePrematureRatesCache[cacheKey]) || null;
+  const contractedDec = (Number(contractedRatePct) || 0) / 100;
+
+  if (typeof TenureSlabUtils !== "undefined" && TenureSlabUtils && typeof TenureSlabUtils.resolvePrematureRateDetails === "function") {
+    return TenureSlabUtils.resolvePrematureRateDetails({
+      bankObj,
+      elapsedDays,
+      fdType,
+      contractedRate: contractedDec,
+      liveResult
+    });
+  }
+
+  return {
+    cardRateForElapsed: contractedDec,
+    appliedBaseRate: contractedDec,
+    wasCappedByContracted: false,
+    forfeitsElapsedInterest: (fdType === "NRI FD" && elapsedDays < 365) || elapsedDays < 7,
+    slabLabel: `${elapsedDays}d`,
+    source: "Contracted Baseline",
+    sourceUrl: ""
+  };
+}
+
+function buildPortfolioPrematureQueries() {
+  state.executionDate = getTodayLocalIso();
+  const execDate = new Date(state.executionDate);
+  const seen = new Map();
+
+  (state.portfolio || []).forEach(item => {
+    const isDeposit = item && item.type && item.type.toUpperCase() === "DEPOSIT";
+    if (!isDeposit || !item.amount || item.amount <= 0 || !item.companyName || !item.startDate || !item.maturityDate) return;
+    const startDate = new Date(item.startDate);
+    const matDate = new Date(item.maturityDate);
+    if (Number.isNaN(startDate.getTime()) || Number.isNaN(matDate.getTime()) || matDate <= execDate) return;
+
+    const elapsedDays = Math.max(1, Math.round((execDate - startDate) / 86400000));
+    const cacheKey = getPrematureRateCacheKey(item.companyName, elapsedDays, state.executionDate, state.fdType);
+    if (!seen.has(cacheKey)) {
+      seen.set(cacheKey, {
+        key: cacheKey,
+        bankName: String(item.companyName).trim(),
+        elapsedDays,
+        contractedRate: (Number(item.interestRate) || 0) / 100
+      });
+    }
+  });
+
+  return [...seen.values()];
+}
+
+function scheduleLivePrematureRateRefresh() {
+  if (livePrematureRefreshTimer) clearTimeout(livePrematureRefreshTimer);
+  livePrematureRefreshTimer = setTimeout(() => {
+    refreshLivePrematureRatesForPortfolio();
+  }, 650);
+}
+
+function setExtractionProgressUi(visible, percent = 0, title = "", detail = "") {
+  const slots = [
+    {
+      box: document.getElementById("reportExtractionProgressBox"),
+      titleEl: document.getElementById("reportExtractionProgressTitle"),
+      pctEl: document.getElementById("reportExtractionProgressPercent"),
+      lineEl: document.getElementById("reportExtractionProgressLine"),
+      detailEl: document.getElementById("reportExtractionProgressDetail")
+    },
+    {
+      box: document.getElementById("globalProgressContainer"),
+      titleEl: document.getElementById("globalProgressTitle"),
+      pctEl: document.getElementById("globalProgressPercent"),
+      lineEl: document.getElementById("globalProgressBarLine"),
+      detailEl: document.getElementById("globalProgressDetail")
+    }
+  ];
+
+  slots.forEach(slot => {
+    if (!slot.box) return;
+    slot.box.style.display = visible ? "block" : "none";
+    if (!visible) return;
+    if (slot.titleEl && title) slot.titleEl.textContent = title;
+    if (slot.pctEl) slot.pctEl.textContent = `${percent}%`;
+    if (slot.lineEl) slot.lineEl.style.width = `${percent}%`;
+    if (slot.detailEl && detail) slot.detailEl.textContent = detail;
+  });
+}
+
+let inFlightLivePrematurePromise = null;
+
+async function refreshLivePrematureRatesForPortfolio(options = {}) {
+  const queries = buildPortfolioPrematureQueries();
+  if (queries.length === 0) return;
+
+  const missing = options.force
+    ? queries
+    : queries.filter(q => !state.livePrematureRatesCache[q.key]);
+
+  if (missing.length === 0) return;
+  if (inFlightLivePrematurePromise) return inFlightLivePrematurePromise;
+
+  const dateDisplay = formatIsoToDdmmyyyy(state.executionDate);
+  const bankNamesPreview = [...new Set(missing.map(m => m.bankName))].slice(0, 3).join(", ");
+  const bankCount = new Set(missing.map(m => m.bankName.toLowerCase())).size;
+  const titleTxt = `Extracting ${dateDisplay} Premature FD Rates (${bankCount} Portfolio Bank${bankCount === 1 ? "" : "s"})...`;
+
+  state.livePrematureSyncState = {
+    status: "loading",
+    message: `Checking live ${dateDisplay} premature slab rates for ${missing.length} portfolio FD lookup(s)...`
+  };
+
+  setExtractionProgressUi(
+    true,
+    18,
+    titleTxt,
+    `Querying bank website slabs for ${bankNamesPreview}${bankCount > 3 ? ", ..." : ""}...`
+  );
+  if (options.showProgress) {
+    const progressEl = document.getElementById("reportExtractionProgressBox");
+    if (progressEl) progressEl.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
+  let progressStepTimer = null;
+  progressStepTimer = setTimeout(() => {
+    setExtractionProgressUi(true, 48, titleTxt, "Checking official bank rate tables & live aggregator fallbacks...");
+    progressStepTimer = setTimeout(() => {
+      setExtractionProgressUi(true, 76, titleTxt, "Matching elapsed FD tenure slabs & premature penalties...");
+    }, 1400);
+  }, 650);
+
+  inFlightLivePrematurePromise = (async () => {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 10000);
+    try {
+      const res = await fetch("/api/premature-rates", {
+        method: "POST",
+        signal: ctrl.signal,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          execDate: state.executionDate,
+          fdType: state.fdType || "senior citizen FD",
+          banks: missing
+        })
+      });
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      const payload = await res.json();
+      if (payload && payload.results && typeof payload.results === "object") {
+        let liveHits = 0;
+        let fallbackHits = 0;
+        Object.entries(payload.results).forEach(([k, val]) => {
+          if (val && typeof val === "object") {
+            state.livePrematureRatesCache[k] = val;
+            if (String(val.source || "").includes("Estimated")) fallbackHits++;
+            else liveHits++;
+          }
+        });
+        state.livePrematureSyncState = {
+          status: fallbackHits > 0 && liveHits === 0 ? "fallback" : "verified",
+          message: fallbackHits > 0
+            ? `Exact-day premature rates loaded (${liveHits} live/synced bank slab, ${fallbackHits} RBI tenure-curve fallback).`
+            : `Verified live/daily bank tenure slabs as of ${dateDisplay} for ${liveHits} portfolio bank lookup(s).`
+        };
+      }
+    } catch (err) {
+      state.livePrematureSyncState = {
+        status: "fallback",
+        message: `Using synced RBI bank tenure slabs & calibrated RBI curve fallback (${err && err.name === "AbortError" ? "live request timed out" : "offline/static mode"}).`
+      };
+    } finally {
+      clearTimeout(timer);
+      if (progressStepTimer) clearTimeout(progressStepTimer);
+      setExtractionProgressUi(true, 100, "Exact-Day Rate Extraction Complete", state.livePrematureSyncState.message || "Ready!");
+      await new Promise(resolve => setTimeout(resolve, 260));
+      setExtractionProgressUi(false);
+      inFlightLivePrematurePromise = null;
+    }
+
+    if (validateAllRequired(true)) {
+      runOptimization();
+    }
+  })();
+
+  return inFlightLivePrematurePromise;
+}
+
 function runOptimization() {
+  state.executionDate = getTodayLocalIso();
   const execDate = new Date(state.executionDate);
   const rankedBanks = getActiveTargetBanks(state.fdType);
   if (!rankedBanks || rankedBanks.length === 0) {
@@ -6319,7 +6529,13 @@ function runOptimization() {
     const originalTenureDays = Math.max(1, Math.round((matDate - startDate) / 86400000));
 
     if (remainingDays <= 15) {
-      sec4Retain.push({ ...item, reason: `Matures naturally in ${remainingDays} days; hold to maturity with 0% penalty` });
+      sec4Retain.push({
+        ...item,
+        rowNumber: item.rowNumber || (index + 1),
+        elapsedDays,
+        remainingDays,
+        reason: `Matures naturally in ${remainingDays} days; hold to maturity with 0% penalty`
+      });
       return;
     }
 
@@ -6331,20 +6547,41 @@ function runOptimization() {
       state.fdType
     );
 
-    // RBI rule: NRE (NRI FD) broken before 1 year (< 365 days) pays 0% interest for elapsed period;
-    // domestic/NRO broken < 7 days also pays 0% interest for elapsed period.
+    const contractedRateDec = (Number(item.interestRate) || 0) / 100;
+    const rateDetails = resolveApplicablePrematureRate(
+      item.companyName,
+      elapsedDays,
+      state.fdType,
+      item.interestRate
+    );
+
+    // RBI rule: NRE (NRI FD) broken before 1 year (< 365 days) or any FD < 7 days pays 0% interest for elapsed period;
+    // otherwise bank pays min(contractedRate, applicableCardRateForElapsedTenure) minus premature penalty.
     const forfeitsElapsedInterest =
+      Boolean(rateDetails.forfeitsElapsedInterest) ||
       (state.fdType === "NRI FD" && elapsedDays < 365) ||
       elapsedDays < 7;
 
+    let appliedBaseRate = rateDetails.appliedBaseRate;
+    let effectiveBreakRate;
+    let rateDowngradeCost;
     let penaltyCost;
+    let totalBreakCost;
+
     if (forfeitsElapsedInterest) {
-      penaltyRate = (item.interestRate || 0) / 100;
-      penaltyCost = item.amount * penaltyRate * (elapsedDays / 365);
+      appliedBaseRate = 0;
+      effectiveBreakRate = 0;
+      penaltyRate = contractedRateDec;
+      rateDowngradeCost = item.amount * contractedRateDec * (elapsedDays / 365);
+      penaltyCost = 0;
+      totalBreakCost = rateDowngradeCost;
     } else {
-      penaltyCost = item.amount * penaltyRate * (elapsedDays / 365);
+      effectiveBreakRate = Math.max(0, appliedBaseRate - penaltyRate);
+      rateDowngradeCost = item.amount * Math.max(0, contractedRateDec - appliedBaseRate) * (elapsedDays / 365);
+      penaltyCost = item.amount * Math.min(appliedBaseRate, penaltyRate) * (elapsedDays / 365);
+      totalBreakCost = rateDowngradeCost + penaltyCost;
     }
-    const statusQuoRemainingInterest = item.amount * (item.interestRate / 100) * (remainingDays / 365);
+    const statusQuoRemainingInterest = item.amount * contractedRateDec * (remainingDays / 365);
 
     // Preview split plan first without committing DICGC tracker (using Holder Names count & Interest Payout Frequency)
     const previewPlan = getDynamicDicgcSplit(
@@ -6360,7 +6597,7 @@ function runOptimization() {
     const targetRate = previewPlan.rate;
     const effectiveTargetRate = previewPlan.effectiveRate || targetRate;
     const newExpectedInterest = item.amount * effectiveTargetRate * (remainingDays / 365);
-    const netGain = newExpectedInterest - statusQuoRemainingInterest - penaltyCost;
+    const netGain = newExpectedInterest - statusQuoRemainingInterest - totalBreakCost;
 
     if (netGain >= 1500) {
       // Passes hurdle! Now commit allocation into portfolio-wide DICGC tracker
@@ -6393,8 +6630,16 @@ function runOptimization() {
         startDate: item.startDate,
         maturityDate: item.maturityDate + (isTypoDate ? "*" : ""),
         currentRate: item.interestRate,
+        applicableCardRate: rateDetails.cardRateForElapsed,
+        appliedBaseRate,
+        effectiveBreakRate,
+        applicableSlabLabel: rateDetails.slabLabel,
+        applicableRateSource: rateDetails.source,
+        wasCappedByContracted: rateDetails.wasCappedByContracted,
         penaltyRate: penaltyRate,
         penaltyCost,
+        rateDowngradeCost,
+        totalBreakCost,
         elapsedDays,
         remainingDays,
         rateSpread,
@@ -6408,11 +6653,26 @@ function runOptimization() {
         gainFormatted: `+${formatInr(netGain)}`
       });
     } else {
+      const cardPct = (rateDetails.cardRateForElapsed * 100).toFixed(2);
+      const breakPct = (effectiveBreakRate * 100).toFixed(2);
       sec4Retain.push({
         ...item,
+        rowNumber: item.rowNumber || (index + 2),
+        elapsedDays,
+        remainingDays,
+        applicableCardRate: rateDetails.cardRateForElapsed,
+        appliedBaseRate,
+        effectiveBreakRate,
+        applicableSlabLabel: rateDetails.slabLabel,
+        applicableRateSource: rateDetails.source,
+        wasCappedByContracted: rateDetails.wasCappedByContracted,
+        penaltyRate,
+        penaltyCost,
+        rateDowngradeCost,
+        totalBreakCost,
         reason: netGain < 0
-          ? `Penalty loss (-${formatInr(Math.abs(netGain))}) exceeds yield benefit`
-          : `Net gain (+${formatInr(netGain)}) below ₹1,500 hurdle`
+          ? `Break loss (-${formatInr(Math.abs(netGain))}) exceeds yield benefit (${elapsedDays}d applicable ${cardPct}% − ${(penaltyRate * 100).toFixed(1)}% pen = ${breakPct}% break rate; cost ${formatInr(totalBreakCost)})`
+          : `Net gain (+${formatInr(netGain)}) below ₹1,500 hurdle after ${elapsedDays}d applicable ${cardPct}% rate & break cost ${formatInr(totalBreakCost)}`
       });
     }
   });
@@ -6634,7 +6894,10 @@ function getJustificationBullets(type, item) {
   if (type === "sec1") {
     bullets.push(`Matured ${item.daysOverdue}d ago (0% penalty); reinvesting ${formatInr(item.amount)} adds +${formatInr(item.gain)} extra interest.`);
   } else {
-    bullets.push(`${item.remainingDays}d remaining; +${item.rateSpread.toFixed(2)}% rate spread recovers ${(item.penaltyRate * 100).toFixed(1)}% exit fee (${formatInr(item.penaltyCost)}) for +${formatInr(item.gain)} net gain.`);
+    const appPct = typeof item.applicableCardRate === "number" ? (item.applicableCardRate * 100).toFixed(2) : Number(item.currentRate || 0).toFixed(2);
+    const brkPct = typeof item.effectiveBreakRate === "number" ? (item.effectiveBreakRate * 100).toFixed(2) : appPct;
+    const totCost = typeof item.totalBreakCost === "number" ? item.totalBreakCost : (item.penaltyCost || 0);
+    bullets.push(`${item.elapsedDays}d elapsed (${item.applicableSlabLabel || `${item.elapsedDays}d`}): applicable ${appPct}% − ${(item.penaltyRate * 100).toFixed(1)}% penalty = ${brkPct}% (break cost ${formatInr(totCost)}); +${item.rateSpread.toFixed(2)}% gain over ${item.remainingDays}d yields +${formatInr(item.gain)} net.`);
   }
 
   const rawAllocs = (item.allocations && item.allocations.length)
@@ -6754,11 +7017,14 @@ function renderJustificationTableSection(res) {
     const splitNote = (item.allocations && item.allocations.length > 1)
       ? ` Diversified across ${item.allocations.length} tranches to enforce bank caps.`
       : "";
+    const appPct = typeof item.applicableCardRate === "number" ? (item.applicableCardRate * 100).toFixed(2) : Number(item.currentRate || 0).toFixed(2);
+    const brkPct = typeof item.effectiveBreakRate === "number" ? (item.effectiveBreakRate * 100).toFixed(2) : appPct;
+    const totCost = typeof item.totalBreakCost === "number" ? item.totalBreakCost : (item.penaltyCost || 0);
     rows.push(`
       <tr>
         <td class="just-col-fd"><div class="rep-cell-bold">${escapeHtml(item.fdNo)}</div><div class="rep-cell-muted">Row ${item.rowNumber}</div><span class="just-action-pill just-pill-move">Break &amp; Move</span></td>
-        <td class="just-col-existing"><div class="rep-cell-bold">${escapeHtml(item.bank)}</div><div>${formatInr(item.amount)} @ ${Number(item.currentRate || 0).toFixed(2)}%</div><div class="rep-cell-muted">${item.remainingDays}d (${(item.remainingDays / 365).toFixed(2)} yrs) left</div></td>
-        <td class="just-col-econ"><strong>+${item.rateSpread.toFixed(2)}% rate spread</strong> (${Number(item.currentRate || 0).toFixed(2)}% → ${escapeHtml(item.newRate)}) recoups ${(item.penaltyRate * 100).toFixed(1)}% exit fee (${formatInr(item.penaltyCost)}) over ${item.remainingDays} days for net gain.${escapeHtml(splitNote)}</td>
+        <td class="just-col-existing"><div class="rep-cell-bold">${escapeHtml(item.bank)}</div><div>${formatInr(item.amount)} @ ${Number(item.currentRate || 0).toFixed(2)}%</div><div class="rep-cell-muted">Applicable (${item.elapsedDays}d): ${appPct}%</div><div class="rep-cell-muted">${item.remainingDays}d (${(item.remainingDays / 365).toFixed(2)} yrs) left</div></td>
+        <td class="just-col-econ"><strong>Elapsed ${item.elapsedDays}d break:</strong> applicable ${appPct}%${item.applicableSlabLabel ? ` (${escapeHtml(item.applicableSlabLabel)})` : ""} − ${(item.penaltyRate * 100).toFixed(1)}% penalty = <strong>${brkPct}%</strong> (total break cost ${formatInr(totCost)}). Moving to ${escapeHtml(item.newRate)} (+${item.rateSpread.toFixed(2)}%) yields net gain over ${item.remainingDays}d.${escapeHtml(splitNote)}</td>
         <td class="just-col-target">${targetHtml}</td>
         <td class="just-col-safety">${safetyHtml}</td>
         <td class="just-col-outcome"><div class="rep-cell-bold">${escapeHtml(item.newRate)}</div><div class="rep-cell-green">${escapeHtml(item.gainFormatted)}</div></td>
@@ -6904,10 +7170,10 @@ function renderChecklistReport() {
           <tbody class="rep-row-group">
             <tr>
               ${renderFdNoCell(item)}
-              ${renderSourceBankCell(item, `<div class="rep-cell-muted">${escapeHtml(fmt("lblCurrent", { rate: item.currentRate }))} | ${escapeHtml(fmt("lblPen", { pen: (item.penaltyRate * 100).toFixed(1) }))}</div>`)}
+              ${renderSourceBankCell(item, `<div class="rep-cell-muted">Contracted: ${Number(item.currentRate || 0).toFixed(2)}% | Applicable (${item.elapsedDays}d): ${(Number(item.applicableCardRate ?? (item.currentRate / 100)) * 100).toFixed(2)}%</div><div class="rep-cell-muted">Pen: ${(item.penaltyRate * 100).toFixed(1)}% | Break Rate: ${(Number(item.effectiveBreakRate ?? 0) * 100).toFixed(2)}%</div>`)}
               ${renderAmountAndDatesCell(item)}
               <td class="col-rep-action col-rep-action-subtable">${renderAllocationSubtable(item, isSimpleReport)}</td>
-              <td class="col-rep-benefit"><div class="rep-cell-bold">${escapeHtml(item.newRate)}</div><div class="rep-cell-green">${escapeHtml(fmt("lblGain", { gain: item.gainFormatted }))}</div><div class="rep-cell-muted">Payout: ${escapeHtml(item.payoutFrequency || "At the time of maturity")}</div></td>
+              <td class="col-rep-benefit"><div class="rep-cell-bold">${escapeHtml(item.newRate)}</div><div class="rep-cell-green">${escapeHtml(fmt("lblGain", { gain: item.gainFormatted }))}</div><div class="rep-cell-muted">Break Cost: ${formatInr(item.totalBreakCost || 0)}</div><div class="rep-cell-muted">Payout: ${escapeHtml(item.payoutFrequency || "At the time of maturity")}</div></td>
             </tr>
           </tbody>
         `).join("")}
@@ -6998,10 +7264,19 @@ function renderChecklistReport() {
     </div>
   `;
 
-  // Page 2: Complete Input Data Verification Table + CRISIL Rating Explanation Table
-  const fdNoByRow = new Map();
-  [...(res.sec1Matured || []), ...(res.sec2BreakMove || []), ...(res.sec3Verify || [])].forEach(entry => {
-    if (entry && entry.rowNumber && entry.fdNo) fdNoByRow.set(entry.rowNumber, entry.fdNo);
+  // Page 2: Complete Input Data Verification Table + Applicable Break Rate Column + CRISIL Guide
+  const evalInfoByRow = new Map();
+  (res.sec1Matured || []).forEach(entry => {
+    if (entry && entry.rowNumber) evalInfoByRow.set(entry.rowNumber, { kind: "matured", entry });
+  });
+  (res.sec2BreakMove || []).forEach(entry => {
+    if (entry && entry.rowNumber) evalInfoByRow.set(entry.rowNumber, { kind: "active", entry });
+  });
+  (res.sec3Verify || []).forEach(entry => {
+    if (entry && entry.rowNumber) evalInfoByRow.set(entry.rowNumber, { kind: "scss", entry });
+  });
+  (res.sec4Retain || []).forEach(entry => {
+    if (entry && entry.rowNumber) evalInfoByRow.set(entry.rowNumber, { kind: "active", entry });
   });
 
   const inputRowsHtml = (state.portfolio || []).map((item, idx) => {
@@ -7009,19 +7284,66 @@ function renderChecklistReport() {
     const holderDisplay = rowHolders.hasExplicitNames
       ? rowHolders.actualNames.join(", ")
       : (actualAccountNames.length > 0 ? actualAccountNames.join(", ") : "—");
-    const fdCode = fdNoByRow.get(item.rowNumber || idx + 1) || `FD-${String(idx + 1).padStart(2, "0")}`;
+    const mappedRow = item.rowNumber || (idx + 2);
+    const evalWrap = evalInfoByRow.get(mappedRow) || evalInfoByRow.get(idx + 1);
+    const fdCode = (evalWrap && evalWrap.entry && evalWrap.entry.fdNo) || `FD-${String(idx + 1).padStart(2, "0")}`;
+
+    let applicableColHtml = `<span class="rep-cell-muted">—</span>`;
+    if (evalWrap && evalWrap.kind === "matured") {
+      applicableColHtml = `<div class="rep-cell-bold" style="color: #964215;">Matured</div><div class="rep-cell-muted" style="font-size: 7.4pt;">0.0% exit penalty</div>`;
+    } else if (evalWrap && evalWrap.kind === "scss") {
+      applicableColHtml = `<div class="rep-cell-bold" style="color: #8B1E22;">SCSS Rule</div><div class="rep-cell-muted" style="font-size: 7.4pt;">1.5% penalty applies</div>`;
+    } else if (item.type && item.type.toUpperCase() === "DEPOSIT" && item.startDate && item.maturityDate) {
+      const execDt = new Date(state.executionDate);
+      const startDt = new Date(item.startDate);
+      const matDt = new Date(item.maturityDate);
+      if (matDt <= execDt) {
+        applicableColHtml = `<div class="rep-cell-bold" style="color: #964215;">Matured</div><div class="rep-cell-muted" style="font-size: 7.4pt;">0.0% exit penalty</div>`;
+      } else {
+        const elapsedD = Math.max(1, Math.round((execDt - startDt) / 86400000));
+        const origD = Math.max(1, Math.round((matDt - startDt) / 86400000));
+        const evalEnt = evalWrap && evalWrap.entry;
+        const details = (evalEnt && typeof evalEnt.applicableCardRate === "number")
+          ? {
+              cardRateForElapsed: evalEnt.applicableCardRate,
+              appliedBaseRate: evalEnt.appliedBaseRate,
+              slabLabel: evalEnt.applicableSlabLabel || `${elapsedD}d`,
+              source: evalEnt.applicableRateSource || "Verified"
+            }
+          : resolveApplicablePrematureRate(item.companyName, elapsedD, state.fdType, item.interestRate);
+        const penR = (evalEnt && typeof evalEnt.penaltyRate === "number")
+          ? evalEnt.penaltyRate
+          : getPrematurePenaltyRate(item.companyName, item.amount || 0, elapsedD, origD, state.fdType);
+        const effBreak = (evalEnt && typeof evalEnt.effectiveBreakRate === "number")
+          ? evalEnt.effectiveBreakRate
+          : Math.max(0, details.appliedBaseRate - penR);
+
+        applicableColHtml = `
+          <div class="rep-cell-bold" style="color: #1E3A8A; white-space: nowrap;">${(details.cardRateForElapsed * 100).toFixed(2)}%</div>
+          <div class="rep-cell-muted" style="font-size: 7.3pt; line-height: 1.2;">${elapsedD}d run (${escapeHtml(details.slabLabel)})</div>
+          <div class="rep-cell-muted" style="font-size: 7.1pt; line-height: 1.2; color: #0F766E;">Net after ${(penR * 100).toFixed(1)}% pen: ${(effBreak * 100).toFixed(2)}%</div>
+          <div class="rep-cell-muted" style="font-size: 6.8pt; line-height: 1.15; color: #64748B;">${escapeHtml(details.source)}</div>
+        `;
+      }
+    }
+
     return `
       <tr>
         <td style="text-align: center; font-weight: 700; white-space: nowrap;">${escapeHtml(fdCode)}</td>
         <td style="text-align: left; font-weight: 700;">${escapeHtml(item.companyName || "—")}</td>
         <td style="text-align: right; font-weight: 700; white-space: nowrap;">${formatInr(item.amount || 0)}</td>
         <td style="text-align: center; white-space: nowrap;">${Number(item.interestRate || 0).toFixed(2)}%</td>
+        <td style="text-align: center;">${applicableColHtml}</td>
         <td style="text-align: center; white-space: nowrap;">${escapeHtml(formatIsoToDdmmyyyy(item.startDate || ""))}</td>
         <td style="text-align: center; white-space: nowrap;">${escapeHtml(formatIsoToDdmmyyyy(item.maturityDate || ""))}</td>
         <td style="text-align: left;">${escapeHtml(holderDisplay)}</td>
       </tr>
     `;
   }).join("");
+
+  const liveRateBannerHtml = state.livePrematureSyncState && state.livePrematureSyncState.message
+    ? `<div class="rep-live-rate-banner rep-live-${escapeHtml(state.livePrematureSyncState.status || "idle")}">${escapeHtml(state.livePrematureSyncState.message)}</div>`
+    : "";
 
   const inputVerificationPageHtml = `
     <div class="rep-page-break">
@@ -7037,6 +7359,7 @@ function renderChecklistReport() {
       </div>
 
       <div class="rep-verify-heading">Based on this data, the above calculation is done.</div>
+      ${liveRateBannerHtml}
 
       <div class="rep-input-summary-grid">
         <div class="rep-input-summary-item"><strong>FD Category:</strong> ${escapeHtml(localizedCat)}</div>
@@ -7050,13 +7373,14 @@ function renderChecklistReport() {
       <table class="rep-table rep-input-table">
         <thead>
           <tr>
-            <th style="width: 9%; text-align: center; white-space: nowrap;">FD No.</th>
-            <th style="width: 21%; text-align: left;">Existing Bank Name</th>
-            <th style="width: 14%; text-align: right;">FD Amount (₹)</th>
-            <th style="width: 10%; text-align: center;">Int. %</th>
-            <th style="width: 13%; text-align: center; white-space: nowrap;">Start Date</th>
-            <th style="width: 13%; text-align: center; white-space: nowrap;">Maturity Date</th>
-            <th style="width: 20%; text-align: left;">Account Holder Name(s)</th>
+            <th style="width: 7%; text-align: center; white-space: nowrap;">FD No.</th>
+            <th style="width: 18%; text-align: left;">Existing Bank Name</th>
+            <th style="width: 12%; text-align: right;">FD Amount (₹)</th>
+            <th style="width: 9%; text-align: center;">Contracted Rate</th>
+            <th style="width: 16%; text-align: center;">Applicable Rate as of ${escapeHtml(formattedExecDate)}</th>
+            <th style="width: 11%; text-align: center; white-space: nowrap;">Start Date</th>
+            <th style="width: 11%; text-align: center; white-space: nowrap;">Maturity Date</th>
+            <th style="width: 16%; text-align: left;">Account Holder Name(s)</th>
           </tr>
         </thead>
         <tbody>

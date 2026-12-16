@@ -12,6 +12,8 @@ on:
       - main
     paths:
       - 'daily_bank_sync.js'
+      - 'rate_extractor.js'
+      - 'tenure_slab_utils.js'
       - '.github/workflows/daily_rate_sync.yml'
 
 concurrency:

@@ -24,6 +24,7 @@ const PUBLIC_APP_FILES = new Set([
   '/styles.css',
   '/app.js',
   '/banks_data.js',
+  '/tenure_slab_utils.js',
   '/logo.png',
   '/sample_portfolio.xlsx',
   '/sample_portfolio.csv',
@@ -500,6 +501,35 @@ app.get('/api/rates', (req, res) => {
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+const { extractPrematureRatesForPortfolioBanks } = require('./rate_extractor');
+
+// API: Live exact-day premature withdrawal rate & tenure slab lookup (only for portfolio banks)
+app.post('/api/premature-rates', async (req, res) => {
+  try {
+    const body = req.body || {};
+    const execDate = typeof body.execDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.execDate)
+      ? body.execDate
+      : new Date().toISOString().slice(0, 10);
+    const fdType = typeof body.fdType === 'string' ? body.fdType : 'senior citizen FD';
+    const rawBanks = Array.isArray(body.banks) ? body.banks.slice(0, 50) : [];
+    const results = await extractPrematureRatesForPortfolioBanks(rawBanks, {
+      appRoot: APP_ROOT,
+      execDate,
+      fdType,
+      apiKey: process.env.GEMINI_API_KEY || '',
+      timeoutMs: 6500
+    });
+    res.json({
+      success: true,
+      execDate,
+      fetchedAt: new Date().toISOString(),
+      results
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message || 'Failed to extract premature rates' });
   }
 });
 

@@ -2851,6 +2851,27 @@ table.rep-input-table th {
   background-color: #1E3A8A;
 }
 
+.rep-live-rate-banner {
+  font-size: 8.5pt;
+  font-weight: 700;
+  padding: 4.5pt 8pt;
+  border-radius: 4px;
+  margin-bottom: 6pt;
+  border: 0.6pt solid #CBD5E1;
+  background: #EFF6FF;
+  color: #1E3A8A;
+}
+.rep-live-rate-banner.rep-live-verified {
+  background: #ECFDF5;
+  border-color: #86EFAC;
+  color: #065F46;
+}
+.rep-live-rate-banner.rep-live-fallback {
+  background: #FFFBEB;
+  border-color: #FDE68A;
+  color: #92400E;
+}
+
 .rep-crisil-box {
   width: 100%;
   box-sizing: border-box;

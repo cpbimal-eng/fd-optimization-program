@@ -16,6 +16,23 @@ const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const { sendDailySyncNotificationEmail } = require("./email_notifier");
+const {
+  normalizeRateDecimal,
+  extractTenureSlabsFromHtmlOrText,
+  mergeSlabList
+} = require("./tenure_slab_utils");
+const {
+  BROWSER_UA,
+  BANK_ALIASES,
+  stripHtml,
+  isChallengeOrErrorPage,
+  hasRateSignal,
+  isUsableRateText,
+  extractRelevantFdText,
+  getCandidateBankUrls,
+  fetchHtmlAndText,
+  extractLiveSlabsForSingleBank
+} = require("./rate_extractor");
 
 const BANKS_PATH = path.join(__dirname, "banks_data.js");
 const POOL_PATH = path.join(__dirname, "banks_pool.json");
@@ -62,9 +79,6 @@ const PREFERRED_MODELS = [
   "gemini-3.5-flash"
 ];
 
-const BROWSER_UA =
-  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
-
 function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
@@ -90,120 +104,13 @@ function clearSyncCaches() {
   }
 }
 
-function stripHtml(html) {
-  return String(html || "")
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;/gi, " ")
-    .replace(/&amp;/gi, "&")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function extractRelevantFdText(rawText, maxLen = MAX_TEXT_LEN, focusRegex = null) {
-  const clean = String(rawText || "").replace(/\s+/g, " ").trim();
-  if (clean.length <= maxLen) return clean;
-  const pattern = focusRegex || /fixed deposit|term deposit|domestic term|retail.*deposit|interest rate.*p\.a\.|senior citizen/i;
-  const match = clean.match(pattern);
-  if (!match || typeof match.index !== "number") {
-    return clean.slice(0, maxLen);
-  }
-  const start = Math.max(0, match.index - 2500);
-  return clean.slice(start, start + maxLen);
-}
-
-function isChallengeOrErrorPage(text) {
-  const full = String(text || "");
-  const head = full.slice(0, 2000);
-  if (/perfdrive|radware|botmanager|verify you are human|just a moment|checking your browser/i.test(head)) {
-    return true;
-  }
-  const hasFdKeyword = /fixed deposit|term deposit|interest rate|senior citizen|deposit scheme/i.test(full);
-  if (full.length < 2500 && !hasFdKeyword) {
-    return /access denied|request blocked|403 forbidden|404 not found|page not found|enable javascript/i.test(head);
-  }
-  return false;
-}
-
-function hasRateSignal(text) {
-  return /\b([3-9](?:\.\d{1,2})?|10(?:\.\d{1,2})?)\s*%/.test(String(text || ""));
-}
-
-function isUsableRateText(text) {
-  return (
-    typeof text === "string" &&
-    text.length >= 300 &&
-    !isChallengeOrErrorPage(text) &&
-    hasRateSignal(text)
-  );
-}
-
-function getCandidateBankUrls(primaryUrl) {
-  if (!primaryUrl) return [];
-  const urls = [primaryUrl];
-  try {
-    const parsed = new URL(primaryUrl);
-    if (!parsed.hostname.endsWith(".bank.in")) {
-      const bankInHost = parsed.hostname.replace(/\.(co\.in|com|in|bank)$/i, ".bank.in");
-      if (bankInHost !== parsed.hostname) {
-        const alt = new URL(primaryUrl);
-        alt.hostname = bankInHost;
-        urls.push(alt.toString());
-      }
-    }
-  } catch {
-    // Ignore malformed URL
-  }
-  return [...new Set(urls)];
-}
-
 async function fetchPageText(url, focusRegex = null, maxLen = MAX_TEXT_LEN, includeScriptData = false) {
-  if (!url) return { ok: false, status: 0, text: "" };
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), REQUEST_TIMEOUT_MS);
-  try {
-    const res = await fetch(url, {
-      signal: ctrl.signal,
-      redirect: "follow",
-      cache: "no-store",
-      headers: {
-        "User-Agent": BROWSER_UA,
-        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        "Accept-Language": "en-IN,en;q=0.9",
-        "Cache-Control": "no-cache, no-store, must-revalidate",
-        "Pragma": "no-cache",
-        "Upgrade-Insecure-Requests": "1"
-      }
-    });
-    if (!res.ok) return { ok: false, status: res.status, text: "" };
-    const html = await res.text();
-    let combined = stripHtml(html);
-    if (includeScriptData) {
-      const jsonChunks = [];
-      const scriptRe = /<script[^>]*>([\s\S]*?)<\/script>/gi;
-      let sm;
-      while ((sm = scriptRe.exec(html)) !== null) {
-        if (/fixed deposit|senior citizen|interest rate/i.test(sm[1])) {
-          jsonChunks.push(sm[1].replace(/\s+/g, " "));
-        }
-      }
-      if (jsonChunks.length > 0) {
-        combined = `${combined}\n${jsonChunks.join("\n")}`;
-      }
-    }
-    const text = maxLen ? extractRelevantFdText(combined, maxLen, focusRegex) : combined;
-    return {
-      ok: true,
-      status: res.status,
-      finalUrl: res.url || url,
-      text
-    };
-  } catch (err) {
-    return { ok: false, status: 0, text: "", error: err.message };
-  } finally {
-    clearTimeout(timer);
-  }
+  return fetchHtmlAndText(url, {
+    timeoutMs: REQUEST_TIMEOUT_MS,
+    maxLen,
+    focusRegex,
+    includeScriptData
+  });
 }
 
 let browserPromise = null;
@@ -273,12 +180,15 @@ async function fetchWithPlaywright(url) {
     }
     await page.waitForLoadState("networkidle", { timeout: 6000 }).catch(() => {});
     await page.waitForTimeout(1500);
-    const bodyText = await page.evaluate(() => (document.body ? document.body.innerText : ""));
-    const text = extractRelevantFdText(bodyText, MAX_TEXT_LEN);
+    const pageSnap = await page.evaluate(() => ({
+      text: document.body ? document.body.innerText : "",
+      html: document.body ? document.body.innerHTML : ""
+    }));
+    const text = extractRelevantFdText(pageSnap.text, MAX_TEXT_LEN);
     if (!isUsableRateText(text)) {
-      return { ok: false, status, text: "", finalUrl: page.url(), error: "challenge or no rates" };
+      return { ok: false, status, text: "", rawHtml: "", finalUrl: page.url(), error: "challenge or no rates" };
     }
-    return { ok: true, status: status || 200, text, finalUrl: page.url() };
+    return { ok: true, status: status || 200, text, rawHtml: pageSnap.html, finalUrl: page.url() };
   } catch (err) {
     return { ok: false, status: 0, text: "", error: err.message };
   } finally {
@@ -574,9 +484,9 @@ async function extractBatchDirectWithGemini(directItems, apiKey) {
     penaltyText: (item.penaltyText || "").slice(0, 1500)
   }));
   const prompt = [
-    `Verify and extract the latest Indian retail Fixed Deposit (< Rs 3 Crore, callable) interest rates & premature withdrawal penalty from each bank's freshly fetched webpage below.`,
+    `Verify and extract the latest Indian retail Fixed Deposit (< Rs 3 Crore, callable) interest rates, tenure-wise slab table, & premature withdrawal penalty from each bank's freshly fetched webpage below.`,
     JSON.stringify(payload),
-    `Return ONLY a JSON array of objects, one per bank (exact "name"), with keys: name, confirmed (boolean, true if page supports/verifies retail FD rates), senior_rate (decimal e.g. 0.086 or null), general_rate (decimal or null), nro_rate (decimal or null), nri_rate (decimal or null), penalty (short string or null), tenure (short string or null), conditions (short string or null). Never use >=3 Cr bulk or super-senior 80+ rates.`
+    `Return ONLY a JSON array of objects, one per bank (exact "name"), with keys: name, confirmed (boolean, true if page supports/verifies retail FD rates), senior_rate (decimal e.g. 0.086 or null), general_rate (decimal or null), nro_rate (decimal or null), nri_rate (decimal or null), penalty (short string or null), tenure (short string or null), conditions (short string or null), tenure_slabs (array of { min_days, max_days, label, general_rate, senior_rate } covering retail slabs). Never use >=3 Cr bulk or super-senior 80+ rates.`
   ].join("\n\n");
 
   return callGeminiJson(apiKey, {
@@ -815,6 +725,24 @@ function applyParsedData(bank, parsedInput, summary) {
   if (!bank.penalty_url && typeof parsed.penalty_url === "string" && /^https?:\/\//i.test(parsed.penalty_url.trim())) {
     bank.penalty_url = parsed.penalty_url.trim();
   }
+  if (Array.isArray(parsed.tenure_slabs) && parsed.tenure_slabs.length > 0) {
+    const spread = (typeof bank.senior_rate === "number" && typeof bank.general_rate === "number")
+      ? Math.max(0.0025, bank.senior_rate - bank.general_rate)
+      : 0.005;
+    const cleanedSlabs = mergeSlabList(
+      parsed.tenure_slabs.map(s => ({
+        minDays: Number(s && (s.minDays ?? s.min_days)),
+        maxDays: Number(s && (s.maxDays ?? s.max_days)),
+        label: String((s && s.label) || ""),
+        generalRate: normalizeRateDecimal(s && (s.generalRate ?? s.general_rate)),
+        seniorRate: normalizeRateDecimal(s && (s.seniorRate ?? s.senior_rate))
+      })),
+      spread
+    );
+    if (cleanedSlabs.length >= 3) {
+      bank.tenure_slabs = cleanedSlabs;
+    }
+  }
   applyPerformanceData(bank, parsed, summary, new Date().toISOString());
   if (typeof parsed.notes === "string" && parsed.notes.trim() && (!bank.notes || bank.notes.startsWith("Newly added from official RBI"))) {
     bank.notes = parsed.notes.trim().slice(0, 240);
@@ -860,6 +788,13 @@ async function fetchWithUrlCandidates(primaryUrl) {
 
 async function processDirectAndBrowser(bank, nowIso, apiKey) {
   const { page: ratePage, method } = await fetchWithUrlCandidates(bank.rate_url);
+
+  if (method !== "Unreachable" && ratePage.ok) {
+    const parsedSlabs = extractTenureSlabsFromHtmlOrText(ratePage.rawHtml || ratePage.text, bank);
+    if (parsedSlabs.length >= 3) {
+      bank.tenure_slabs = parsedSlabs;
+    }
+  }
 
   let penaltyPage = ratePage;
   let penaltyOk = ratePage.ok;
@@ -930,33 +865,6 @@ async function fetchAggregatorCorpus() {
     fullCorpus: fullChunks.join("\n\n")
   };
 }
-
-const BANK_ALIASES = {
-  "ujjivan small finance bank": ["ujjivan", "ujjivan sfb", "ujjivan small finance"],
-  "equitas small finance bank": ["equitas", "equitas sfb", "equitas small finance"],
-  "jana small finance bank": ["jana", "jana sfb", "jana small finance"],
-  "suryoday small finance bank": ["suryoday", "suryoday sfb", "suryoday small finance"],
-  "utkarsh small finance bank": ["utkarsh", "utkarsh sfb", "utkarsh small finance"],
-  "unity small finance bank": ["unity bank", "unity sfb", "unity small finance"],
-  "esaf small finance bank": ["esaf", "esaf sfb", "esaf small finance"],
-  "shivalik small finance bank": ["shivalik", "shivalik sfb", "shivalik small finance"],
-  "au small finance bank": ["au bank", "au sfb", "au small finance"],
-  "capital small finance bank": ["capital sfb", "capital small finance"],
-  "north east small finance bank": ["slice", "slice small finance", "slice sfb", "nesfb", "north east sfb"],
-  "jammu & kashmir bank": ["j k", "jk", "jammu and kashmir", "j&k bank"],
-  "idfc first bank": ["idfc", "idfc first"],
-  "tamilnad mercantile bank": ["tmb", "tamilnad mercantile"],
-  "karur vysya bank": ["kvb", "karur vysya"],
-  "state bank of india": ["sbi"],
-  "punjab national bank": ["pnb"],
-  "bank of baroda": ["bob"],
-  "bank of india": ["boi"],
-  "central bank of india": ["central bank", "cbi"],
-  "union bank of india": ["union bank"],
-  "indian overseas bank": ["iob"],
-  "city union bank": ["city union", "cub"],
-  "dhanlaxmi bank": ["dhanlaxmi"]
-};
 
 function normalizeBankKey(name) {
   return String(name || "")
@@ -1284,6 +1192,26 @@ async function main() {
             }
           }
         }
+      }
+    }
+    // Tier 3b: Populate tenure_slabs for banks still missing full slab tables (using live per-bank aggregator pages)
+    const missingSlabBanks = banks.filter(b => !Array.isArray(b.tenure_slabs) || b.tenure_slabs.length < 3);
+    if (missingSlabBanks.length > 0 && hasTimeBudget()) {
+      for (let i = 0; i < missingSlabBanks.length; i += CONCURRENCY) {
+        if (!hasTimeBudget()) break;
+        const slabBatch = missingSlabBanks.slice(i, i + CONCURRENCY);
+        await Promise.all(
+          slabBatch.map(async b => {
+            try {
+              const live = await extractLiveSlabsForSingleBank(b.name, b, { dateKey: todayIstKey, timeoutMs: 8000 });
+              if (live && Array.isArray(live.slabs) && live.slabs.length >= 3) {
+                b.tenure_slabs = live.slabs;
+              }
+            } catch {
+              // Keep existing slabs if any
+            }
+          })
+        );
       }
     }
   } finally {
