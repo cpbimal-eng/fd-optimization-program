@@ -19,7 +19,8 @@ const { sendDailySyncNotificationEmail } = require("./email_notifier");
 const {
   normalizeRateDecimal,
   extractTenureSlabsFromHtmlOrText,
-  mergeSlabList
+  mergeSlabList,
+  hasCompleteTenureCoverage
 } = require("./tenure_slab_utils");
 const {
   BROWSER_UA,
@@ -1194,8 +1195,8 @@ async function main() {
         }
       }
     }
-    // Tier 3b: Populate tenure_slabs for banks still missing full slab tables (using live per-bank aggregator pages)
-    const missingSlabBanks = banks.filter(b => !Array.isArray(b.tenure_slabs) || b.tenure_slabs.length < 3);
+    // Tier 3b: Populate or enrich tenure_slabs for banks missing full short+long slab coverage
+    const missingSlabBanks = banks.filter(b => !hasCompleteTenureCoverage(b.tenure_slabs));
     if (missingSlabBanks.length > 0 && hasTimeBudget()) {
       for (let i = 0; i < missingSlabBanks.length; i += CONCURRENCY) {
         if (!hasTimeBudget()) break;
@@ -1204,8 +1205,11 @@ async function main() {
           slabBatch.map(async b => {
             try {
               const live = await extractLiveSlabsForSingleBank(b.name, b, { dateKey: todayIstKey, timeoutMs: 8000 });
-              if (live && Array.isArray(live.slabs) && live.slabs.length >= 3) {
-                b.tenure_slabs = live.slabs;
+              if (live && Array.isArray(live.slabs) && live.slabs.length > 0) {
+                const merged = mergeSlabList([...(b.tenure_slabs || []), ...live.slabs]);
+                if (merged.length > (Array.isArray(b.tenure_slabs) ? b.tenure_slabs.length : 0) || hasCompleteTenureCoverage(merged)) {
+                  b.tenure_slabs = merged;
+                }
               }
             } catch {
               // Keep existing slabs if any

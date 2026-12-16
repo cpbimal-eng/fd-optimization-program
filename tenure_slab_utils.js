@@ -501,6 +501,13 @@
     };
   }
 
+  function hasCompleteTenureCoverage(slabs) {
+    if (!Array.isArray(slabs) || slabs.length < 5) return false;
+    const hasShort = slabs.some(s => typeof s.minDays === "number" && s.minDays <= 90);
+    const hasLong = slabs.some(s => typeof s.maxDays === "number" && s.maxDays >= 365);
+    return hasShort && hasLong;
+  }
+
   function resolvePrematureRateDetails(options) {
     const {
       bankObj = null,
@@ -574,6 +581,7 @@
     parseTenureRange,
     extractTenureSlabsFromHtmlOrText,
     mergeSlabList,
+    hasCompleteTenureCoverage,
     selectApplicableSlabForTenure,
     estimateRbiCurveRateForTenure,
     resolvePrematureRateDetails

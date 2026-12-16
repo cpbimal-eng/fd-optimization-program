@@ -4,6 +4,7 @@ const {
   normalizeRateDecimal,
   extractTenureSlabsFromHtmlOrText,
   mergeSlabList,
+  hasCompleteTenureCoverage,
   selectApplicableSlabForTenure,
   resolvePrematureRateDetails
 } = require("./tenure_slab_utils");
@@ -50,6 +51,8 @@ const SHORT_SLUG_OVERRIDES = {
   "union bank of india": "union-bank",
   "central bank of india": "central-bank-of-india",
   "indian overseas bank": "iob",
+  "idbi bank": "idbi",
+  "jammu & kashmir bank": "jammu-kashmir-bank",
   "kotak mahindra bank": "kotak-mahindra-bank"
 };
 
@@ -270,28 +273,28 @@ async function extractLiveSlabsForSingleBank(bankName, bankObj, options = {}) {
       const page = await fetchHtmlAndText(url, { timeoutMs, includeScriptData: true });
       if (page.ok && !isChallengeOrErrorPage(page.text)) {
         const parsed = extractTenureSlabsFromHtmlOrText(page.rawHtml || page.text, bankObj);
-        if (parsed.length >= 3) {
-          slabs = parsed;
+        if (parsed.length > 0) {
+          slabs = mergeSlabList([...slabs, ...parsed]);
           source = "Live Bank Website";
           sourceUrl = page.finalUrl || url;
-          break;
+          if (hasCompleteTenureCoverage(slabs)) break;
         }
       }
     }
   }
 
-  // Tier 2: Per-bank live FD aggregator pages (PaisaBazaar & BankBazaar)
-  if (slabs.length < 3) {
+  // Tier 2: Per-bank live FD aggregator pages (PaisaBazaar & BankBazaar) if missing or incomplete short-tenure coverage
+  if (!hasCompleteTenureCoverage(slabs)) {
     const aggUrls = getPerBankAggregatorUrls((bankObj && bankObj.name) || bankName);
     for (const url of aggUrls) {
       const page = await fetchHtmlAndText(url, { timeoutMs, includeScriptData: true });
       if (page.ok && !isChallengeOrErrorPage(page.text)) {
         const parsed = extractTenureSlabsFromHtmlOrText(page.rawHtml || page.text, bankObj);
-        if (parsed.length >= 3) {
-          slabs = parsed;
-          source = url.includes("paisabazaar") ? "Live PaisaBazaar Slab" : "Live BankBazaar Slab";
-          sourceUrl = page.finalUrl || url;
-          break;
+        if (parsed.length > 0) {
+          slabs = mergeSlabList([...slabs, ...parsed]);
+          if (!source) source = url.includes("paisabazaar") ? "Live PaisaBazaar Slab" : "Live BankBazaar Slab";
+          if (!sourceUrl) sourceUrl = page.finalUrl || url;
+          if (hasCompleteTenureCoverage(slabs)) break;
         }
       }
     }
@@ -299,14 +302,14 @@ async function extractLiveSlabsForSingleBank(bankName, bankObj, options = {}) {
 
   // Tier 3: Gemini Google Search grounding fallback if API key is configured on server
   const apiKey = options.apiKey || process.env.GEMINI_API_KEY || "";
-  if (slabs.length < 3 && apiKey) {
+  if (!hasCompleteTenureCoverage(slabs) && apiKey) {
     try {
       const targetName = (bankObj && bankObj.name) || bankName;
       const geminiSlabs = await fetchTenureSlabsWithGemini(targetName, bankObj, apiKey);
-      if (geminiSlabs.length >= 3) {
-        slabs = geminiSlabs;
-        source = "Live Gemini Search";
-        sourceUrl = (bankObj && bankObj.rate_url) || "";
+      if (geminiSlabs.length > 0) {
+        slabs = mergeSlabList([...slabs, ...geminiSlabs]);
+        if (!source) source = "Live Gemini Search";
+        if (!sourceUrl) sourceUrl = (bankObj && bankObj.rate_url) || "";
       }
     } catch {
       // Graceful fallback to stored daily slab / curve
