@@ -2047,6 +2047,9 @@ body {
   border-top: 1.5px solid #93C5FD;
   border-bottom: 1px solid var(--m3-outline-variant);
   flex-shrink: 0;
+  position: relative;
+  z-index: 3;
+  touch-action: manipulation;
 }
 
 .disclaimer-checkbox-label {
@@ -2057,20 +2060,24 @@ body {
   font-size: 14px;
   font-weight: 700;
   color: var(--m3-on-surface);
+  padding: 4px 0;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .disclaimer-checkbox-label input[type="checkbox"] {
-  width: 22px;
-  height: 22px;
-  min-width: 22px;
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
   appearance: auto;
   -webkit-appearance: checkbox;
   accent-color: #1B3B82;
-  border: 2px solid #1B3B82;
-  border-radius: 4px;
-  background: #FFFFFF;
   cursor: pointer;
   flex-shrink: 0;
+  touch-action: manipulation;
+  position: relative;
+  z-index: 2;
 }
 
 .disclaimer-modal-footer {
@@ -3685,6 +3692,17 @@ table.rep-just-table tbody tr:nth-child(even) {
 /* ==========================================================================
    RESPONSIVE BREAKPOINTS
    ========================================================================== */
+@media (min-width: 768px) {
+  .modal-content.bank-rates-modal-content {
+    height: auto;
+    max-height: 92vh;
+  }
+  .bank-rates-table-wrap {
+    flex: 0 1 auto;
+    max-height: calc(92vh - 205px);
+  }
+}
+
 @media (min-width: 1400px) {
   .app-container {
     max-width: 1360px;
@@ -3937,6 +3955,7 @@ table.rep-just-table tbody tr:nth-child(even) {
     width: 100%;
     max-width: calc(100vw - 16px);
     max-height: 94vh;
+    max-height: 94dvh;
     border-radius: 18px;
   }
   .disclaimer-modal-head {

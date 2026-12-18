@@ -3008,6 +3008,44 @@ function getAggregatorProviderName(rateSource) {
   return "Aggregator";
 }
 
+function adjustLaptopBankRatesSevenRows() {
+  const modalEl = document.getElementById("bankRatesModal");
+  const bodyEl = document.getElementById("bankRatesTableBody");
+  if (!modalEl || !bodyEl) return;
+  const wrapEl = bodyEl.closest(".bank-rates-table-wrap");
+  const contentEl = modalEl.querySelector(".bank-rates-modal-content");
+  if (!wrapEl || !contentEl) return;
+
+  if (window.innerWidth < 768) {
+    wrapEl.style.height = "";
+    contentEl.style.height = "";
+    return;
+  }
+  if (modalEl.style.display !== "flex") return;
+
+  const dataRows = Array.from(bodyEl.querySelectorAll("tr:not(.br-category-row)"));
+  const tableEl = bodyEl.closest("table");
+  if (!tableEl || dataRows.length === 0) {
+    wrapEl.style.height = "";
+    contentEl.style.height = "auto";
+    return;
+  }
+
+  const prevScroll = wrapEl.scrollTop;
+  wrapEl.style.height = "";
+  wrapEl.scrollTop = 0;
+  const targetRow = dataRows[Math.min(6, dataRows.length - 1)];
+  const tableRect = tableEl.getBoundingClientRect();
+  const rowRect = targetRow.getBoundingClientRect();
+  const targetPx = Math.ceil(rowRect.bottom - tableRect.top + 3);
+  const maxWrapPx = Math.max(260, Math.floor(window.innerHeight * 0.92 - 205));
+  if (targetPx > 80) {
+    wrapEl.style.height = `${Math.min(targetPx, maxWrapPx)}px`;
+    contentEl.style.height = "auto";
+  }
+  wrapEl.scrollTop = prevScroll;
+}
+
 function renderBankRatesDirectoryTable() {
   const bodyEl = document.getElementById("bankRatesTableBody");
   const summaryEl = document.getElementById("bankRatesLastUpdatedSummary");
@@ -3149,6 +3187,9 @@ function renderBankRatesDirectoryTable() {
       </tr>
     `;
   }).join("");
+  if (typeof requestAnimationFrame === "function") {
+    requestAnimationFrame(adjustLaptopBankRatesSevenRows);
+  }
 }
 
 function extractNamedJsonArray(sourceText, varName) {
@@ -3248,9 +3289,13 @@ function bindBankRatesModalEvents() {
     renderBankRatesDirectoryTable();
     modalEl.style.display = "flex";
     modalEl.setAttribute("aria-hidden", "false");
+    adjustLaptopBankRatesSevenRows();
     if (searchEl) searchEl.focus();
     refreshLatestBankDataCatalog({ force: true });
   };
+  window.addEventListener("resize", () => {
+    if (modalEl.style.display === "flex") adjustLaptopBankRatesSevenRows();
+  });
 
   const closeModal = () => {
     modalEl.style.display = "none";
@@ -3698,19 +3743,36 @@ function initEventListeners() {
   const btnOpenDisclaimer = document.getElementById("btnOpenDisclaimer");
 
   if (chkAcknowledgeDisclaimer && btnAcceptDisclaimer) {
-    chkAcknowledgeDisclaimer.addEventListener("change", () => {
-      if (chkAcknowledgeDisclaimer.checked) {
+    const syncDisclaimerAcceptState = () => {
+      const isChecked = Boolean(chkAcknowledgeDisclaimer.checked);
+      if (isChecked) {
         btnAcceptDisclaimer.disabled = false;
+        btnAcceptDisclaimer.removeAttribute("disabled");
         btnAcceptDisclaimer.style.opacity = "1";
         btnAcceptDisclaimer.style.cursor = "pointer";
         btnAcceptDisclaimer.textContent = t("btnStartOptimizing");
       } else {
         btnAcceptDisclaimer.disabled = true;
+        btnAcceptDisclaimer.setAttribute("disabled", "disabled");
         btnAcceptDisclaimer.style.opacity = "0.5";
         btnAcceptDisclaimer.style.cursor = "not-allowed";
         btnAcceptDisclaimer.textContent = t("btnCheckToStart");
       }
-    });
+    };
+
+    chkAcknowledgeDisclaimer.addEventListener("change", syncDisclaimerAcceptState);
+    chkAcknowledgeDisclaimer.addEventListener("input", syncDisclaimerAcceptState);
+    const ackBox = chkAcknowledgeDisclaimer.closest(".disclaimer-acknowledgement");
+    if (ackBox) {
+      ackBox.addEventListener("click", (e) => {
+        if (!e.target.closest("label") && e.target !== chkAcknowledgeDisclaimer) {
+          chkAcknowledgeDisclaimer.checked = !chkAcknowledgeDisclaimer.checked;
+        }
+        setTimeout(syncDisclaimerAcceptState, 0);
+      });
+    }
+    window.addEventListener("pageshow", syncDisclaimerAcceptState);
+    syncDisclaimerAcceptState();
 
     btnAcceptDisclaimer.addEventListener("click", () => {
       if (!chkAcknowledgeDisclaimer.checked) {
