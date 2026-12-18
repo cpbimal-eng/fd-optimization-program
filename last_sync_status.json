@@ -1,23 +1,17 @@
 {
-  "timestamp": "2026-12-18T10:47:52.986Z",
+  "timestamp": "2026-12-18T11:11:21.306Z",
   "totalPoolBanks": 44,
-  "verifiedPoolCount": 42,
+  "verifiedPoolCount": 44,
   "selectedCount": 30,
-  "verifiedCount": 29,
+  "verifiedCount": 30,
   "categoryCounts": {
     "Small Finance Bank": 10,
     "Private Sector Bank": 10,
     "Public Sector Bank": 10
   },
-  "all30Successful": false,
-  "enteredTop30": [
-    "Karnataka Bank",
-    "Indian Bank"
-  ],
-  "exitedTop30": [
-    "Nainital Bank",
-    "UCO Bank"
-  ],
+  "all30Successful": true,
+  "enteredTop30": [],
+  "exitedTop30": [],
   "rbiRegistry": {
     "synced": true,
     "addedBanks": [],
@@ -25,22 +19,13 @@
     "note": "44 active RBI banks verified"
   },
   "breakdown": {
-    "directCount": 30,
-    "playwrightCount": 4,
+    "directCount": 29,
+    "playwrightCount": 5,
     "searchCount": 0,
-    "aggregatorCount": 8
+    "aggregatorCount": 10
   },
-  "updatedCount": 6,
-  "failedBanks": [
-    {
-      "name": "Bank of Maharashtra",
-      "category": "Public Sector Bank",
-      "method": "Unreachable",
-      "rateStatus": "Unreachable (200)",
-      "penaltyStatus": "Unreachable (200)",
-      "aiError": null
-    }
-  ],
+  "updatedCount": 2,
+  "failedBanks": [],
   "emailResult": {
     "status": "Skipped",
     "to": "cpbimal@gmail.com",
