@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-18T12:30:18.820Z",
+  "timestamp": "2026-12-18T12:49:43.911Z",
   "totalPoolBanks": 44,
   "verifiedPoolCount": 44,
   "selectedCount": 30,
@@ -11,10 +11,10 @@
   },
   "all30Successful": true,
   "enteredTop30": [
-    "Jammu & Kashmir Bank"
+    "Karnataka Bank"
   ],
   "exitedTop30": [
-    "Karnataka Bank"
+    "Jammu & Kashmir Bank"
   ],
   "rbiRegistry": {
     "synced": true,
@@ -23,12 +23,12 @@
     "note": "44 active RBI banks verified"
   },
   "breakdown": {
-    "directCount": 28,
-    "playwrightCount": 4,
+    "directCount": 30,
+    "playwrightCount": 5,
     "searchCount": 0,
-    "aggregatorCount": 12
+    "aggregatorCount": 9
   },
-  "updatedCount": 10,
+  "updatedCount": 7,
   "failedBanks": [],
   "emailResult": {
     "status": "Skipped",
