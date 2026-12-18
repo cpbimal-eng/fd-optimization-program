@@ -2970,9 +2970,10 @@ function bindBankSelectionEvents() {
 
 function formatBankSyncTimestampIst(isoString) {
   const clean = String(isoString || "").trim();
-  if (!clean) return { dateOnly: "—", fullIst: "Not recorded", ts: 0 };
+  if (!clean) return { dateOnly: "—", fullIst: "Not recorded", ts: 0, hasTime: false };
+  const hasTime = /T\d{2}:\d{2}/.test(clean);
   const d = new Date(clean);
-  if (Number.isNaN(d.getTime())) return { dateOnly: clean, fullIst: clean, ts: 0 };
+  if (Number.isNaN(d.getTime())) return { dateOnly: clean, fullIst: clean, ts: 0, hasTime: false };
   try {
     const dateOnly = new Intl.DateTimeFormat("en-GB", {
       timeZone: "Asia/Kolkata",
@@ -2980,19 +2981,31 @@ function formatBankSyncTimestampIst(isoString) {
       month: "short",
       year: "numeric"
     }).format(d);
-    const fullIst = new Intl.DateTimeFormat("en-IN", {
-      timeZone: "Asia/Kolkata",
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: true
-    }).format(d) + " IST";
-    return { dateOnly, fullIst, ts: d.getTime() };
+    const fullIst = hasTime
+      ? new Intl.DateTimeFormat("en-IN", {
+          timeZone: "Asia/Kolkata",
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: true
+        }).format(d) + " IST"
+      : dateOnly;
+    return { dateOnly, fullIst, ts: d.getTime(), hasTime };
   } catch (_) {
-    return { dateOnly: clean.slice(0, 10), fullIst: clean, ts: d.getTime() };
+    return { dateOnly: clean.slice(0, 10), fullIst: clean, ts: d.getTime(), hasTime: false };
   }
+}
+
+function getAggregatorProviderName(rateSource) {
+  const raw = String(rateSource || "").trim();
+  const paren = raw.match(/\(([^)]+)\)/);
+  if (paren && paren[1]) return paren[1].trim();
+  if (/stable\s*money/i.test(raw)) return "Stable Money";
+  if (/rate\s*scan|ratescan/i.test(raw)) return "RateScan";
+  if (/et\s*money/i.test(raw)) return "ET Money";
+  return "Aggregator";
 }
 
 function renderBankRatesDirectoryTable() {
@@ -3069,11 +3082,15 @@ function renderBankRatesDirectoryTable() {
   }
 
   const fmtPct = (v) => (typeof v === "number" && Number.isFinite(v)) ? `${(v * 100).toFixed(2)}%` : "—";
-  const fmtRateCell = (v, isAgg, srcLabel, withBadge) => {
+  const fmtRateCell = (v, isAgg, providerName, aggDateLabel, withBadge) => {
     const pct = fmtPct(v);
     if (!isAgg || pct === "—") return escapeHtml(pct);
-    const title = escapeHtml(srcLabel || "Taken from Aggregator");
-    const badge = withBadge ? ` <span class="br-agg-exclaim" title="${title}">! Taken from Aggregator</span>` : "";
+    const title = escapeHtml(
+      aggDateLabel && aggDateLabel !== "—"
+        ? `Taken from Aggregator: ${providerName} (Updated ${aggDateLabel})`
+        : `Taken from Aggregator: ${providerName}`
+    );
+    const badge = withBadge ? ` <span class="br-agg-exclaim" title="${title}">! ${escapeHtml(providerName)}</span>` : "";
     return `<span class="br-rate-aggregator" title="${title}">${escapeHtml(pct)}</span>${badge}`;
   };
 
@@ -3097,10 +3114,21 @@ function renderBankRatesDirectoryTable() {
       catRowHtml = `<tr class="br-category-row"><td colspan="10">${escapeHtml(heading)} (${countInCat})</td></tr>`;
     }
     const isAggregator = /aggregator/i.test(String(bank.rate_source || ""));
-    const srcTitle = bank.rate_source || "Taken from Aggregator";
-    const sourceBadgeHtml = isAggregator
-      ? `<div><span class="br-source-badge is-aggregator" title="${escapeHtml(srcTitle)}">! ${escapeHtml(srcTitle)}</span></div>`
+    const providerName = isAggregator ? getAggregatorProviderName(bank.rate_source) : "";
+    const aggVer = (isAggregator && bank.aggregator_updated_at) ? formatBankSyncTimestampIst(bank.aggregator_updated_at) : null;
+    const aggDateLabel = aggVer && aggVer.dateOnly !== "—" ? aggVer.dateOnly : "";
+    const srcTitle = isAggregator
+      ? `Picked from ${providerName}${aggDateLabel ? ` (Updated ${aggDateLabel})` : ""}`
       : "";
+    const sourceBadgeHtml = isAggregator
+      ? `<div><span class="br-source-badge is-aggregator" title="${escapeHtml(srcTitle)}">! Aggregator: ${escapeHtml(providerName)}${aggDateLabel ? ` • ${escapeHtml(aggDateLabel)}` : ""}</span></div>`
+      : "";
+    const primaryDateText = (isAggregator && aggDateLabel) ? aggDateLabel : ver.dateOnly;
+    const subDateText = isAggregator
+      ? (aggDateLabel
+          ? `${providerName} updated${ver.dateOnly !== "—" ? ` • Sync ${ver.dateOnly}` : ""}`
+          : `${providerName} • ${ver.fullIst.replace(ver.dateOnly + ", ", "")}`)
+      : ver.fullIst.replace(ver.dateOnly + ", ", "");
     return catRowHtml + `
       <tr>
         <td style="text-align: center; font-weight: 700; color: #475569;">${idx + 1}</td>
@@ -3109,15 +3137,15 @@ function renderBankRatesDirectoryTable() {
           <div class="br-bank-cat">${escapeHtml(bank.category || "Commercial Bank")}</div>${sourceBadgeHtml}
         </td>
         <td style="font-weight: 700; color: #1E3A8A; white-space: nowrap;">${escapeHtml(bank.crisil_rating || "—")}</td>
-        <td style="text-align: right;" class="br-rate-senior">${fmtRateCell(bank.senior_rate, isAggregator, srcTitle, true)}</td>
-        <td style="text-align: right;" class="br-rate-num">${fmtRateCell(bank.general_rate, isAggregator, srcTitle, false)}</td>
-        <td style="text-align: right;" class="br-rate-num">${fmtRateCell(bank.nro_rate, isAggregator, srcTitle, false)}</td>
-        <td style="text-align: right;" class="br-rate-num">${fmtRateCell(bank.nri_rate, isAggregator, srcTitle, false)}</td>
+        <td style="text-align: right;" class="br-rate-senior">${fmtRateCell(bank.senior_rate, isAggregator, providerName, aggDateLabel, true)}</td>
+        <td style="text-align: right;" class="br-rate-num">${fmtRateCell(bank.general_rate, isAggregator, providerName, aggDateLabel, false)}</td>
+        <td style="text-align: right;" class="br-rate-num">${fmtRateCell(bank.nro_rate, isAggregator, providerName, aggDateLabel, false)}</td>
+        <td style="text-align: right;" class="br-rate-num">${fmtRateCell(bank.nri_rate, isAggregator, providerName, aggDateLabel, false)}</td>
         <td>${escapeHtml(bank.tenure || "—")}</td>
         <td>${escapeHtml(bank.penalty || "—")}</td>
         <td class="br-updated-cell">
-          <span class="${isNewest ? "br-updated-pill" : ""}">${escapeHtml(ver.dateOnly)}</span>
-          <div class="br-updated-date-sub">${escapeHtml(ver.fullIst.replace(ver.dateOnly + ", ", ""))}</div>
+          <span class="${isNewest && !isAggregator ? "br-updated-pill" : (isAggregator ? "br-source-badge is-aggregator" : "")}">${escapeHtml(primaryDateText)}</span>
+          <div class="br-updated-date-sub">${escapeHtml(subDateText)}</div>
         </td>
       </tr>
     `;
@@ -7107,8 +7135,18 @@ function formatRateWithAggregatorMarker(rateText, bankName) {
   const safe = escapeHtml(rateText || "—");
   const rec = typeof findRbiBankRecord === "function" ? findRbiBankRecord(bankName) : null;
   if (!rec || !/aggregator/i.test(String(rec.rate_source || ""))) return safe;
-  const label = escapeHtml(rec.rate_source || "Taken from Aggregator");
-  return `<span class="br-rate-aggregator" title="${label}">${safe}</span> <span class="br-agg-exclaim" title="${label}">! Taken from Aggregator</span>`;
+  const providerName = getAggregatorProviderName(rec.rate_source);
+  const aggVer = rec.aggregator_updated_at ? formatBankSyncTimestampIst(rec.aggregator_updated_at) : null;
+  const aggDate = aggVer && aggVer.dateOnly !== "—" ? aggVer.dateOnly : "";
+  const tooltip = escapeHtml(
+    aggDate
+      ? `Taken from Aggregator: ${providerName} (Updated ${aggDate})`
+      : `Taken from Aggregator: ${providerName}`
+  );
+  const badgeText = aggDate
+    ? `! ${escapeHtml(providerName)} (${escapeHtml(aggDate)})`
+    : `! ${escapeHtml(providerName)}`;
+  return `<span class="br-rate-aggregator" title="${tooltip}">${safe}</span> <span class="br-agg-exclaim" title="${tooltip}">${badgeText}</span>`;
 }
 
 function renderJustificationTableSection(res) {

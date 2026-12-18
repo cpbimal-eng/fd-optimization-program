@@ -162,167 +162,184 @@ const OFFICIAL_BANK_URL_ALIASES = {
   ]
 };
 
-// Last-resort aggregator URLs (RateScan & Stable Money only; never PaisaBazaar or ET Money) used ONLY when official portals & official search fail or hit quota limits.
+// Last-resort aggregator URLs: always check Stable Money FIRST, then RateScan (ratescan.in) SECOND. Never PaisaBazaar or ET Money.
 const AGGREGATOR_BANK_URLS = {
   "suryoday small finance bank": [
-    { url: "https://ratescan.in/bank/suryoday/fixed-deposit-interest-rates/", provider: "RateScan" },
-    { url: "https://stablemoney.in/fixed-deposit/suryoday-small-finance-bank", provider: "Stable Money" }
+    { url: "https://stablemoney.in/fixed-deposit/suryoday-small-finance-bank", provider: "Stable Money" },
+    { url: "https://ratescan.in/bank/suryoday/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "esaf small finance bank": [
-    { url: "https://ratescan.in/bank/esaf/fixed-deposit-interest-rates/", provider: "RateScan" },
-    { url: "https://stablemoney.in/fixed-deposit-interest-rates/esaf-small-finance-bank-fd-rates", provider: "Stable Money" }
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/esaf-small-finance-bank-fd-rates", provider: "Stable Money" },
+    { url: "https://ratescan.in/bank/esaf/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "yes bank": [
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/yes-bank-fixed-deposit-rates", provider: "Stable Money" },
     { url: "https://ratescan.in/bank/yes/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "karur vysya bank": [
-    { url: "https://ratescan.in/bank/kvb/fixed-deposit-interest-rates/", provider: "RateScan" },
-    { url: "https://stablemoney.in/fixed-deposit-interest-rates/karur-vysya-bank-fd-rates", provider: "Stable Money" }
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/karur-vysya-bank-fd-rates", provider: "Stable Money" },
+    { url: "https://ratescan.in/bank/kvb/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "csb bank": [
-    { url: "https://ratescan.in/bank/csb/fixed-deposit-interest-rates/", provider: "RateScan" },
-    { url: "https://stablemoney.in/fixed-deposit-interest-rates/csb-bank-fd-rates", provider: "Stable Money" }
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/csb-bank-fd-rates", provider: "Stable Money" },
+    { url: "https://ratescan.in/bank/csb/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "bank of india": [
-    { url: "https://ratescan.in/bank/boi/fixed-deposit-interest-rates/", provider: "RateScan" },
-    { url: "https://stablemoney.in/fixed-deposit-interest-rates/bank-of-india-fd-rates", provider: "Stable Money" }
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/bank-of-india-fd-rates", provider: "Stable Money" },
+    { url: "https://ratescan.in/bank/boi/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "indian overseas bank": [
-    { url: "https://ratescan.in/bank/iob/fixed-deposit-interest-rates/", provider: "RateScan" },
-    { url: "https://stablemoney.in/fixed-deposit-interest-rates/indian-overseas-bank-fd-rates", provider: "Stable Money" }
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/indian-overseas-bank-fd-rates", provider: "Stable Money" },
+    { url: "https://ratescan.in/bank/iob/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "au small finance bank": [
-    { url: "https://ratescan.in/bank/au/fixed-deposit-interest-rates/", provider: "RateScan" },
-    { url: "https://stablemoney.in/fixed-deposit-interest-rates/au-small-finance-bank-fd-rates", provider: "Stable Money" }
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/au-small-finance-bank-fd-rates", provider: "Stable Money" },
+    { url: "https://ratescan.in/bank/au/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "dcb bank": [
-    { url: "https://ratescan.in/bank/dcb/fixed-deposit-interest-rates/", provider: "RateScan" },
-    { url: "https://stablemoney.in/fixed-deposit-interest-rates/dcb-bank-fd-rates", provider: "Stable Money" }
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/dcb-bank-fd-rates", provider: "Stable Money" },
+    { url: "https://ratescan.in/bank/dcb/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "state bank of india": [
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/sbi-fixed-deposit-interest-rates", provider: "Stable Money" },
     { url: "https://ratescan.in/bank/sbi/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "shivalik small finance bank": [
-    { url: "https://ratescan.in/bank/shivalik/fixed-deposit-interest-rates/", provider: "RateScan" },
-    { url: "https://stablemoney.in/fixed-deposit/shivalik-small-finance-bank", provider: "Stable Money" }
+    { url: "https://stablemoney.in/fixed-deposit/shivalik-small-finance-bank", provider: "Stable Money" },
+    { url: "https://ratescan.in/bank/shivalik/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "capital small finance bank": [
-    { url: "https://ratescan.in/bank/capitalsfb/fixed-deposit-interest-rates/", provider: "RateScan" },
-    { url: "https://stablemoney.in/fixed-deposit-interest-rates/capital-small-finance-bank-fd-rates", provider: "Stable Money" }
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/capital-small-finance-bank-fd-rates", provider: "Stable Money" },
+    { url: "https://ratescan.in/bank/capitalsfb/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "ujjivan small finance bank": [
-    { url: "https://ratescan.in/bank/ujjivan/fixed-deposit-interest-rates/", provider: "RateScan" },
-    { url: "https://stablemoney.in/fixed-deposit/ujjivan-small-finance-bank", provider: "Stable Money" }
+    { url: "https://stablemoney.in/fixed-deposit/ujjivan-small-finance-bank", provider: "Stable Money" },
+    { url: "https://ratescan.in/bank/ujjivan/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "equitas small finance bank": [
-    { url: "https://ratescan.in/bank/equitas/fixed-deposit-interest-rates/", provider: "RateScan" },
-    { url: "https://stablemoney.in/fixed-deposit-interest-rates/equitas-small-finance-bank-senior-citizen-fd-rates", provider: "Stable Money" }
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/equitas-bank-fd-rates", provider: "Stable Money" },
+    { url: "https://ratescan.in/bank/equitas/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "unity small finance bank": [
-    { url: "https://ratescan.in/bank/unity/fixed-deposit-interest-rates/", provider: "RateScan" },
-    { url: "https://stablemoney.in/fixed-deposit/unity-small-finance-bank", provider: "Stable Money" }
+    { url: "https://stablemoney.in/fixed-deposit/unity-small-finance-bank", provider: "Stable Money" },
+    { url: "https://ratescan.in/bank/unity/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "canara bank": [
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/canara-bank-fd-rates", provider: "Stable Money" },
     { url: "https://ratescan.in/bank/canara/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "bank of baroda": [
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/bank-of-baroda-fd-rates", provider: "Stable Money" },
     { url: "https://ratescan.in/bank/bob/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "punjab national bank": [
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/pnb-fd-rates", provider: "Stable Money" },
     { url: "https://ratescan.in/bank/pnb/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "union bank of india": [
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/union-bank-fd-rates", provider: "Stable Money" },
     { url: "https://ratescan.in/bank/union/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "indian bank": [
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/indian-bank-fd-interest-rate", provider: "Stable Money" },
     { url: "https://ratescan.in/bank/indian/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "central bank of india": [
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/central-bank-of-india-fd-rates", provider: "Stable Money" },
     { url: "https://ratescan.in/bank/central/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "punjab & sind bank": [
-    { url: "https://ratescan.in/bank/psb/fixed-deposit-interest-rates/", provider: "RateScan" },
-    { url: "https://stablemoney.in/fixed-deposit-interest-rates/punjab-and-sind-bank-senior-citizen-fd-rate", provider: "Stable Money" }
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/punjab-and-sindh-bank-fd-rates", provider: "Stable Money" },
+    { url: "https://ratescan.in/bank/psb/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "hdfc bank": [
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/hdfc-bank-fixed-deposit-rates", provider: "Stable Money" },
     { url: "https://ratescan.in/bank/hdfc/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "icici bank": [
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/icici-fixed-deposit-rates", provider: "Stable Money" },
     { url: "https://ratescan.in/bank/icici/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "axis bank": [
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/axis-bank-fixed-deposit-rates", provider: "Stable Money" },
     { url: "https://ratescan.in/bank/axis/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "kotak mahindra bank": [
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/kotak-fixed-deposit-rates", provider: "Stable Money" },
     { url: "https://ratescan.in/bank/kotak/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "idfc first bank": [
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/idfc-bank-fd-rates", provider: "Stable Money" },
     { url: "https://ratescan.in/bank/idfcfirst/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "indusind bank": [
-    { url: "https://ratescan.in/bank/indusind/fixed-deposit-interest-rates/", provider: "RateScan" },
-    { url: "https://stablemoney.in/fixed-deposit/indusind-bank", provider: "Stable Money" }
+    { url: "https://stablemoney.in/fixed-deposit/indusind-bank", provider: "Stable Money" },
+    { url: "https://ratescan.in/bank/indusind/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "rbl bank": [
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/rbl-fixed-deposit-rates", provider: "Stable Money" },
     { url: "https://ratescan.in/bank/rbl/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "idbi bank": [
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/idbi-bank-fd-rates", provider: "Stable Money" },
     { url: "https://ratescan.in/bank/idbi/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "bank of maharashtra": [
-    { url: "https://ratescan.in/bank/maha/fixed-deposit-interest-rates/", provider: "RateScan" },
-    { url: "https://stablemoney.in/fixed-deposit-interest-rates/bank-of-maharashtra-fd-rates", provider: "Stable Money" }
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/bank-of-maharashtra-fd-rates", provider: "Stable Money" },
+    { url: "https://ratescan.in/bank/maha/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "jammu & kashmir bank": [
-    { url: "https://ratescan.in/bank/jk/fixed-deposit-interest-rates/", provider: "RateScan" },
-    { url: "https://stablemoney.in/fixed-deposit-interest-rates/jammu-kashmir-senior-citizen-fd-rates", provider: "Stable Money" }
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/jammu-kashmir-bank-fd-rates", provider: "Stable Money" },
+    { url: "https://ratescan.in/bank/jk/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "jana small finance bank": [
-    { url: "https://ratescan.in/bank/jana/fixed-deposit-interest-rates/", provider: "RateScan" },
-    { url: "https://stablemoney.in/fixed-deposit-interest-rates/jana-small-finance-bank-fd-rates", provider: "Stable Money" }
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/jana-small-finance-bank-fd-rates", provider: "Stable Money" },
+    { url: "https://ratescan.in/bank/jana/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "utkarsh small finance bank": [
-    { url: "https://ratescan.in/bank/utkarsh/fixed-deposit-interest-rates/", provider: "RateScan" },
-    { url: "https://stablemoney.in/fixed-deposit/utkarsh-small-finance-bank", provider: "Stable Money" }
+    { url: "https://stablemoney.in/fixed-deposit/utkarsh-small-finance-bank", provider: "Stable Money" },
+    { url: "https://ratescan.in/bank/utkarsh/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "north east small finance bank": [
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/north-east-small-finance-bank-fd-rates", provider: "Stable Money" },
+    { url: "https://stablemoney.in/fixed-deposit/slice-small-finance-bank", provider: "Stable Money" },
     { url: "https://ratescan.in/bank/slice/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "bandhan bank": [
-    { url: "https://ratescan.in/bank/bandhan/fixed-deposit-interest-rates/", provider: "RateScan" },
-    { url: "https://stablemoney.in/fixed-deposit-interest-rates/bandhan-bank-fd-rates", provider: "Stable Money" }
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/bandhan-bank-fd-rates", provider: "Stable Money" },
+    { url: "https://ratescan.in/bank/bandhan/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "federal bank": [
-    { url: "https://ratescan.in/bank/federal/fixed-deposit-interest-rates/", provider: "RateScan" },
-    { url: "https://stablemoney.in/fixed-deposit-interest-rates/federal-bank-fd-rates", provider: "Stable Money" }
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/federal-bank-fd-rates", provider: "Stable Money" },
+    { url: "https://ratescan.in/bank/federal/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "city union bank": [
-    { url: "https://ratescan.in/bank/cityunion/fixed-deposit-interest-rates/", provider: "RateScan" },
-    { url: "https://stablemoney.in/fixed-deposit-interest-rates/city-union-bank-senior-citizen-fd-rate", provider: "Stable Money" }
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/city-union-bank-fd-rates", provider: "Stable Money" },
+    { url: "https://ratescan.in/bank/cityunion/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "dhanlaxmi bank": [
-    { url: "https://ratescan.in/bank/dhanlaxmi/fixed-deposit-interest-rates/", provider: "RateScan" },
-    { url: "https://stablemoney.in/fixed-deposit-interest-rates/dhanlaxmi-bank-senior-citizen-fd-rate", provider: "Stable Money" }
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/dhanlaxmi-bank-senior-citizen-fd-rate", provider: "Stable Money" },
+    { url: "https://ratescan.in/bank/dhanlaxmi/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "tamilnad mercantile bank": [
-    { url: "https://ratescan.in/bank/tmb/fixed-deposit-interest-rates/", provider: "RateScan" },
-    { url: "https://stablemoney.in/fixed-deposit-interest-rates/tamilnad-mercantile-bank-senior-citizen-fd-rate", provider: "Stable Money" }
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/tamilnad-mercantile-bank-fd-rates", provider: "Stable Money" },
+    { url: "https://ratescan.in/bank/tmb/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "karnataka bank": [
-    { url: "https://ratescan.in/bank/karnataka/fixed-deposit-interest-rates/", provider: "RateScan" },
-    { url: "https://stablemoney.in/fixed-deposit-interest-rates/karnataka-bank-senior-citizen-fd-rate", provider: "Stable Money" }
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/karnataka-bank-fd-rates", provider: "Stable Money" },
+    { url: "https://ratescan.in/bank/karnataka/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "uco bank": [
-    { url: "https://ratescan.in/bank/uco/fixed-deposit-interest-rates/", provider: "RateScan" },
-    { url: "https://stablemoney.in/fixed-deposit-interest-rates/uco-bank-senior-citizen-fd-rates", provider: "Stable Money" }
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/uco-bank-fd-rates", provider: "Stable Money" },
+    { url: "https://ratescan.in/bank/uco/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "south indian bank": [
-    { url: "https://ratescan.in/bank/southindian/fixed-deposit-interest-rates/", provider: "RateScan" },
-    { url: "https://stablemoney.in/fixed-deposit/south-indian-bank", provider: "Stable Money" }
+    { url: "https://stablemoney.in/fixed-deposit/south-indian-bank", provider: "Stable Money" },
+    { url: "https://ratescan.in/bank/southindian/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "nainital bank": [
-    { url: "https://ratescan.in/bank/nainital/fixed-deposit-interest-rates/", provider: "RateScan" },
-    { url: "https://stablemoney.in/fixed-deposit-interest-rates/nainital-bank-senior-citizen-fd-rate", provider: "Stable Money" }
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/nainital-bank-fd-rates", provider: "Stable Money" },
+    { url: "https://ratescan.in/bank/nainital/fixed-deposit-interest-rates/", provider: "RateScan" }
   ]
 };
 
@@ -698,6 +715,76 @@ function findCatalogBankRecord(bankName, catalog) {
   }) || null;
 }
 
+function parseHumanDateToIso(rawDate) {
+  const s = String(rawDate || "").trim();
+  if (!s) return "";
+  if (/^20\d{2}-\d{2}-\d{2}(?:T|$)/.test(s)) {
+    const parsed = new Date(s);
+    if (!Number.isNaN(parsed.getTime())) return s.includes("T") ? parsed.toISOString() : s.slice(0, 10);
+  }
+  const dmy = s.match(/^(\d{1,2})[/-](\d{1,2})[/-](20\d{2})$/);
+  if (dmy) {
+    return `${dmy[3]}-${dmy[2].padStart(2, "0")}-${dmy[1].padStart(2, "0")}`;
+  }
+  const MONTHS = {
+    jan: "01", january: "01", feb: "02", february: "02", mar: "03", march: "03",
+    apr: "04", april: "04", may: "05", jun: "06", june: "06",
+    jul: "07", july: "07", aug: "08", august: "08", sep: "09", sept: "09", september: "09",
+    oct: "10", october: "10", nov: "11", november: "11", dec: "12", december: "12"
+  };
+  const dMonY = s.match(/^(\d{1,2})\s+([A-Za-z]{3,9})\s+(20\d{2})$/);
+  if (dMonY) {
+    const mm = MONTHS[dMonY[2].toLowerCase()];
+    if (mm) return `${dMonY[3]}-${mm}-${dMonY[1].padStart(2, "0")}`;
+  }
+  const monDY = s.match(/^([A-Za-z]{3,9})\s+(\d{1,2}),?\s+(20\d{2})$/);
+  if (monDY) {
+    const mm = MONTHS[monDY[1].toLowerCase()];
+    if (mm) return `${monDY[3]}-${mm}-${monDY[2].padStart(2, "0")}`;
+  }
+  return "";
+}
+
+function extractAggregatorUpdatedDate(text = "", rawHtml = "") {
+  const plain = String(text || "");
+  const html = String(rawHtml || "");
+  const textPatterns = [
+    /(?:last\s+updated|updated\s+on|verified)[:\s-]+(\d{1,2}\s+[A-Za-z]{3,9}\s+20\d{2}|[A-Za-z]{3,9}\s+\d{1,2},?\s+20\d{2}|\d{1,2}[/-]\d{1,2}[/-]20\d{2}|20\d{2}-\d{2}-\d{2})/i,
+    /(?:effective\s+(?:from|on)|w\.e\.f\.?|revised\s+on|as\s+of)[:\s-]+(\d{1,2}\s+[A-Za-z]{3,9}\s+20\d{2}|[A-Za-z]{3,9}\s+\d{1,2},?\s+20\d{2}|\d{1,2}[/-]\d{1,2}[/-]20\d{2}|20\d{2}-\d{2}-\d{2})/i
+  ];
+  for (const re of textPatterns) {
+    const m = plain.match(re);
+    if (m && m[1]) {
+      const iso = parseHumanDateToIso(m[1]);
+      if (iso) return iso;
+    }
+  }
+
+  const htmlPatterns = [
+    /"dateModified"\s*:\s*"(20\d{2}-\d{2}-\d{2}(?:T[0-9:.]+Z?)?)"/i,
+    /<meta[^>]+property=["']article:modified_time["'][^>]+content=["'](20\d{2}-\d{2}-\d{2}[^"']*)["']/i,
+    /<meta[^>]+name=["']last-modified["'][^>]+content=["'](20\d{2}-\d{2}-\d{2}[^"']*)["']/i,
+    /"datePublished"\s*:\s*"(20\d{2}-\d{2}-\d{2}(?:T[0-9:.]+Z?)?)"/i,
+    /(?:verified|last\s+updated|updated\s+on)\s+(\d{1,2}\s+[A-Za-z]{3,9}\s+20\d{2})/i
+  ];
+  for (const re of htmlPatterns) {
+    const m = html.match(re);
+    if (m && m[1]) {
+      const iso = parseHumanDateToIso(m[1]);
+      if (iso) return iso;
+    }
+  }
+
+  const updatedMatches = [...html.matchAll(/"updatedAt"\s*:\s*"(20\d{2}-\d{2}-\d{2}T[0-9:.]+Z)"/g)]
+    .map(m => m[1])
+    .filter(iso => Date.parse(iso) <= Date.now() + 86400000);
+  if (updatedMatches.length > 0) {
+    updatedMatches.sort((a, b) => Date.parse(b) - Date.parse(a));
+    return updatedMatches[0];
+  }
+  return "";
+}
+
 const LIVE_BANK_SLAB_CACHE = new Map();
 
 async function extractLiveSlabsForSingleBank(bankName, bankObj, options = {}) {
@@ -711,6 +798,7 @@ async function extractLiveSlabsForSingleBank(bankName, bankObj, options = {}) {
   let slabs = [];
   let source = "";
   let sourceUrl = "";
+  let aggregatorUpdatedAt = "";
 
   // Tier 1: Official bank portal(s) only (including .bank.in aliases + self-healing origin discovery; never aggregators)
   const targetBankName = (bankObj && bankObj.name) || bankName;
@@ -755,7 +843,7 @@ async function extractLiveSlabsForSingleBank(bankName, bankObj, options = {}) {
     }
   }
 
-  // Tier 3 (Last-resort fallback): RateScan / Stable Money ONLY when official bank portals failed
+  // Tier 3 (Last-resort fallback): Check Stable Money FIRST, then RateScan if not found (only when official portals failed)
   if (slabs.length < 3 && !options.officialOnly) {
     for (const agg of getAggregatorBankUrls(targetBankName)) {
       const page = await fetchHtmlAndText(agg.url, { timeoutMs, includeScriptData: false });
@@ -765,6 +853,7 @@ async function extractLiveSlabsForSingleBank(bankName, bankObj, options = {}) {
           slabs = mergeSlabList([...slabs, ...parsed]);
           source = `Picked from Aggregator (${agg.provider})`;
           sourceUrl = page.finalUrl || agg.url;
+          aggregatorUpdatedAt = extractAggregatorUpdatedDate(page.text || "", page.rawHtml || "");
           break;
         }
       }
@@ -775,7 +864,8 @@ async function extractLiveSlabsForSingleBank(bankName, bankObj, options = {}) {
     ts: Date.now(),
     slabs,
     source,
-    sourceUrl
+    sourceUrl,
+    aggregatorUpdatedAt
   };
   LIVE_BANK_SLAB_CACHE.set(cacheKey, record);
   return record;
@@ -930,6 +1020,7 @@ module.exports = {
   getCandidateBankUrls,
   AGGREGATOR_BANK_URLS,
   getAggregatorBankUrls,
+  extractAggregatorUpdatedDate,
   discoverFdUrlsFromOrigin,
   isBadRedirectUrl,
   fetchHtmlAndText,

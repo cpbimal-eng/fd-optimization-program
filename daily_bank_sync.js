@@ -31,6 +31,7 @@ const {
   extractRelevantFdText,
   getCandidateBankUrls,
   getAggregatorBankUrls,
+  extractAggregatorUpdatedDate,
   discoverFdUrlsFromOrigin,
   isBadRedirectUrl,
   fetchHtmlAndText,
@@ -1252,10 +1253,13 @@ async function main() {
   const banks = sortTargetsByStalenessPriority(registry.banks, prevTop30Names, todayIstKey);
 
   const apiKey = process.env.GEMINI_API_KEY || "";
-  // Clear any legacy PaisaBazaar or ET Money tags so Tier 1 official / Tier 4 RateScan + Stable Money refresh them cleanly
+  // Clear legacy PaisaBazaar/ET Money tags and force refresh on any aggregator bank missing aggregator_updated_at
   banks.forEach(b => {
     if (/paisabazaar|et\s*money|etmoney/i.test(String(b.rate_source || ""))) {
       b.rate_source = "";
+      b.last_verified = "";
+      delete b.aggregator_updated_at;
+    } else if (/aggregator/i.test(String(b.rate_source || "")) && !b.aggregator_updated_at) {
       b.last_verified = "";
     }
   });
@@ -1414,14 +1418,15 @@ async function main() {
     }
   }
 
-  // Ensure every deterministically verified Tier 1/2 bank is tagged as Official Bank Website
+  // Ensure every deterministically verified Tier 1/2/3 official bank clears any stale aggregator stamp
   for (const r of results) {
-    if (r.bankRef && r.bankRef.last_verified === nowIso && !isAggregatorSource(r.method) && !r.bankRef.rate_source) {
+    if (r.bankRef && r.bankRef.last_verified === nowIso && !isAggregatorSource(r.method) && !isAggregatorSource(r.bankRef.rate_source)) {
       r.bankRef.rate_source = "Official Bank Website";
+      delete r.bankRef.aggregator_updated_at;
     }
   }
 
-  // Tier 4 (Last-resort Aggregator Fallback): Check RateScan / Stable Money ONLY for banks still unverified from official sources (never PaisaBazaar or ET Money)
+  // Tier 4 (Last-resort Aggregator Fallback): Check Stable Money FIRST, then RateScan if not found (only for banks still unverified from official sources)
   const aggTargets = sortTargetsByStalenessPriority(
     results.filter(r => r.needsFallback || r.bankRef.last_verified !== nowIso),
     prevTop30Names,
@@ -1453,8 +1458,11 @@ async function main() {
           }
           if (slabs.length >= 3) {
             const sourceLabel = `Picked from Aggregator (${agg.provider})`;
+            const aggUpdatedAt = extractAggregatorUpdatedDate(page.text || "", page.rawHtml || "");
             if (verifyDirectDeterministic(bank, page.text, nowIso, item, sourceLabel, page.rawHtml || "")) {
               bank.rate_source = sourceLabel;
+              if (aggUpdatedAt) bank.aggregator_updated_at = aggUpdatedAt;
+              else delete bank.aggregator_updated_at;
               bank.rate_url = prevRateUrl;
               bank.tenure_url = prevTenureUrl;
               if (prevHash) bank.rate_hash = prevHash;
