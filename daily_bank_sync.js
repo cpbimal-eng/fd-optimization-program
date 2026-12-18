@@ -1251,9 +1251,10 @@ async function main() {
   // Process stalest / previously unupdated banks first across every tier (before any quota/time budget can exhaust)
   const banks = sortTargetsByStalenessPriority(registry.banks, prevTop30Names, todayIstKey);
 
-  // Clear any legacy PaisaBazaar tags so Tier 1 official / Tier 4 ET Money + Stable Money refresh them cleanly
+  const apiKey = process.env.GEMINI_API_KEY || "";
+  // Clear any legacy PaisaBazaar or ET Money tags so Tier 1 official / Tier 4 RateScan + Stable Money refresh them cleanly
   banks.forEach(b => {
-    if (/paisabazaar/i.test(String(b.rate_source || ""))) {
+    if (/paisabazaar|et\s*money|etmoney/i.test(String(b.rate_source || ""))) {
       b.rate_source = "";
       b.last_verified = "";
     }
@@ -1420,7 +1421,7 @@ async function main() {
     }
   }
 
-  // Tier 4 (Last-resort Aggregator Fallback): Check ET Money / Stable Money ONLY for banks still unverified from official sources (never PaisaBazaar)
+  // Tier 4 (Last-resort Aggregator Fallback): Check RateScan / Stable Money ONLY for banks still unverified from official sources (never PaisaBazaar or ET Money)
   const aggTargets = sortTargetsByStalenessPriority(
     results.filter(r => r.needsFallback || r.bankRef.last_verified !== nowIso),
     prevTop30Names,

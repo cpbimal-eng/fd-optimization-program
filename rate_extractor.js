@@ -162,135 +162,166 @@ const OFFICIAL_BANK_URL_ALIASES = {
   ]
 };
 
-// Last-resort aggregator URLs (ET Money & Stable Money only; never PaisaBazaar) used ONLY when official portals & official search fail or hit quota limits.
+// Last-resort aggregator URLs (RateScan & Stable Money only; never PaisaBazaar or ET Money) used ONLY when official portals & official search fail or hit quota limits.
 const AGGREGATOR_BANK_URLS = {
   "suryoday small finance bank": [
-    { url: "https://www.etmoney.com/fixed-deposit/suryoday-sf-bank-fd-rates/18", provider: "ET Money" },
+    { url: "https://ratescan.in/bank/suryoday/fixed-deposit-interest-rates/", provider: "RateScan" },
     { url: "https://stablemoney.in/fixed-deposit/suryoday-small-finance-bank", provider: "Stable Money" }
   ],
   "esaf small finance bank": [
+    { url: "https://ratescan.in/bank/esaf/fixed-deposit-interest-rates/", provider: "RateScan" },
     { url: "https://stablemoney.in/fixed-deposit-interest-rates/esaf-small-finance-bank-fd-rates", provider: "Stable Money" }
   ],
   "yes bank": [
-    { url: "https://www.etmoney.com/fixed-deposit/yes-bank-fd-rates/8", provider: "ET Money" }
+    { url: "https://ratescan.in/bank/yes/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "karur vysya bank": [
+    { url: "https://ratescan.in/bank/kvb/fixed-deposit-interest-rates/", provider: "RateScan" },
     { url: "https://stablemoney.in/fixed-deposit-interest-rates/karur-vysya-bank-fd-rates", provider: "Stable Money" }
   ],
   "csb bank": [
+    { url: "https://ratescan.in/bank/csb/fixed-deposit-interest-rates/", provider: "RateScan" },
     { url: "https://stablemoney.in/fixed-deposit-interest-rates/csb-bank-fd-rates", provider: "Stable Money" }
   ],
   "bank of india": [
+    { url: "https://ratescan.in/bank/boi/fixed-deposit-interest-rates/", provider: "RateScan" },
     { url: "https://stablemoney.in/fixed-deposit-interest-rates/bank-of-india-fd-rates", provider: "Stable Money" }
   ],
   "indian overseas bank": [
+    { url: "https://ratescan.in/bank/iob/fixed-deposit-interest-rates/", provider: "RateScan" },
     { url: "https://stablemoney.in/fixed-deposit-interest-rates/indian-overseas-bank-fd-rates", provider: "Stable Money" }
   ],
   "au small finance bank": [
+    { url: "https://ratescan.in/bank/au/fixed-deposit-interest-rates/", provider: "RateScan" },
     { url: "https://stablemoney.in/fixed-deposit-interest-rates/au-small-finance-bank-fd-rates", provider: "Stable Money" }
   ],
   "dcb bank": [
+    { url: "https://ratescan.in/bank/dcb/fixed-deposit-interest-rates/", provider: "RateScan" },
     { url: "https://stablemoney.in/fixed-deposit-interest-rates/dcb-bank-fd-rates", provider: "Stable Money" }
   ],
   "state bank of india": [
-    { url: "https://www.etmoney.com/fixed-deposit/sbi-bank-fd-rates/2", provider: "ET Money" }
+    { url: "https://ratescan.in/bank/sbi/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "shivalik small finance bank": [
-    { url: "https://www.etmoney.com/fixed-deposit/shivalik-sf-bank-fd-rates/20", provider: "ET Money" },
+    { url: "https://ratescan.in/bank/shivalik/fixed-deposit-interest-rates/", provider: "RateScan" },
     { url: "https://stablemoney.in/fixed-deposit/shivalik-small-finance-bank", provider: "Stable Money" }
   ],
   "capital small finance bank": [
+    { url: "https://ratescan.in/bank/capitalsfb/fixed-deposit-interest-rates/", provider: "RateScan" },
     { url: "https://stablemoney.in/fixed-deposit-interest-rates/capital-small-finance-bank-fd-rates", provider: "Stable Money" }
   ],
   "ujjivan small finance bank": [
+    { url: "https://ratescan.in/bank/ujjivan/fixed-deposit-interest-rates/", provider: "RateScan" },
     { url: "https://stablemoney.in/fixed-deposit/ujjivan-small-finance-bank", provider: "Stable Money" }
   ],
   "equitas small finance bank": [
+    { url: "https://ratescan.in/bank/equitas/fixed-deposit-interest-rates/", provider: "RateScan" },
     { url: "https://stablemoney.in/fixed-deposit-interest-rates/equitas-small-finance-bank-senior-citizen-fd-rates", provider: "Stable Money" }
   ],
   "unity small finance bank": [
+    { url: "https://ratescan.in/bank/unity/fixed-deposit-interest-rates/", provider: "RateScan" },
     { url: "https://stablemoney.in/fixed-deposit/unity-small-finance-bank", provider: "Stable Money" }
   ],
   "canara bank": [
-    { url: "https://www.etmoney.com/fixed-deposit/canara-bank-fd-rates/10", provider: "ET Money" }
+    { url: "https://ratescan.in/bank/canara/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "bank of baroda": [
-    { url: "https://www.etmoney.com/fixed-deposit/bank-of-baroda-fd-rates/6", provider: "ET Money" }
+    { url: "https://ratescan.in/bank/bob/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "punjab national bank": [
-    { url: "https://www.etmoney.com/fixed-deposit/punjab-national-bank-fd-rates/12", provider: "ET Money" }
+    { url: "https://ratescan.in/bank/pnb/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "union bank of india": [
-    { url: "https://www.etmoney.com/fixed-deposit/union-bank-fd-rates/14", provider: "ET Money" }
+    { url: "https://ratescan.in/bank/union/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "indian bank": [
-    { url: "https://www.etmoney.com/fixed-deposit/indian-bank-fd-rates/17", provider: "ET Money" }
+    { url: "https://ratescan.in/bank/indian/fixed-deposit-interest-rates/", provider: "RateScan" }
+  ],
+  "central bank of india": [
+    { url: "https://ratescan.in/bank/central/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "punjab & sind bank": [
+    { url: "https://ratescan.in/bank/psb/fixed-deposit-interest-rates/", provider: "RateScan" },
     { url: "https://stablemoney.in/fixed-deposit-interest-rates/punjab-and-sind-bank-senior-citizen-fd-rate", provider: "Stable Money" }
   ],
   "hdfc bank": [
-    { url: "https://www.etmoney.com/fixed-deposit/hdfc-bank-fd-rates/4", provider: "ET Money" }
+    { url: "https://ratescan.in/bank/hdfc/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "icici bank": [
-    { url: "https://www.etmoney.com/fixed-deposit/icici-bank-fd-rates/5", provider: "ET Money" }
+    { url: "https://ratescan.in/bank/icici/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "axis bank": [
-    { url: "https://www.etmoney.com/fixed-deposit/axis-bank-fd-rates/3", provider: "ET Money" }
+    { url: "https://ratescan.in/bank/axis/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "kotak mahindra bank": [
-    { url: "https://www.etmoney.com/fixed-deposit/kotak-mahindra-bank-fd-rates/9", provider: "ET Money" }
+    { url: "https://ratescan.in/bank/kotak/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "idfc first bank": [
-    { url: "https://www.etmoney.com/fixed-deposit/idfc-first-bank-fd-rates/7", provider: "ET Money" }
+    { url: "https://ratescan.in/bank/idfcfirst/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "indusind bank": [
-    { url: "https://www.etmoney.com/fixed-deposit/indusind-bank-fd-rates/11", provider: "ET Money" },
+    { url: "https://ratescan.in/bank/indusind/fixed-deposit-interest-rates/", provider: "RateScan" },
     { url: "https://stablemoney.in/fixed-deposit/indusind-bank", provider: "Stable Money" }
   ],
   "rbl bank": [
-    { url: "https://www.etmoney.com/fixed-deposit/rbl-bank-fd-rates/16", provider: "ET Money" }
+    { url: "https://ratescan.in/bank/rbl/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "idbi bank": [
-    { url: "https://www.etmoney.com/fixed-deposit/idbi-bank-fd-rates/13", provider: "ET Money" }
+    { url: "https://ratescan.in/bank/idbi/fixed-deposit-interest-rates/", provider: "RateScan" }
   ],
   "bank of maharashtra": [
+    { url: "https://ratescan.in/bank/maha/fixed-deposit-interest-rates/", provider: "RateScan" },
     { url: "https://stablemoney.in/fixed-deposit-interest-rates/bank-of-maharashtra-fd-rates", provider: "Stable Money" }
   ],
   "jammu & kashmir bank": [
+    { url: "https://ratescan.in/bank/jk/fixed-deposit-interest-rates/", provider: "RateScan" },
     { url: "https://stablemoney.in/fixed-deposit-interest-rates/jammu-kashmir-senior-citizen-fd-rates", provider: "Stable Money" }
   ],
   "jana small finance bank": [
+    { url: "https://ratescan.in/bank/jana/fixed-deposit-interest-rates/", provider: "RateScan" },
     { url: "https://stablemoney.in/fixed-deposit-interest-rates/jana-small-finance-bank-fd-rates", provider: "Stable Money" }
   ],
   "utkarsh small finance bank": [
+    { url: "https://ratescan.in/bank/utkarsh/fixed-deposit-interest-rates/", provider: "RateScan" },
     { url: "https://stablemoney.in/fixed-deposit/utkarsh-small-finance-bank", provider: "Stable Money" }
   ],
+  "north east small finance bank": [
+    { url: "https://ratescan.in/bank/slice/fixed-deposit-interest-rates/", provider: "RateScan" }
+  ],
   "bandhan bank": [
+    { url: "https://ratescan.in/bank/bandhan/fixed-deposit-interest-rates/", provider: "RateScan" },
     { url: "https://stablemoney.in/fixed-deposit-interest-rates/bandhan-bank-fd-rates", provider: "Stable Money" }
   ],
   "federal bank": [
+    { url: "https://ratescan.in/bank/federal/fixed-deposit-interest-rates/", provider: "RateScan" },
     { url: "https://stablemoney.in/fixed-deposit-interest-rates/federal-bank-fd-rates", provider: "Stable Money" }
   ],
   "city union bank": [
+    { url: "https://ratescan.in/bank/cityunion/fixed-deposit-interest-rates/", provider: "RateScan" },
     { url: "https://stablemoney.in/fixed-deposit-interest-rates/city-union-bank-senior-citizen-fd-rate", provider: "Stable Money" }
   ],
   "dhanlaxmi bank": [
+    { url: "https://ratescan.in/bank/dhanlaxmi/fixed-deposit-interest-rates/", provider: "RateScan" },
     { url: "https://stablemoney.in/fixed-deposit-interest-rates/dhanlaxmi-bank-senior-citizen-fd-rate", provider: "Stable Money" }
   ],
   "tamilnad mercantile bank": [
+    { url: "https://ratescan.in/bank/tmb/fixed-deposit-interest-rates/", provider: "RateScan" },
     { url: "https://stablemoney.in/fixed-deposit-interest-rates/tamilnad-mercantile-bank-senior-citizen-fd-rate", provider: "Stable Money" }
   ],
   "karnataka bank": [
+    { url: "https://ratescan.in/bank/karnataka/fixed-deposit-interest-rates/", provider: "RateScan" },
     { url: "https://stablemoney.in/fixed-deposit-interest-rates/karnataka-bank-senior-citizen-fd-rate", provider: "Stable Money" }
   ],
   "uco bank": [
+    { url: "https://ratescan.in/bank/uco/fixed-deposit-interest-rates/", provider: "RateScan" },
     { url: "https://stablemoney.in/fixed-deposit-interest-rates/uco-bank-senior-citizen-fd-rates", provider: "Stable Money" }
   ],
   "south indian bank": [
+    { url: "https://ratescan.in/bank/southindian/fixed-deposit-interest-rates/", provider: "RateScan" },
     { url: "https://stablemoney.in/fixed-deposit/south-indian-bank", provider: "Stable Money" }
   ],
   "nainital bank": [
+    { url: "https://ratescan.in/bank/nainital/fixed-deposit-interest-rates/", provider: "RateScan" },
     { url: "https://stablemoney.in/fixed-deposit-interest-rates/nainital-bank-senior-citizen-fd-rate", provider: "Stable Money" }
   ]
 };
@@ -724,7 +755,7 @@ async function extractLiveSlabsForSingleBank(bankName, bankObj, options = {}) {
     }
   }
 
-  // Tier 3 (Last-resort fallback): ET Money / Stable Money ONLY when official bank portals failed
+  // Tier 3 (Last-resort fallback): RateScan / Stable Money ONLY when official bank portals failed
   if (slabs.length < 3 && !options.officialOnly) {
     for (const agg of getAggregatorBankUrls(targetBankName)) {
       const page = await fetchHtmlAndText(agg.url, { timeoutMs, includeScriptData: false });

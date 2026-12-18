@@ -76,7 +76,8 @@
       .replace(/\b(?:and\s+)?above\s+but\s+less\s+than\s+(?:or\s+equal\s+to\s+)?/gi, " to ")
       .replace(/\bbut\s+less\s+than\s+(?:or\s+equal\s+to\s+)?/gi, " to ")
       .replace(/\b(?:&|and)\s+above\s+to\b/gi, " to ")
-      .replace(/\b(?:only|highest|popular|recommended|special|except[^)]*)\b/gi, " ")
+      .replace(/\b(?:only|highest|popular|recommended|special|callable|non[-\s]?callable|non[-\s]?withdrawable|\d+\s+slabs?\s+at\s+this\s+rate|except[^)]*)\b/gi, " ")
+      .replace(/(?:below|less\s*than|under|above|up\s*to|upto|from)?\s*(?:₹|rs\.?|inr)\s*[\d,.]+.*$/i, " ")
       .replace(/\s+/g, " ")
       .trim();
 
@@ -238,9 +239,10 @@
 
       const tablePlain = decodeBasicHtmlEntities(tableHtml.replace(/<[^>]+>/g, " ")).toLowerCase();
       const combinedCtx = `${contextHeading} ${tablePlain.slice(0, 320)}`;
+      const extendedCtx = `${contextHeading} ${tablePlain.slice(0, 1500)}`;
 
       // Skip bulk, non-callable-only, MCLR/lending/loan/savings, FCNR, RFC tables
-      const isRetailUnder3Cr = /(?:below|less\s*than|upto|up\s*to)\s*(?:rs\.?|₹)?\s*3(?:\.0+)?\s*(?:cr|crore)/i.test(combinedCtx);
+      const isRetailUnder3Cr = /(?:below|less\s*than|upto|up\s*to)\s*(?:rs\.?|₹)?\s*3(?:\.0+)?\s*(?:cr|crore)/i.test(extendedCtx);
       const ctxWithoutNonCallable = combinedCtx.replace(/non[-\s]?callable|non[-\s]?withdrawable/gi, " ");
       const hasCallableSection = /\bcallable\b/i.test(ctxWithoutNonCallable) || isRetailUnder3Cr;
       const isExplicitNonCallableOnly = /\b(?:non[-\s]?callable|without\s+premature|non[-\s]?withdrawable)\b/i.test(combinedCtx) && !hasCallableSection;
@@ -252,8 +254,11 @@
       const isExplicitBulk =
         isExplicitNonCallableOnly ||
         isLoanOrSavingsTable ||
-        /(?:bulk deposit|>=?\s*(?:rs\.?|₹)?\s*3\s*(?:cr|crore)|above\s*(?:rs\.?|₹)?\s*3\s*(?:cr|crore)|fcnr|rfc\b)/i.test(combinedCtx) ||
-        (/\b3(?:\.0+)?\s*(?:cr|crore)s?\s*(?:to|and|up\s*to|-)/i.test(combinedCtx) && !isRetailUnder3Cr);
+        /\b(?:fcnr|rfc)\b/i.test(combinedCtx) ||
+        (!isRetailUnder3Cr && (
+          /(?:bulk deposit|>=?\s*(?:rs\.?|₹)?\s*3\s*(?:cr|crore)|above\s*(?:rs\.?|₹)?\s*3\s*(?:cr|crore))/i.test(combinedCtx) ||
+          /\b3(?:\.0+)?\s*(?:cr|crore)s?\s*(?:to|and|up\s*to|-)/i.test(combinedCtx)
+        ));
       if (isExplicitBulk) {
         continue;
       }
@@ -321,7 +326,7 @@
           tenureColIdx = c;
           continue;
         }
-        if (/super\s*senior|senior\s*citizens?\s*plus|70\s*years|70\+|80\+|80 years|annuali[sz]ed|effective\s*yield|non[-\s]?callable|non[-\s]?withdrawable|\bexisting\b|\bold\b|\bprevious\b|\bearlier\b/i.test(h)) {
+        if (/super\s*(?:senior|sr\.?)|senior\s*citizens?\s*plus|70\s*years|70\+|80\+|80 years|annuali[sz]ed|effective\s*yield|non[-\s]?callable|non[-\s]?withdrawable|\bexisting\b|\bold\b|\bprevious\b|\bearlier\b/i.test(h)) {
           continue;
         }
         if (/\bsr\.?\s*citizen|\bsenior/i.test(h)) {
@@ -345,6 +350,14 @@
       const parsedRows = [];
       for (let rIdx = headerRowCount; rIdx < rows.length; rIdx++) {
         const cells = rows[rIdx];
+        const rowText = cells.join(" ");
+        if (
+          /\bnon[-\s]?callable\b|\bnon[-\s]?withdrawable\b/i.test(rowText) ||
+          (/(?:₹|rs\.?|inr)?\s*(?:3(?:\.0+)?|5(?:\.0+)?|10(?:\.0+)?|25(?:\.0+)?)\s*(?:cr|crore)s?\s*(?:&|and|to|above|-|\+)/i.test(rowText) &&
+            !/(?:below|less\s*than|under|up\s*to|upto|<)\s*(?:₹|rs\.?|inr)?\s*3(?:\.0+)?\s*(?:cr|crore)/i.test(rowText))
+        ) {
+          continue;
+        }
         let range = null;
         let usedTenureIdx = tenureColIdx;
         range = parseTenureRange(cells[tenureColIdx]);
@@ -377,7 +390,7 @@
           for (let ci = 0; ci < cells.length; ci++) {
             if (ci === usedTenureIdx) continue;
             const ch = joinedColHeaders[ci] || "";
-            if (/super\s*senior|80\+|annuali[sz]ed|non[-\s]?callable|\bexisting\b/i.test(ch)) continue;
+            if (/super\s*(?:senior|sr\.?)|80\+|annuali[sz]ed|non[-\s]?callable|\bexisting\b/i.test(ch)) continue;
             const vals = extractPctRatesFromText(cells[ci], allowBareRates);
             if (vals.length > 0) otherRates.push(vals[0]);
           }
