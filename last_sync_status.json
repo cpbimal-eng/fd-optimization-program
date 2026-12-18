@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-18T11:11:21.306Z",
+  "timestamp": "2026-12-18T11:45:42.201Z",
   "totalPoolBanks": 44,
   "verifiedPoolCount": 44,
   "selectedCount": 30,
@@ -10,8 +10,12 @@
     "Public Sector Bank": 10
   },
   "all30Successful": true,
-  "enteredTop30": [],
-  "exitedTop30": [],
+  "enteredTop30": [
+    "Punjab & Sind Bank"
+  ],
+  "exitedTop30": [
+    "Indian Bank"
+  ],
   "rbiRegistry": {
     "synced": true,
     "addedBanks": [],
@@ -20,11 +24,11 @@
   },
   "breakdown": {
     "directCount": 29,
-    "playwrightCount": 5,
+    "playwrightCount": 4,
     "searchCount": 0,
-    "aggregatorCount": 10
+    "aggregatorCount": 11
   },
-  "updatedCount": 2,
+  "updatedCount": 7,
   "failedBanks": [],
   "emailResult": {
     "status": "Skipped",
