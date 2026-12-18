@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-18T17:17:20.618Z",
+  "timestamp": "2026-12-18T23:40:27.525Z",
   "totalPoolBanks": 44,
   "verifiedPoolCount": 44,
   "selectedCount": 30,
@@ -10,14 +10,8 @@
     "Public Sector Bank": 10
   },
   "all30Successful": true,
-  "enteredTop30": [
-    "City Union Bank",
-    "Karnataka Bank"
-  ],
-  "exitedTop30": [
-    "Tamilnad Mercantile Bank",
-    "Bandhan Bank"
-  ],
+  "enteredTop30": [],
+  "exitedTop30": [],
   "rbiRegistry": {
     "synced": true,
     "addedBanks": [],
@@ -25,10 +19,10 @@
     "note": "44 active RBI banks verified"
   },
   "breakdown": {
-    "directCount": 28,
+    "directCount": 29,
     "playwrightCount": 4,
     "searchCount": 0,
-    "aggregatorCount": 12
+    "aggregatorCount": 11
   },
   "updatedCount": 1,
   "failedBanks": [],
