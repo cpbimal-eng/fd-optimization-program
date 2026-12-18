@@ -1251,7 +1251,13 @@ async function main() {
   // Process stalest / previously unupdated banks first across every tier (before any quota/time budget can exhaust)
   const banks = sortTargetsByStalenessPriority(registry.banks, prevTop30Names, todayIstKey);
 
-  const apiKey = process.env.GEMINI_API_KEY || "";
+  // Clear any legacy PaisaBazaar tags so Tier 1 official / Tier 4 ET Money + Stable Money refresh them cleanly
+  banks.forEach(b => {
+    if (/paisabazaar/i.test(String(b.rate_source || ""))) {
+      b.rate_source = "";
+      b.last_verified = "";
+    }
+  });
   if (apiKey) await getCandidateModels(apiKey);
   const results = [];
 
@@ -1414,38 +1420,53 @@ async function main() {
     }
   }
 
-  // Tier 4 (Last-resort Aggregator Fallback): Check PaisaBazaar / ET Money ONLY for banks still unverified from official sources
+  // Tier 4 (Last-resort Aggregator Fallback): Check ET Money / Stable Money ONLY for banks still unverified from official sources (never PaisaBazaar)
   const aggTargets = sortTargetsByStalenessPriority(
     results.filter(r => r.needsFallback || r.bankRef.last_verified !== nowIso),
     prevTop30Names,
     todayIstKey
   );
   if (aggTargets.length > 0 && hasTimeBudget(45000)) {
-    for (const item of aggTargets) {
-      if (!hasTimeBudget(30000)) break;
-      const bank = item.bankRef;
-      const prevRateUrl = bank.rate_url;
-      const prevTenureUrl = bank.tenure_url;
-      const prevHash = bank.rate_hash;
-      const aggUrls = getAggregatorBankUrls(item.name);
-      for (const agg of aggUrls) {
-        const page = await fetchPageText(agg.url, null, MAX_TEXT_LEN, false);
-        if (!page.ok || isChallengeOrErrorPage(page.text, page.finalUrl)) continue;
-        const slabs = extractTenureSlabsFromHtmlOrText(page.rawHtml || page.text, bank);
-        if (slabs.length >= 3) {
-          const sourceLabel = `Picked from Aggregator (${agg.provider})`;
-          if (verifyDirectDeterministic(bank, page.text, nowIso, item, sourceLabel, page.rawHtml || "")) {
-            bank.rate_source = sourceLabel;
-            bank.rate_url = prevRateUrl;
-            bank.tenure_url = prevTenureUrl;
-            if (prevHash) bank.rate_hash = prevHash;
-            else delete bank.rate_hash;
-            item.rateStatus = `HTTP ${page.status} (${agg.provider})`;
-            item.candidates = `${formatPct(bank.senior_rate)} / ${formatPct(bank.general_rate)}`;
-            break;
+    try {
+      for (const item of aggTargets) {
+        if (!hasTimeBudget(30000)) break;
+        const bank = item.bankRef;
+        const prevRateUrl = bank.rate_url;
+        const prevTenureUrl = bank.tenure_url;
+        const prevHash = bank.rate_hash;
+        const aggUrls = getAggregatorBankUrls(item.name);
+        for (const agg of aggUrls) {
+          let page = await fetchPageText(agg.url, null, MAX_TEXT_LEN, false);
+          let slabs = (page.ok && !isChallengeOrErrorPage(page.text, page.finalUrl))
+            ? extractTenureSlabsFromHtmlOrText(page.rawHtml || page.text, bank)
+            : [];
+          if (slabs.length < 3) {
+            const pwPage = await fetchWithPlaywright(agg.url);
+            if (pwPage.ok && !isChallengeOrErrorPage(pwPage.text, pwPage.finalUrl)) {
+              const pwSlabs = extractTenureSlabsFromHtmlOrText(pwPage.rawHtml || pwPage.text, bank);
+              if (pwSlabs.length >= 3) {
+                page = pwPage;
+                slabs = pwSlabs;
+              }
+            }
+          }
+          if (slabs.length >= 3) {
+            const sourceLabel = `Picked from Aggregator (${agg.provider})`;
+            if (verifyDirectDeterministic(bank, page.text, nowIso, item, sourceLabel, page.rawHtml || "")) {
+              bank.rate_source = sourceLabel;
+              bank.rate_url = prevRateUrl;
+              bank.tenure_url = prevTenureUrl;
+              if (prevHash) bank.rate_hash = prevHash;
+              else delete bank.rate_hash;
+              item.rateStatus = `HTTP ${page.status} (${agg.provider})`;
+              item.candidates = `${formatPct(bank.senior_rate)} / ${formatPct(bank.general_rate)}`;
+              break;
+            }
           }
         }
       }
+    } finally {
+      await closePlaywrightBrowser();
     }
   }
 

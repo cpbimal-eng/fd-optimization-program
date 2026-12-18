@@ -76,19 +76,19 @@
       .replace(/\b(?:and\s+)?above\s+but\s+less\s+than\s+(?:or\s+equal\s+to\s+)?/gi, " to ")
       .replace(/\bbut\s+less\s+than\s+(?:or\s+equal\s+to\s+)?/gi, " to ")
       .replace(/\b(?:&|and)\s+above\s+to\b/gi, " to ")
-      .replace(/\b(?:only|except[^)]*)\b/gi, " ")
+      .replace(/\b(?:only|highest|popular|recommended|special|except[^)]*)\b/gi, " ")
       .replace(/\s+/g, " ")
       .trim();
 
-    if (!/\b(days?|months?|mnths?|mths?|years?|yrs?|weeks?)\b/i.test(clean)) {
-      const parenDur = parenMatches.find(p => /\b\d+\s*(days?|months?|mnths?|mths?|years?|yrs?|weeks?)\b/i.test(p));
+    if (!/\b(days?|months?|mnths?|mths?|years?|yrs?|weeks?)\b|\b\d+\s*[ydmw]\b/i.test(clean)) {
+      const parenDur = parenMatches.find(p => /\b\d+\s*(?:days?|months?|mnths?|mths?|years?|yrs?|weeks?|[ydmw])\b/i.test(p));
       if (parenDur) {
         clean = parenDur.replace(/[*#†‡]+/g, " ").replace(/\s+/g, " ").trim();
       }
     }
     if (!clean || clean.length > 90) return null;
 
-    if (!/\b(days?|months?|mnths?|mths?|years?|yrs?|weeks?)\b/i.test(clean)) {
+    if (!/\b(days?|months?|mnths?|mths?|years?|yrs?|weeks?)\b|\b\d+\s*[ydmw]\b/i.test(clean)) {
       return null;
     }
 
@@ -98,7 +98,7 @@
       "$1 $3 to $2 $3"
     );
 
-    const durationPart = "(?:\\d+(?:\\.\\d+)?\\s*(?:years?|yrs?|months?|mnths?|mths?|weeks?|days?)(?:\\s*(?:and|,)?\\s*\\d+(?:\\.\\d+)?\\s*(?:months?|mnths?|mths?|days?))?)";
+    const durationPart = "(?:\\d+(?:\\.\\d+)?\\s*(?:years?|yrs?|y|months?|mnths?|mths?|mos?|m|weeks?|wks?|w|days?|d)(?:\\s*(?:and|,)?\\s*\\d+(?:\\.\\d+)?\\s*(?:months?|mnths?|mths?|m|weeks?|wks?|w|days?|d)){0,2})";
     const rangeRe = new RegExp(
       `^(?:from\\s+|above\\s+|>\\s*)?(${durationPart})\\s*(?:to|-|–|—|and\\s+up\\s+to|and\\s+upto|up\\s+to|upto)\\s*(less\\s+than\\s+|below\\s+|<\\s*|up\\s+to\\s+|upto\\s+|above\\s+)?(${durationPart})$`,
       "i"
@@ -324,7 +324,7 @@
         if (/super\s*senior|senior\s*citizens?\s*plus|70\s*years|70\+|80\+|80 years|annuali[sz]ed|effective\s*yield|non[-\s]?callable|non[-\s]?withdrawable|\bexisting\b|\bold\b|\bprevious\b|\bearlier\b/i.test(h)) {
           continue;
         }
-        if (/senior/i.test(h)) {
+        if (/\bsr\.?\s*citizen|\bsenior/i.test(h)) {
           if (senColIdx === -1) senColIdx = c;
         } else if (/revised|general|regular|public|normal|domestic|rate|interest|p\.a|roi/i.test(h)) {
           let sc = 1;

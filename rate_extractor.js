@@ -162,144 +162,136 @@ const OFFICIAL_BANK_URL_ALIASES = {
   ]
 };
 
-// Last-resort aggregator URLs used ONLY when official portals & official search fail or hit quota limits.
+// Last-resort aggregator URLs (ET Money & Stable Money only; never PaisaBazaar) used ONLY when official portals & official search fail or hit quota limits.
 const AGGREGATOR_BANK_URLS = {
   "suryoday small finance bank": [
-    { url: "https://www.paisabazaar.com/suryoday-bank/fixed-deposits/", provider: "PaisaBazaar" },
-    { url: "https://www.etmoney.com/fixed-deposit/suryoday-sf-bank-fd-rates/18", provider: "ET Money" }
+    { url: "https://www.etmoney.com/fixed-deposit/suryoday-sf-bank-fd-rates/18", provider: "ET Money" },
+    { url: "https://stablemoney.in/fixed-deposit/suryoday-small-finance-bank", provider: "Stable Money" }
   ],
   "esaf small finance bank": [
-    { url: "https://www.paisabazaar.com/fixed-deposit/esaf-small-finance-bank-fixed-deposit/", provider: "PaisaBazaar" }
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/esaf-small-finance-bank-fd-rates", provider: "Stable Money" }
   ],
   "yes bank": [
-    { url: "https://www.etmoney.com/fixed-deposit/yes-bank-fd-rates/8", provider: "ET Money" },
-    { url: "https://www.paisabazaar.com/yes-bank/fixed-deposits/", provider: "PaisaBazaar" }
+    { url: "https://www.etmoney.com/fixed-deposit/yes-bank-fd-rates/8", provider: "ET Money" }
   ],
   "karur vysya bank": [
-    { url: "https://www.paisabazaar.com/karur-vysya-bank/fixed-deposits/", provider: "PaisaBazaar" }
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/karur-vysya-bank-fd-rates", provider: "Stable Money" }
   ],
   "csb bank": [
-    { url: "https://www.paisabazaar.com/fixed-deposit/csb-fd-rates/", provider: "PaisaBazaar" }
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/csb-bank-fd-rates", provider: "Stable Money" }
   ],
   "bank of india": [
-    { url: "https://www.paisabazaar.com/fixed-deposit/bank-of-india-fd-rates/", provider: "PaisaBazaar" }
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/bank-of-india-fd-rates", provider: "Stable Money" }
   ],
   "indian overseas bank": [
-    { url: "https://www.paisabazaar.com/indian-overseas-bank/fixed-deposits/", provider: "PaisaBazaar" }
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/indian-overseas-bank-fd-rates", provider: "Stable Money" }
   ],
   "au small finance bank": [
-    { url: "https://www.paisabazaar.com/fixed-deposit/au-small-finance-bank-fixed-deposit/", provider: "PaisaBazaar" }
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/au-small-finance-bank-fd-rates", provider: "Stable Money" }
   ],
   "dcb bank": [
-    { url: "https://www.paisabazaar.com/dcb-bank/fixed-deposits/", provider: "PaisaBazaar" }
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/dcb-bank-fd-rates", provider: "Stable Money" }
   ],
   "state bank of india": [
-    { url: "https://www.paisabazaar.com/fixed-deposit/sbi-fd-rates/", provider: "PaisaBazaar" },
     { url: "https://www.etmoney.com/fixed-deposit/sbi-bank-fd-rates/2", provider: "ET Money" }
   ],
   "shivalik small finance bank": [
-    { url: "https://www.paisabazaar.com/fixed-deposit/shivalik-small-finance-bank-fd-rates/", provider: "PaisaBazaar" },
-    { url: "https://www.etmoney.com/fixed-deposit/shivalik-sf-bank-fd-rates/20", provider: "ET Money" }
+    { url: "https://www.etmoney.com/fixed-deposit/shivalik-sf-bank-fd-rates/20", provider: "ET Money" },
+    { url: "https://stablemoney.in/fixed-deposit/shivalik-small-finance-bank", provider: "Stable Money" }
   ],
   "capital small finance bank": [
-    { url: "https://www.paisabazaar.com/fixed-deposit/capital-small-finance-bank-fd-interest-rates/", provider: "PaisaBazaar" }
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/capital-small-finance-bank-fd-rates", provider: "Stable Money" }
   ],
   "ujjivan small finance bank": [
-    { url: "https://www.paisabazaar.com/fixed-deposit/ujjivan-small-finance-bank-fixed-deposit/", provider: "PaisaBazaar" }
+    { url: "https://stablemoney.in/fixed-deposit/ujjivan-small-finance-bank", provider: "Stable Money" }
   ],
   "equitas small finance bank": [
-    { url: "https://www.paisabazaar.com/equitas-small-finance-bank/fixed-deposits/", provider: "PaisaBazaar" }
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/equitas-small-finance-bank-senior-citizen-fd-rates", provider: "Stable Money" }
   ],
   "unity small finance bank": [
-    { url: "https://www.paisabazaar.com/fixed-deposit/unity-small-finance-bank-fd-rates/", provider: "PaisaBazaar" }
+    { url: "https://stablemoney.in/fixed-deposit/unity-small-finance-bank", provider: "Stable Money" }
   ],
   "canara bank": [
-    { url: "https://www.paisabazaar.com/fixed-deposit/canara-bank-fd-rates/", provider: "PaisaBazaar" },
     { url: "https://www.etmoney.com/fixed-deposit/canara-bank-fd-rates/10", provider: "ET Money" }
   ],
   "bank of baroda": [
-    { url: "https://www.paisabazaar.com/fixed-deposit/bank-of-baroda-fd-rates/", provider: "PaisaBazaar" },
     { url: "https://www.etmoney.com/fixed-deposit/bank-of-baroda-fd-rates/6", provider: "ET Money" }
   ],
   "punjab national bank": [
-    { url: "https://www.paisabazaar.com/fixed-deposit/pnb-fd-rates/", provider: "PaisaBazaar" },
     { url: "https://www.etmoney.com/fixed-deposit/punjab-national-bank-fd-rates/12", provider: "ET Money" }
   ],
   "union bank of india": [
-    { url: "https://www.paisabazaar.com/union-bank-of-india/fixed-deposits/", provider: "PaisaBazaar" },
     { url: "https://www.etmoney.com/fixed-deposit/union-bank-fd-rates/14", provider: "ET Money" }
   ],
   "indian bank": [
-    { url: "https://www.paisabazaar.com/indian-bank/fixed-deposits/", provider: "PaisaBazaar" },
     { url: "https://www.etmoney.com/fixed-deposit/indian-bank-fd-rates/17", provider: "ET Money" }
   ],
-  "central bank of india": [
-    { url: "https://www.paisabazaar.com/central-bank-of-india/fixed-deposits/", provider: "PaisaBazaar" }
-  ],
   "punjab & sind bank": [
-    { url: "https://www.paisabazaar.com/fixed-deposit/punjab-and-sind-fd-rates/", provider: "PaisaBazaar" }
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/punjab-and-sind-bank-senior-citizen-fd-rate", provider: "Stable Money" }
   ],
   "hdfc bank": [
-    { url: "https://www.paisabazaar.com/fixed-deposit/hdfc-fd-rates/", provider: "PaisaBazaar" },
     { url: "https://www.etmoney.com/fixed-deposit/hdfc-bank-fd-rates/4", provider: "ET Money" }
   ],
   "icici bank": [
-    { url: "https://www.paisabazaar.com/fixed-deposit/icici-bank-fd-rates/", provider: "PaisaBazaar" },
     { url: "https://www.etmoney.com/fixed-deposit/icici-bank-fd-rates/5", provider: "ET Money" }
   ],
   "axis bank": [
-    { url: "https://www.paisabazaar.com/fixed-deposit/axis-bank-fd-rates/", provider: "PaisaBazaar" },
     { url: "https://www.etmoney.com/fixed-deposit/axis-bank-fd-rates/3", provider: "ET Money" }
   ],
   "kotak mahindra bank": [
-    { url: "https://www.paisabazaar.com/fixed-deposit/kotak-mahindra-bank-fd-rates/", provider: "PaisaBazaar" },
     { url: "https://www.etmoney.com/fixed-deposit/kotak-mahindra-bank-fd-rates/9", provider: "ET Money" }
   ],
   "idfc first bank": [
     { url: "https://www.etmoney.com/fixed-deposit/idfc-first-bank-fd-rates/7", provider: "ET Money" }
   ],
   "indusind bank": [
-    { url: "https://www.etmoney.com/fixed-deposit/indusind-bank-fd-rates/11", provider: "ET Money" }
+    { url: "https://www.etmoney.com/fixed-deposit/indusind-bank-fd-rates/11", provider: "ET Money" },
+    { url: "https://stablemoney.in/fixed-deposit/indusind-bank", provider: "Stable Money" }
   ],
   "rbl bank": [
     { url: "https://www.etmoney.com/fixed-deposit/rbl-bank-fd-rates/16", provider: "ET Money" }
   ],
   "idbi bank": [
-    { url: "https://www.paisabazaar.com/idbi-bank/fixed-deposits/", provider: "PaisaBazaar" },
     { url: "https://www.etmoney.com/fixed-deposit/idbi-bank-fd-rates/13", provider: "ET Money" }
   ],
   "bank of maharashtra": [
-    { url: "https://www.paisabazaar.com/bank-of-maharashtra/fixed-deposits/", provider: "PaisaBazaar" }
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/bank-of-maharashtra-fd-rates", provider: "Stable Money" }
   ],
   "jammu & kashmir bank": [
-    { url: "https://www.paisabazaar.com/jammu-kashmir-bank/fixed-deposits/", provider: "PaisaBazaar" }
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/jammu-kashmir-senior-citizen-fd-rates", provider: "Stable Money" }
   ],
   "jana small finance bank": [
-    { url: "https://www.paisabazaar.com/jana-bank/fixed-deposits/", provider: "PaisaBazaar" }
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/jana-small-finance-bank-fd-rates", provider: "Stable Money" }
   ],
   "utkarsh small finance bank": [
-    { url: "https://www.paisabazaar.com/utkarsh-bank/fixed-deposits/", provider: "PaisaBazaar" }
+    { url: "https://stablemoney.in/fixed-deposit/utkarsh-small-finance-bank", provider: "Stable Money" }
   ],
   "bandhan bank": [
-    { url: "https://www.paisabazaar.com/bandhan-bank/fixed-deposits/", provider: "PaisaBazaar" }
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/bandhan-bank-fd-rates", provider: "Stable Money" }
   ],
   "federal bank": [
-    { url: "https://www.paisabazaar.com/federal-bank/fixed-deposits/", provider: "PaisaBazaar" }
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/federal-bank-fd-rates", provider: "Stable Money" }
   ],
   "city union bank": [
-    { url: "https://www.paisabazaar.com/city-union-bank/fixed-deposits/", provider: "PaisaBazaar" }
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/city-union-bank-senior-citizen-fd-rate", provider: "Stable Money" }
   ],
   "dhanlaxmi bank": [
-    { url: "https://www.paisabazaar.com/dhanlaxmi-bank/fixed-deposits/", provider: "PaisaBazaar" }
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/dhanlaxmi-bank-senior-citizen-fd-rate", provider: "Stable Money" }
   ],
   "tamilnad mercantile bank": [
-    { url: "https://www.paisabazaar.com/tamilnad-mercantile-bank/fixed-deposits/", provider: "PaisaBazaar" }
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/tamilnad-mercantile-bank-senior-citizen-fd-rate", provider: "Stable Money" }
+  ],
+  "karnataka bank": [
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/karnataka-bank-senior-citizen-fd-rate", provider: "Stable Money" }
+  ],
+  "uco bank": [
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/uco-bank-senior-citizen-fd-rates", provider: "Stable Money" }
   ],
   "south indian bank": [
-    { url: "https://www.paisabazaar.com/south-indian-bank/fixed-deposits/", provider: "PaisaBazaar" }
+    { url: "https://stablemoney.in/fixed-deposit/south-indian-bank", provider: "Stable Money" }
   ],
   "nainital bank": [
-    { url: "https://www.paisabazaar.com/fixed-deposit/nainital-bank-fd-rates/", provider: "PaisaBazaar" }
+    { url: "https://stablemoney.in/fixed-deposit-interest-rates/nainital-bank-senior-citizen-fd-rate", provider: "Stable Money" }
   ]
 };
 
@@ -732,7 +724,7 @@ async function extractLiveSlabsForSingleBank(bankName, bankObj, options = {}) {
     }
   }
 
-  // Tier 3 (Last-resort fallback): PaisaBazaar / ET Money ONLY when official bank portals failed
+  // Tier 3 (Last-resort fallback): ET Money / Stable Money ONLY when official bank portals failed
   if (slabs.length < 3 && !options.officialOnly) {
     for (const agg of getAggregatorBankUrls(targetBankName)) {
       const page = await fetchHtmlAndText(agg.url, { timeoutMs, includeScriptData: false });
