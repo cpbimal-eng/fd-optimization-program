@@ -59,8 +59,8 @@ const RATING_BASE_SCORES = {
   "CRISIL BBB": 34
 };
 const REQUEST_TIMEOUT_MS = 15000;
-const PLAYWRIGHT_TIMEOUT_MS = 16000;
-const GEMINI_TIMEOUT_MS = 18000;
+const PLAYWRIGHT_TIMEOUT_MS = 20000;
+const GEMINI_TIMEOUT_MS = 45000;
 const CONCURRENCY = 8;
 const RBI_DIRECTORY_URL = "https://www.rbi.org.in/commonperson/english/scripts/banksinindia.aspx";
 const SEARCH_DELAY_MS = 2000;
@@ -174,7 +174,7 @@ async function fetchWithPlaywright(url) {
     if (status >= 400) {
       return { ok: false, status, text: "", finalUrl: page.url() };
     }
-    await page.waitForLoadState("networkidle", { timeout: 6000 }).catch(() => {});
+    await page.waitForLoadState("networkidle", { timeout: 9000 }).catch(() => {});
     // Scroll & expand interactive FD rate / senior citizen tabs if rendered in SPA
     await page.evaluate(() => {
       try {
@@ -188,7 +188,7 @@ async function fetchWithPlaywright(url) {
         });
       } catch {}
     }).catch(() => {});
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(2500);
     const currentUrl = page.url();
     if (isBadRedirectUrl(currentUrl)) {
       return { ok: false, status: 404, text: "", rawHtml: "", finalUrl: currentUrl, error: "soft-404 redirect" };
@@ -1188,10 +1188,10 @@ async function main() {
   // Tier 3: Batched Gemini + Google Search Grounding strictly on official bank portals (.bank.in / official domains)
   const afterTier2Targets = results.filter(r => r.needsFallback || r.bankRef.last_verified !== nowIso);
   if (apiKey && afterTier2Targets.length > 0 && !geminiQuotaExhausted && hasTimeBudget()) {
-    for (let i = 0; i < afterTier2Targets.length; i += 10) {
+    for (let i = 0; i < afterTier2Targets.length; i += 5) {
       if (geminiQuotaExhausted || !hasTimeBudget()) break;
       if (i > 0) await sleep(SEARCH_DELAY_MS);
-      const batch = afterTier2Targets.slice(i, i + 10);
+      const batch = afterTier2Targets.slice(i, i + 5);
       try {
         const parsedList = await batchSearchWithGemini(batch.map(x => x.bankRef), apiKey);
         if (Array.isArray(parsedList)) {

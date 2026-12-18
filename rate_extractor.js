@@ -84,7 +84,7 @@ const OFFICIAL_BANK_URL_ALIASES = {
     "https://www.canarabank.bank.in/pages/interest-rates"
   ],
   "bank of baroda": [
-    "https://www.bankofbaroda.bank.in/interest-rate-and-service-charges/deposits-interest-rates",
+    "https://bankofbaroda.bank.in/interest-rate-and-service-charges/deposits-interest-rates",
     "https://www.bankofbaroda.in/interest-rate-and-service-charges/deposits-interest-rates"
   ],
   "bank of india": [
@@ -118,6 +118,7 @@ const OFFICIAL_BANK_URL_ALIASES = {
     "https://www.esaf.bank.in/"
   ],
   "shivalik small finance bank": [
+    "https://shivalik.bank.in/service/deposits/fixed-deposits",
     "https://shivalik.bank.in/"
   ],
   "capital small finance bank": [
@@ -135,8 +136,8 @@ const OFFICIAL_BANK_URL_ALIASES = {
     "https://www.jkbank.com/deposits/fixed-deposits-scheme"
   ],
   "unity small finance bank": [
-    "https://theunitybank.co.in/",
-    "https://theunitybank.com/interest-rate.html"
+    "https://unity.bank.in/interest-rate.html",
+    "https://unity.bank.in/"
   ]
 };
 
