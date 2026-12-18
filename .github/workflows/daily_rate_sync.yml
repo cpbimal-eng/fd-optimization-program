@@ -2,10 +2,14 @@ name: Daily RBI Top-30 Bank Rate & Performance Recalibration
 
 on:
   schedule:
-    # Primary: 07:53 AM IST daily (02:23 UTC) — off-peak GitHub Actions window on an odd minute
+    # Primary: 01:47 AM IST daily (20:17 UTC) — ultra-quiet off-peak GitHub Actions window
+    - cron: '17 20 * * *'
+    # Catch-up 1: 07:53 AM IST daily (02:23 UTC) — runs only unverified banks (exits in 2s if 30/30 already synced)
     - cron: '23 2 * * *'
-    # Catch-up retry: 11:11 AM IST daily (05:41 UTC) — retries only banks not yet verified today
+    # Catch-up 2: 11:11 AM IST daily (05:41 UTC) — mid-day catch-up safety window
     - cron: '41 5 * * *'
+    # Catch-up 3: 03:43 PM IST daily (10:13 UTC) — afternoon safety window if GitHub cron lagged
+    - cron: '13 10 * * *'
   workflow_dispatch:
   push:
     branches:
@@ -61,7 +65,7 @@ jobs:
           NOTIFY_EMAIL: ${{ secrets.NOTIFY_EMAIL || 'cpbimal@gmail.com' }}
           NODE_PATH: /tmp/pw/node_modules
           PLAYWRIGHT_BROWSERS_PATH: /tmp/pw-browsers
-          CATCHUP_ONLY: ${{ github.event.schedule == '41 5 * * *' && 'true' || 'false' }}
+          CATCHUP_ONLY: ${{ (github.event.schedule == '23 2 * * *' || github.event.schedule == '41 5 * * *' || github.event.schedule == '13 10 * * *') && 'true' || 'false' }}
         run: node daily_bank_sync.js
 
       - name: 🚀 Commit Updated Bank Data & Rebuild GitHub Pages
@@ -70,7 +74,7 @@ jobs:
         run: |
           git config --local user.email "action@github.com"
           git config --local user.name "RBI Daily Auto-Sync Bot"
-          git add banks_data.js banks_pool.json
+          git add banks_data.js banks_pool.json index.html
           if ! git diff --staged --quiet; then
             git commit -m "Automated 2:00 AM RBI Top-30 Rate & Performance Refresh [skip ci]"
             git pull --rebase origin main || true

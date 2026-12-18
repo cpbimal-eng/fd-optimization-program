@@ -48,6 +48,95 @@ const OFFICIAL_BANK_URL_ALIASES = {
   ],
   "ujjivan small finance bank": [
     "https://www.ujjivansfb.bank.in/interest-rates"
+  ],
+  "axis bank": [
+    "https://www.axis.bank.in/",
+    "https://www.axis.bank.in/retail/fixed-deposit-rates"
+  ],
+  "dcb bank": [
+    "https://www.dcb.bank.in/rates/fixed-deposit-interest-rate"
+  ],
+  "rbl bank": [
+    "https://www.rbl.bank.in/interest-rates",
+    "https://www.rblbank.com/interest-rates/fixed-deposit-rates"
+  ],
+  "yes bank": [
+    "https://www.yes.bank.in/personal-banking/fixed-deposit/fd-interest-rates",
+    "https://www.yes.bank.in/"
+  ],
+  "tamilnad mercantile bank": [
+    "https://www.tmb.bank.in/personal/deposits/tmb-basic-fixed-deposit-account"
+  ],
+  "karur vysya bank": [
+    "https://www.kvb.bank.in/interest-rates/"
+  ],
+  "punjab national bank": [
+    "https://pnb.bank.in/Interest-Rates-Deposit.html"
+  ],
+  "central bank of india": [
+    "https://centralbank.bank.in/en/time-deposits"
+  ],
+  "indian overseas bank": [
+    "https://www.iob.bank.in/",
+    "https://www.iob.in/Deposit_Interest_Rates"
+  ],
+  "canara bank": [
+    "https://www.canarabank.bank.in/pages/interest-rates"
+  ],
+  "bank of baroda": [
+    "https://www.bankofbaroda.bank.in/interest-rate-and-service-charges/deposits-interest-rates",
+    "https://www.bankofbaroda.in/interest-rate-and-service-charges/deposits-interest-rates"
+  ],
+  "bank of india": [
+    "https://www.bankofindia.bank.in/",
+    "https://www.bankofindia.co.in/deposit-interest-rates"
+  ],
+  "uco bank": [
+    "https://www.uco.bank.in/",
+    "https://www.ucobank.com/english/interest-rate-deposit.aspx"
+  ],
+  "punjab & sind bank": [
+    "https://punjabandsind.bank.in/",
+    "https://punjabandsindbank.co.in/content/interestrates"
+  ],
+  "bank of maharashtra": [
+    "https://bankofmaharashtra.bank.in/",
+    "https://bankofmaharashtra.in/deposit-interest-rates"
+  ],
+  "idbi bank": [
+    "https://www.idbi.bank.in/",
+    "https://www.idbibank.in/interest-rates.asp"
+  ],
+  "equitas small finance bank": [
+    "https://equitas.bank.in/",
+    "https://www.equitasbank.com/fixed-deposit-interest-rates"
+  ],
+  "jana small finance bank": [
+    "https://www.jana.bank.in/deposits/regular-fixed-deposit"
+  ],
+  "esaf small finance bank": [
+    "https://www.esaf.bank.in/"
+  ],
+  "shivalik small finance bank": [
+    "https://shivalik.bank.in/"
+  ],
+  "capital small finance bank": [
+    "https://www.capital.bank.in/home/accounts/terms-deposit/cumulative-deposit",
+    "https://www.capital.bank.in/interest-rates"
+  ],
+  "karnataka bank": [
+    "https://karnatakabank.com/personal/term-deposits/fixed-deposit"
+  ],
+  "dhanlaxmi bank": [
+    "https://www.dhan.bank.in/interest-rates/",
+    "https://www.dhanbank.com/interest-rates/"
+  ],
+  "jammu & kashmir bank": [
+    "https://www.jkbank.com/deposits/fixed-deposits-scheme"
+  ],
+  "unity small finance bank": [
+    "https://theunitybank.co.in/",
+    "https://theunitybank.com/interest-rate.html"
   ]
 };
 
@@ -55,22 +144,33 @@ function stripHtml(html) {
   return String(html || "")
     .replace(/<script[\s\S]*?<\/script>/gi, " ")
     .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<\/tr>/gi, "\n")
+    .replace(/<\/(?:td|th|li|p|div|h[1-6])>/gi, " | ")
     .replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;/gi, " ")
+    .replace(/&nbsp;|&#160;/gi, " ")
     .replace(/&amp;/gi, "&")
-    .replace(/\s+/g, " ")
+    .replace(/[ \t]+/g, " ")
+    .replace(/\n\s+/g, "\n")
     .trim();
 }
 
-function isChallengeOrErrorPage(text) {
+function isBadRedirectUrl(url) {
+  return /\/(?:sitemap|page[-_ ]?not[-_ ]?found|404|not[-_ ]?found|error)(?:[.?#/]|$)/i.test(String(url || ""));
+}
+
+function isChallengeOrErrorPage(text, finalUrl = "") {
+  if (isBadRedirectUrl(finalUrl)) return true;
   const full = String(text || "");
   const head = full.slice(0, 2000);
   if (/perfdrive|radware|botmanager|verify you are human|just a moment|checking your browser/i.test(head)) {
     return true;
   }
+  if (/page not found|404 not found|sorry, the page you.*looking for/i.test(head)) {
+    return true;
+  }
   const hasFdKeyword = /fixed deposit|term deposit|interest rate|senior citizen|deposit scheme/i.test(full);
   if (full.length < 2500 && !hasFdKeyword) {
-    return /access denied|request blocked|403 forbidden|404 not found|page not found|enable javascript/i.test(head);
+    return /access denied|request blocked|403 forbidden|enable javascript/i.test(head);
   }
   return false;
 }
@@ -79,25 +179,59 @@ function hasRateSignal(text) {
   return /\b([3-9](?:\.\d{1,2})?|10(?:\.\d{1,2})?)\s*%/.test(String(text || ""));
 }
 
-function isUsableRateText(text) {
+function isUsableRateText(text, rawHtml = "", finalUrl = "") {
+  if (isBadRedirectUrl(finalUrl)) return false;
+  if (rawHtml && extractTenureSlabsFromHtmlOrText(rawHtml).length >= 3) {
+    return true;
+  }
   return (
     typeof text === "string" &&
-    text.length >= 300 &&
-    !isChallengeOrErrorPage(text) &&
+    text.length >= 250 &&
+    !isChallengeOrErrorPage(text, finalUrl) &&
     hasRateSignal(text)
   );
 }
 
 function extractRelevantFdText(rawText, maxLen = 40000, focusRegex = null) {
-  const clean = String(rawText || "").replace(/\s+/g, " ").trim();
+  const clean = String(rawText || "").replace(/[ \t]+/g, " ").trim();
   if (clean.length <= maxLen) return clean;
-  const pattern = focusRegex || /fixed deposit|term deposit|domestic term|retail.*deposit|interest rate.*p\.a\.|senior citizen/i;
-  const match = clean.match(pattern);
-  if (!match || typeof match.index !== "number") {
+  if (focusRegex) {
+    const match = clean.match(focusRegex);
+    if (match && typeof match.index === "number") {
+      const start = Math.max(0, match.index - 2500);
+      return clean.slice(start, start + maxLen);
+    }
+  }
+  // Pick the densest window of FD tenure/interest-rate percentages so nav menus never crowd out rate tables
+  const pctRe = /\b(?:[3-9]\.\d{1,2}|10(?:\.\d{1,2})?)\s*%/g;
+  const pctPositions = [];
+  let pm;
+  while ((pm = pctRe.exec(clean)) !== null) {
+    pctPositions.push(pm.index);
+  }
+  if (pctPositions.length === 0) {
     return clean.slice(0, maxLen);
   }
-  const start = Math.max(0, match.index - 2500);
-  return clean.slice(start, start + maxLen);
+  let bestStart = Math.max(0, pctPositions[0] - 3000);
+  let bestScore = -1;
+  const halfStep = Math.floor(maxLen / 2);
+  for (let idx = 0; idx < pctPositions.length; idx += Math.max(1, Math.floor(pctPositions.length / 25))) {
+    const winStart = Math.max(0, Math.min(clean.length - maxLen, pctPositions[idx] - 4000));
+    const winEnd = winStart + maxLen;
+    let score = 0;
+    for (const pos of pctPositions) {
+      if (pos >= winStart && pos <= winEnd) score += 1;
+    }
+    const slice = clean.slice(winStart, Math.min(winEnd, winStart + halfStep));
+    if (/fixed deposit|term deposit|domestic.*deposit|senior citizen|tenure/i.test(slice)) {
+      score += 10;
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      bestStart = winStart;
+    }
+  }
+  return clean.slice(bestStart, bestStart + maxLen);
 }
 
 function getCandidateBankUrls(primaryUrl, bankName = "") {
@@ -125,6 +259,44 @@ function getCandidateBankUrls(primaryUrl, bankName = "") {
   return [...new Set(urls)];
 }
 
+async function discoverFdUrlsFromOrigin(baseUrl, timeoutMs = 6000) {
+  if (!baseUrl) return [];
+  let origin;
+  try {
+    origin = new URL(baseUrl).origin;
+  } catch {
+    return [];
+  }
+  const page = await fetchHtmlAndText(origin + "/", { timeoutMs, maxLen: 250000 });
+  if (!page.ok || !page.rawHtml) return [];
+
+  const scored = [];
+  const linkRe = /<a[^>]+href=["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+  let m;
+  while ((m = linkRe.exec(page.rawHtml)) !== null) {
+    const hrefRaw = String(m[1] || "").trim();
+    if (!hrefRaw || /^(?:javascript:|mailto:|tel:)/i.test(hrefRaw) || /\.(?:css|js|png|jpg|jpeg|svg|woff|pdf)$/i.test(hrefRaw)) continue;
+    const anchorText = m[2].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+    const combo = `${hrefRaw} ${anchorText}`.toLowerCase();
+    let score = 0;
+    if (/fixed[- ]deposit.*(?:interest|rate)|interest[- ]rate.*fixed|fd[- ]interest|term[- ]deposit.*rate|domestic.*deposit.*rate/i.test(combo)) score += 10;
+    else if (/interest[- ]rates?|deposit[- ]rates?|time[- ]deposit|term[- ]deposit|fixed[- ]deposit/i.test(combo)) score += 5;
+    if (/nre|fcnr|bulk|recurring|rd-|locker|apply/i.test(combo)) score -= 6;
+    if (score <= 0) continue;
+
+    try {
+      const resolved = new URL(hrefRaw, page.finalUrl || origin).toString();
+      if (new URL(resolved).origin === origin && !isBadRedirectUrl(resolved)) {
+        scored.push({ url: resolved, score });
+      }
+    } catch {
+      // Ignore malformed relative href
+    }
+  }
+  scored.sort((a, b) => b.score - a.score);
+  return [...new Set(scored.map(s => s.url))].slice(0, 4);
+}
+
 async function fetchHtmlAndText(url, options = {}) {
   if (!url) return { ok: false, status: 0, text: "", rawHtml: "" };
   const timeoutMs = options.timeoutMs || DEFAULT_FETCH_TIMEOUT_MS;
@@ -149,6 +321,10 @@ async function fetchHtmlAndText(url, options = {}) {
       }
     });
     if (!res.ok) return { ok: false, status: res.status, text: "", rawHtml: "" };
+    const finalUrl = res.url || url;
+    if (isBadRedirectUrl(finalUrl)) {
+      return { ok: false, status: 404, finalUrl, text: "", rawHtml: "", error: "soft-404 redirect" };
+    }
     const html = await res.text();
     let combined = stripHtml(html);
     if (includeScriptData) {
@@ -168,7 +344,7 @@ async function fetchHtmlAndText(url, options = {}) {
     return {
       ok: true,
       status: res.status,
-      finalUrl: res.url || url,
+      finalUrl,
       text,
       rawHtml: html
     };
@@ -254,19 +430,31 @@ async function extractLiveSlabsForSingleBank(bankName, bankObj, options = {}) {
   let source = "";
   let sourceUrl = "";
 
-  // Tier 1: Official bank portal(s) only (including .bank.in aliases; never third-party aggregators)
+  // Tier 1: Official bank portal(s) only (including .bank.in aliases + self-healing origin discovery; never aggregators)
   const targetBankName = (bankObj && bankObj.name) || bankName;
   const candidateUrls = getCandidateBankUrls(bankObj && bankObj.rate_url, targetBankName);
-  for (const url of candidateUrls) {
-    const page = await fetchHtmlAndText(url, { timeoutMs, includeScriptData: true });
-    if (page.ok && !isChallengeOrErrorPage(page.text)) {
-      const parsed = extractTenureSlabsFromHtmlOrText(page.rawHtml || page.text, bankObj);
-      if (parsed.length > 0) {
-        slabs = mergeSlabList([...slabs, ...parsed]);
-        source = "Live Bank Website";
-        sourceUrl = page.finalUrl || url;
-        if (hasCompleteTenureCoverage(slabs)) break;
+  const tryPortalUrlList = async (urlList) => {
+    for (const url of urlList) {
+      const page = await fetchHtmlAndText(url, { timeoutMs, includeScriptData: true });
+      if (page.ok && !isChallengeOrErrorPage(page.text, page.finalUrl)) {
+        const parsed = extractTenureSlabsFromHtmlOrText(page.rawHtml || page.text, bankObj);
+        if (parsed.length > 0) {
+          slabs = mergeSlabList([...slabs, ...parsed]);
+          source = "Live Bank Website";
+          sourceUrl = page.finalUrl || url;
+          if (hasCompleteTenureCoverage(slabs)) return true;
+        }
       }
+    }
+    return false;
+  };
+
+  const completeDirect = await tryPortalUrlList(candidateUrls);
+  if (!completeDirect && candidateUrls.length > 0 && !options.skipDiscovery) {
+    const discoveredUrls = await discoverFdUrlsFromOrigin(candidateUrls[0], Math.min(timeoutMs, 5000));
+    const unseenDiscovered = discoveredUrls.filter(u => !candidateUrls.includes(u)).slice(0, 2);
+    if (unseenDiscovered.length > 0) {
+      await tryPortalUrlList(unseenDiscovered);
     }
   }
 
@@ -442,6 +630,8 @@ module.exports = {
   isUsableRateText,
   extractRelevantFdText,
   getCandidateBankUrls,
+  discoverFdUrlsFromOrigin,
+  isBadRedirectUrl,
   fetchHtmlAndText,
   loadSyncedBankCatalog,
   findCatalogBankRecord,

@@ -30,6 +30,8 @@ const {
   isUsableRateText,
   extractRelevantFdText,
   getCandidateBankUrls,
+  discoverFdUrlsFromOrigin,
+  isBadRedirectUrl,
   fetchHtmlAndText,
   extractLiveSlabsForSingleBank
 } = require("./rate_extractor");
@@ -80,6 +82,7 @@ function clearSyncCaches() {
   discoveredModelsPromise = null;
   geminiQuotaExhausted = false;
   geminiConsecutive429 = 0;
+  exhaustedGeminiModels.clear();
   try {
     delete require.cache[require.resolve(BANKS_PATH)];
   } catch {
@@ -172,16 +175,33 @@ async function fetchWithPlaywright(url) {
       return { ok: false, status, text: "", finalUrl: page.url() };
     }
     await page.waitForLoadState("networkidle", { timeout: 6000 }).catch(() => {});
+    // Scroll & expand interactive FD rate / senior citizen tabs if rendered in SPA
+    await page.evaluate(() => {
+      try {
+        window.scrollBy(0, 600);
+        const triggers = [...document.querySelectorAll("button, [role='tab'], a, summary")];
+        triggers.slice(0, 80).forEach(el => {
+          const txt = (el.textContent || "").trim();
+          if (/^(?:domestic.*fixed.*deposit|retail.*term.*deposit|senior citizen|below.*3\s*cr|view.*rates?)$/i.test(txt)) {
+            el.click();
+          }
+        });
+      } catch {}
+    }).catch(() => {});
     await page.waitForTimeout(1500);
+    const currentUrl = page.url();
+    if (isBadRedirectUrl(currentUrl)) {
+      return { ok: false, status: 404, text: "", rawHtml: "", finalUrl: currentUrl, error: "soft-404 redirect" };
+    }
     const pageSnap = await page.evaluate(() => ({
       text: document.body ? document.body.innerText : "",
       html: document.body ? document.body.innerHTML : ""
     }));
     const text = extractRelevantFdText(pageSnap.text, MAX_TEXT_LEN);
-    if (!isUsableRateText(text)) {
-      return { ok: false, status, text: "", rawHtml: "", finalUrl: page.url(), error: "challenge or no rates" };
+    if (!isUsableRateText(text, pageSnap.html, currentUrl)) {
+      return { ok: false, status, text: "", rawHtml: "", finalUrl: currentUrl, error: "challenge or no rates" };
     }
-    return { ok: true, status: status || 200, text, rawHtml: pageSnap.html, finalUrl: page.url() };
+    return { ok: true, status: status || 200, text, rawHtml: pageSnap.html, finalUrl: currentUrl };
   } catch (err) {
     return { ok: false, status: 0, text: "", error: err.message };
   } finally {
@@ -276,6 +296,7 @@ function parseJsonPayload(raw) {
 
 let geminiQuotaExhausted = false;
 let geminiConsecutive429 = 0;
+const exhaustedGeminiModels = new Set();
 
 function getIstDateKey(isoStr) {
   if (!isoStr) return "";
@@ -295,9 +316,14 @@ function getIstDateKey(isoStr) {
 
 async function callGeminiRaw(apiKey, body, retries = 1) {
   if (geminiQuotaExhausted) {
-    throw new Error("Gemini daily quota exhausted — skipping redundant AI calls");
+    throw new Error("Gemini daily quota exhausted across all available models");
   }
-  const models = (await getCandidateModels(apiKey)).slice(0, 2);
+  const allModels = await getCandidateModels(apiKey);
+  const models = allModels.filter(m => !exhaustedGeminiModels.has(m));
+  if (models.length === 0) {
+    geminiQuotaExhausted = true;
+    throw new Error("Gemini daily quota exhausted across all available models");
+  }
   let lastError = "No Gemini models available";
 
   for (const model of models) {
@@ -322,27 +348,29 @@ async function callGeminiRaw(apiKey, body, retries = 1) {
         const errText = await res.text().catch(() => "");
         lastError = `Gemini HTTP ${res.status} (${model}): ${errText.replace(/\s+/g, " ").slice(0, 120)}`;
         if (res.status === 404 || res.status === 400) {
+          exhaustedGeminiModels.add(model);
           break; // Try next Flash model
         }
         if (res.status === 429) {
           geminiConsecutive429++;
-          if (/quota|exhausted|limit:\s*0|per_day/i.test(errText) || geminiConsecutive429 >= 4) {
-            geminiQuotaExhausted = true;
-            throw new Error(lastError);
+          if (/quota|exhausted|limit:\s*0|per_day/i.test(errText) || attempt >= retries) {
+            exhaustedGeminiModels.add(model);
+            break; // Switch to next model with its own quota bucket!
           }
-        }
-        if ((res.status === 429 || res.status === 503) && attempt < retries) {
           const retryAfterSec = parseInt(res.headers.get("retry-after") || "0", 10);
-          const waitMs = Math.min(Math.max(retryAfterSec * 1000, 3000 * Math.pow(2, attempt)), 10000);
+          const waitMs = Math.min(Math.max(retryAfterSec * 1000, 2500 * Math.pow(2, attempt)), 6000);
           await sleep(waitMs);
+          continue;
+        }
+        if (res.status === 503 && attempt < retries) {
+          await sleep(2500);
           continue;
         }
         break;
       } catch (err) {
         lastError = `${model}: ${err.message}`;
-        if (geminiQuotaExhausted) throw err;
         if (attempt < retries) {
-          await sleep(2000 * (attempt + 1));
+          await sleep(1500 * (attempt + 1));
           continue;
         }
         break;
@@ -352,20 +380,23 @@ async function callGeminiRaw(apiKey, body, retries = 1) {
     }
   }
 
+  if (allModels.every(m => exhaustedGeminiModels.has(m))) {
+    geminiQuotaExhausted = true;
+  }
   throw new Error(lastError);
 }
 
-async function callGeminiJson(apiKey, body, retries = 2) {
+async function callGeminiJson(apiKey, body, retries = 1) {
   const raw = await callGeminiRaw(apiKey, body, retries);
   const parsed = parseJsonPayload(raw);
   if (parsed) return parsed;
   if (!raw) return null;
 
-  // Second pass: normalize grounded prose into strict JSON
+  // Second pass ONLY if non-JSON grounded prose was returned
   const normRaw = await callGeminiRaw(apiKey, {
-    contents: [{ parts: [{ text: `Convert the following FD rate response into strict valid JSON matching the exact schema requested (no commentary):\n\n${raw}` }] }],
+    contents: [{ parts: [{ text: `Convert into strict JSON array/object (no text):\n\n${raw.slice(0, 12000)}` }] }],
     generationConfig: { responseMimeType: "application/json", temperature: 0 }
-  }, 1);
+  }, 0);
   return parseJsonPayload(normRaw);
 }
 
@@ -505,24 +536,43 @@ function hasCompleteValidRecord(b) {
   );
 }
 
-function verifyDirectDeterministic(bank, rateText, nowIso, summary, methodPrefix) {
+function verifyDirectDeterministic(bank, rateText, nowIso, summary, methodPrefix, rawHtml = "") {
+  const slabs = extractTenureSlabsFromHtmlOrText(rawHtml || rateText, bank);
+  if (slabs.length >= 3) {
+    bank.tenure_slabs = slabs;
+    const peakSenior = Math.max(...slabs.map(s => s.seniorRate).filter(r => typeof r === "number" && r >= 0.04 && r <= 0.105));
+    const peakGeneral = Math.max(...slabs.map(s => s.generalRate).filter(r => typeof r === "number" && r >= 0.035 && r <= 0.10));
+    if (Number.isFinite(peakSenior) && peakSenior >= 0.045 && peakGeneral <= peakSenior + 0.0001) {
+      if (peakSenior !== bank.senior_rate || peakGeneral !== bank.general_rate) {
+        summary.updated = true;
+      }
+      bank.senior_rate = Number(peakSenior.toFixed(4));
+      bank.general_rate = Number(peakGeneral.toFixed(4));
+      if (!isValidRate(bank.nro_rate)) bank.nro_rate = bank.general_rate;
+      if (!isValidRate(bank.nri_rate)) bank.nri_rate = bank.general_rate;
+    }
+  }
+
   const pctValues = [...String(rateText || "").matchAll(/\b([3-9](?:\.\d{1,2})?|10(?:\.\d{1,2})?)\s*%/g)]
     .map(m => Number((parseFloat(m[1]) / 100).toFixed(4)))
     .filter(isValidRate);
-  if (pctValues.length === 0 || !hasCompleteValidRecord(bank)) return false;
+  if (slabs.length < 3 && (pctValues.length === 0 || !hasCompleteValidRecord(bank))) return false;
 
-  const sortedDesc = [...new Set(pctValues)].sort((a, b) => b - a);
-  if (!sortedDesc.includes(Number(bank.senior_rate.toFixed(4))) && !sortedDesc.includes(Number(bank.general_rate.toFixed(4)))) {
-    const candMax = sortedDesc.find(v => v >= 0.055 && v <= 0.0975);
-    if (candMax && Math.abs(candMax - bank.senior_rate) <= 0.01) {
-      bank.senior_rate = candMax;
-      summary.updated = true;
+  if (slabs.length < 3) {
+    const sortedDesc = [...new Set(pctValues)].sort((a, b) => b - a);
+    if (!sortedDesc.includes(Number(bank.senior_rate.toFixed(4))) && !sortedDesc.includes(Number(bank.general_rate.toFixed(4)))) {
+      const candMax = sortedDesc.find(v => v >= 0.055 && v <= 0.0975);
+      if (candMax && Math.abs(candMax - bank.senior_rate) <= 0.01) {
+        bank.senior_rate = candMax;
+        summary.updated = true;
+      }
     }
   }
   bank.rate_hash = computeRateSignalHash(rateText);
   bank.last_verified = nowIso;
   summary.method = methodPrefix ? `${methodPrefix} (Deterministic)` : summary.method;
   summary.needsFallback = false;
+  summary.needsDirectAi = false;
   delete summary.aiError;
   return true;
 }
@@ -705,18 +755,37 @@ async function fetchWithUrlCandidates(primaryUrl, bankName = "") {
   const candidates = getCandidateBankUrls(primaryUrl, bankName);
   let lastAttempt = { ok: false, status: 0, text: "", error: "no url" };
 
-  for (const url of candidates) {
-    const direct = await fetchPageText(url, null, MAX_TEXT_LEN, true);
-    if (direct.ok && isUsableRateText(direct.text)) {
-      return { page: direct, method: "Direct HTML" };
+  const tryList = async (urlList, usePlaywright = true) => {
+    for (const url of urlList) {
+      const direct = await fetchPageText(url, null, MAX_TEXT_LEN, true);
+      if (direct.ok && isUsableRateText(direct.text, direct.rawHtml, direct.finalUrl)) {
+        return { page: direct, method: "Direct HTML" };
+      }
+      lastAttempt = direct;
+      if (usePlaywright) {
+        const pw = await fetchWithPlaywright(url);
+        if (pw.ok && isUsableRateText(pw.text, pw.rawHtml, pw.finalUrl)) {
+          return { page: pw, method: "Playwright JS" };
+        }
+        if (!lastAttempt.ok && pw.status) lastAttempt.status = pw.status;
+        if (!lastAttempt.error && pw.error) lastAttempt.error = pw.error;
+      }
     }
-    lastAttempt = direct;
-    const pw = await fetchWithPlaywright(url);
-    if (pw.ok && isUsableRateText(pw.text)) {
-      return { page: pw, method: "Playwright JS" };
+    return null;
+  };
+
+  const hit = await tryList(candidates, true);
+  if (hit) return hit;
+
+  // Self-healing homepage link discovery if configured URL(s) returned 404 / soft-404 / no rates
+  const anchorOrigin = candidates[0] || primaryUrl;
+  if (anchorOrigin) {
+    const discovered = await discoverFdUrlsFromOrigin(anchorOrigin, 6000);
+    const unseen = discovered.filter(u => !candidates.includes(u)).slice(0, 2);
+    if (unseen.length > 0) {
+      const discoveredHit = await tryList(unseen, true);
+      if (discoveredHit) return discoveredHit;
     }
-    if (!lastAttempt.ok && pw.status) lastAttempt.status = pw.status;
-    if (!lastAttempt.error && pw.error) lastAttempt.error = pw.error;
   }
 
   return { page: lastAttempt, method: "Unreachable" };
@@ -726,7 +795,7 @@ async function processDirectAndBrowser(bank, nowIso, apiKey) {
   const { page: ratePage, method } = await fetchWithUrlCandidates(bank.rate_url, bank.name);
 
   if (method !== "Unreachable" && ratePage.ok) {
-    if (ratePage.finalUrl && /^https?:\/\//i.test(ratePage.finalUrl)) {
+    if (ratePage.finalUrl && /^https?:\/\//i.test(ratePage.finalUrl) && !isBadRedirectUrl(ratePage.finalUrl)) {
       bank.rate_url = ratePage.finalUrl;
       bank.tenure_url = ratePage.finalUrl;
     }
@@ -743,7 +812,7 @@ async function processDirectAndBrowser(bank, nowIso, apiKey) {
     const penaltyFocus = /premature withdrawal|premature closure|pre-closure|penal interest|without charging penalty|early withdrawal/i;
     for (const pUrl of getCandidateBankUrls(bank.penalty_url)) {
       const directPenalty = await fetchPageText(pUrl, penaltyFocus);
-      if (directPenalty.ok && !isChallengeOrErrorPage(directPenalty.text) && directPenalty.text.length >= 200) {
+      if (directPenalty.ok && !isChallengeOrErrorPage(directPenalty.text, directPenalty.finalUrl) && directPenalty.text.length >= 200) {
         penaltyPage = directPenalty;
         penaltyOk = true;
         break;
@@ -769,13 +838,18 @@ async function processDirectAndBrowser(bank, nowIso, apiKey) {
 
   if (method !== "Unreachable") {
     const liveHash = computeRateSignalHash(ratePage.text);
-    if (bank.rate_hash && bank.rate_hash === liveHash && hasCompleteValidRecord(bank)) {
+    // Zero-Gemini path: verify deterministically right away when hash matches OR official HTML table parsed >= 3 retail slabs!
+    if (hasCompleteValidRecord(bank) && bank.rate_hash && bank.rate_hash === liveHash) {
       bank.last_verified = nowIso;
       summary.method = `${method} (Unchanged)`;
       summary.needsFallback = false;
+      summary.needsDirectAi = false;
+    } else if (bank._slabsVerifiedThisRun && verifyDirectDeterministic(bank, ratePage.text, nowIso, summary, method, ratePage.rawHtml || "")) {
+      // Verified directly from official HTML rate table without spending Gemini quota
     } else {
       summary.liveHash = liveHash;
       summary.rateText = ratePage.text;
+      summary.rawHtml = ratePage.rawHtml || "";
       summary.penaltyText = penaltyPage.text || "";
       summary.needsDirectAi = true;
       summary.needsFallback = true;
@@ -1075,7 +1149,7 @@ async function main() {
         // Deterministic fallback for any reachable live page missed by AI or when Gemini hits rate limits
         for (const item of batch) {
           if (item.bankRef.last_verified !== nowIso) {
-            verifyDirectDeterministic(item.bankRef, item.rateText, nowIso, item, item.method);
+            verifyDirectDeterministic(item.bankRef, item.rateText, nowIso, item, item.method, item.rawHtml || "");
           }
         }
       }
@@ -1114,10 +1188,10 @@ async function main() {
   // Tier 3: Batched Gemini + Google Search Grounding strictly on official bank portals (.bank.in / official domains)
   const afterTier2Targets = results.filter(r => r.needsFallback || r.bankRef.last_verified !== nowIso);
   if (apiKey && afterTier2Targets.length > 0 && !geminiQuotaExhausted && hasTimeBudget()) {
-    for (let i = 0; i < afterTier2Targets.length; i += 8) {
+    for (let i = 0; i < afterTier2Targets.length; i += 10) {
       if (geminiQuotaExhausted || !hasTimeBudget()) break;
       if (i > 0) await sleep(SEARCH_DELAY_MS);
-      const batch = afterTier2Targets.slice(i, i + 8);
+      const batch = afterTier2Targets.slice(i, i + 10);
       try {
         const parsedList = await batchSearchWithGemini(batch.map(x => x.bankRef), apiKey);
         if (Array.isArray(parsedList)) {
@@ -1137,8 +1211,8 @@ async function main() {
       }
     }
 
-    // Tier 4b: Bounded individual retry (max 8 stragglers) only when quota & time budget remain
-    const stragglers = results.filter(r => r.needsFallback || r.bankRef.last_verified !== nowIso).slice(0, 8);
+    // Tier 3b: Bounded individual retry (max 4 stragglers) only when quota & time budget remain
+    const stragglers = results.filter(r => r.needsFallback || r.bankRef.last_verified !== nowIso).slice(0, 4);
     for (let i = 0; i < stragglers.length; i++) {
       if (geminiQuotaExhausted || !hasTimeBudget()) break;
       if (i > 0) await sleep(SEARCH_DELAY_MS);
@@ -1211,6 +1285,20 @@ async function main() {
     ``
   ].join("\n");
   fs.writeFileSync(BANKS_PATH, output, "utf8");
+
+  try {
+    const indexPath = path.join(__dirname, "index.html");
+    if (fs.existsSync(indexPath)) {
+      const stamp = nowIso.replace(/[-:T]/g, "").slice(0, 12);
+      const htmlRaw = fs.readFileSync(indexPath, "utf8");
+      const htmlNext = htmlRaw
+        .replace(/(<meta\s+name=["']app-build["']\s+content=["'])[^"']+(["'])/i, `$1${stamp}$2`)
+        .replace(/(src=["']banks_data\.js\?v=)[^"']+(["'])/i, `$1${stamp}$2`);
+      if (htmlNext !== htmlRaw) fs.writeFileSync(indexPath, htmlNext, "utf8");
+    }
+  } catch {
+    // Non-fatal if index.html update fails
+  }
 
   const directCount = results.filter(r => String(r.method).startsWith("Direct HTML")).length;
   const playwrightCount = results.filter(r => String(r.method).startsWith("Playwright JS")).length;
