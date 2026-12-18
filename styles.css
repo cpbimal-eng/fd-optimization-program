@@ -3695,11 +3695,14 @@ table.rep-just-table tbody tr:nth-child(even) {
 @media (min-width: 768px) {
   .modal-content.bank-rates-modal-content {
     height: auto;
-    max-height: 92vh;
+    max-height: 95vh;
   }
   .bank-rates-table-wrap {
     flex: 0 1 auto;
-    max-height: calc(92vh - 205px);
+    max-height: calc(95vh - 180px);
+  }
+  table.bank-rates-table tbody td {
+    padding: 7px 10px;
   }
 }
 

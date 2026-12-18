@@ -17,6 +17,7 @@ const path = require("path");
 const { sendDailySyncNotificationEmail } = require("./email_notifier");
 const {
   normalizeRateDecimal,
+  extractSlabsFromHtmlTables,
   extractTenureSlabsFromHtmlOrText,
   mergeSlabList,
   hasCompleteTenureCoverage
@@ -1253,14 +1254,15 @@ async function main() {
   const banks = sortTargetsByStalenessPriority(registry.banks, prevTop30Names, todayIstKey);
 
   const apiKey = process.env.GEMINI_API_KEY || "";
-  // Clear legacy PaisaBazaar/ET Money tags and force refresh on any aggregator bank missing aggregator_updated_at
+  // Clear legacy PaisaBazaar/ET Money tags and force refresh on any aggregator bank so fixed HTML-table parser + dates re-verify
   banks.forEach(b => {
     if (/paisabazaar|et\s*money|etmoney/i.test(String(b.rate_source || ""))) {
       b.rate_source = "";
       b.last_verified = "";
       delete b.aggregator_updated_at;
-    } else if (/aggregator/i.test(String(b.rate_source || "")) && !b.aggregator_updated_at) {
+    } else if (/aggregator/i.test(String(b.rate_source || "")) && (!b.aggregator_updated_at || String(b.aggregator_updated_at) === "2026-10-22")) {
       b.last_verified = "";
+      delete b.aggregator_updated_at;
     }
   });
   if (apiKey) await getCandidateModels(apiKey);
@@ -1444,12 +1446,12 @@ async function main() {
         for (const agg of aggUrls) {
           let page = await fetchPageText(agg.url, null, MAX_TEXT_LEN, false);
           let slabs = (page.ok && !isChallengeOrErrorPage(page.text, page.finalUrl))
-            ? extractTenureSlabsFromHtmlOrText(page.rawHtml || page.text, bank)
+            ? extractSlabsFromHtmlTables(page.rawHtml || "")
             : [];
           if (slabs.length < 3) {
             const pwPage = await fetchWithPlaywright(agg.url);
             if (pwPage.ok && !isChallengeOrErrorPage(pwPage.text, pwPage.finalUrl)) {
-              const pwSlabs = extractTenureSlabsFromHtmlOrText(pwPage.rawHtml || pwPage.text, bank);
+              const pwSlabs = extractSlabsFromHtmlTables(pwPage.rawHtml || "");
               if (pwSlabs.length >= 3) {
                 page = pwPage;
                 slabs = pwSlabs;

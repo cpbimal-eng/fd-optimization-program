@@ -67,6 +67,7 @@
 
   function parseTenureRange(rawText) {
     const rawDecoded = decodeBasicHtmlEntities(rawText);
+    if (/^\d+(?:\.\d+)?\s*%/.test(rawDecoded.trim())) return null;
     const parenMatches = [...rawDecoded.matchAll(/\(([^)]+)\)/g)].map(m => m[1]);
     let clean = rawDecoded
       .replace(/\([^)]*\)/g, " ")
@@ -284,7 +285,18 @@
       if (rows.length < 2) continue;
 
       const firstCell = (rows[0][0] || "").trim().toLowerCase();
-      if (/^(?:bank|bank\s*name|name|institution|lender|company|nbfc)$/i.test(firstCell)) {
+      if (/^(?:bank|bank\s*name|name\s+of\s+(?:the\s+)?bank|banks|institution|lender|company|nbfc)$/i.test(firstCell)) {
+        continue;
+      }
+      // Reject multi-bank comparison tables whose first column lists multiple competitor banks/NBFCs
+      const compBankNames = new Set();
+      for (let ri = 1; ri < Math.min(rows.length, 10); ri++) {
+        const c0 = String(rows[ri][0] || "").replace(/\s+/g, " ").trim();
+        if (c0 && !parseTenureRange(c0) && /\b(?:bank|small\s+finance|sfb|finance|nbfc)\b/i.test(c0)) {
+          compBankNames.add(c0.toLowerCase());
+        }
+      }
+      if (compBankNames.size >= 2) {
         continue;
       }
 
@@ -700,6 +712,7 @@
     decodeBasicHtmlEntities,
     parseDurationExprToDays,
     parseTenureRange,
+    extractSlabsFromHtmlTables,
     extractTenureSlabsFromHtmlOrText,
     mergeSlabList,
     hasCompleteTenureCoverage,

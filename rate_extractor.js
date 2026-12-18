@@ -2,6 +2,7 @@ const fs = require("fs");
 const path = require("path");
 const {
   normalizeRateDecimal,
+  extractSlabsFromHtmlTables,
   extractTenureSlabsFromHtmlOrText,
   mergeSlabList,
   hasCompleteTenureCoverage,
@@ -746,41 +747,40 @@ function parseHumanDateToIso(rawDate) {
 }
 
 function extractAggregatorUpdatedDate(text = "", rawHtml = "") {
-  const plain = String(text || "");
-  const html = String(rawHtml || "");
+  const scrubBoilerplate = (s) => String(s || "")
+    .replace(/referral\s+program\s+updated\s+on\s+\d{1,2}\s+[A-Za-z]{3,9}\s+20\d{2}/gi, " ")
+    .replace(/referred\s+(?:before|from)\s+\d{1,2}\s+[A-Za-z]{3,9}\s+20\d{2}/gi, " ");
+  const plain = scrubBoilerplate(text);
+  const raw = String(rawHtml || "");
+  const htmlVisible = scrubBoilerplate(
+    raw.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ")
+  );
   const textPatterns = [
-    /(?:last\s+updated|updated\s+on|verified)[:\s-]+(\d{1,2}\s+[A-Za-z]{3,9}\s+20\d{2}|[A-Za-z]{3,9}\s+\d{1,2},?\s+20\d{2}|\d{1,2}[/-]\d{1,2}[/-]20\d{2}|20\d{2}-\d{2}-\d{2})/i,
+    /(?:last\s+updated|updated\s+on|\bverified)[:\s-]+(\d{1,2}\s+[A-Za-z]{3,9}\s+20\d{2}|[A-Za-z]{3,9}\s+\d{1,2},?\s+20\d{2}|\d{1,2}[/-]\d{1,2}[/-]20\d{2}|20\d{2}-\d{2}-\d{2})/i,
     /(?:effective\s+(?:from|on)|w\.e\.f\.?|revised\s+on|as\s+of)[:\s-]+(\d{1,2}\s+[A-Za-z]{3,9}\s+20\d{2}|[A-Za-z]{3,9}\s+\d{1,2},?\s+20\d{2}|\d{1,2}[/-]\d{1,2}[/-]20\d{2}|20\d{2}-\d{2}-\d{2})/i
   ];
-  for (const re of textPatterns) {
-    const m = plain.match(re);
-    if (m && m[1]) {
-      const iso = parseHumanDateToIso(m[1]);
-      if (iso) return iso;
+  for (const src of [plain, htmlVisible]) {
+    for (const re of textPatterns) {
+      const m = src.match(re);
+      if (m && m[1]) {
+        const iso = parseHumanDateToIso(m[1]);
+        if (iso) return iso;
+      }
     }
   }
 
-  const htmlPatterns = [
+  const metaPatterns = [
     /"dateModified"\s*:\s*"(20\d{2}-\d{2}-\d{2}(?:T[0-9:.]+Z?)?)"/i,
     /<meta[^>]+property=["']article:modified_time["'][^>]+content=["'](20\d{2}-\d{2}-\d{2}[^"']*)["']/i,
     /<meta[^>]+name=["']last-modified["'][^>]+content=["'](20\d{2}-\d{2}-\d{2}[^"']*)["']/i,
-    /"datePublished"\s*:\s*"(20\d{2}-\d{2}-\d{2}(?:T[0-9:.]+Z?)?)"/i,
-    /(?:verified|last\s+updated|updated\s+on)\s+(\d{1,2}\s+[A-Za-z]{3,9}\s+20\d{2})/i
+    /"datePublished"\s*:\s*"(20\d{2}-\d{2}-\d{2}(?:T[0-9:.]+Z?)?)"/i
   ];
-  for (const re of htmlPatterns) {
-    const m = html.match(re);
+  for (const re of metaPatterns) {
+    const m = raw.match(re);
     if (m && m[1]) {
       const iso = parseHumanDateToIso(m[1]);
       if (iso) return iso;
     }
-  }
-
-  const updatedMatches = [...html.matchAll(/"updatedAt"\s*:\s*"(20\d{2}-\d{2}-\d{2}T[0-9:.]+Z)"/g)]
-    .map(m => m[1])
-    .filter(iso => Date.parse(iso) <= Date.now() + 86400000);
-  if (updatedMatches.length > 0) {
-    updatedMatches.sort((a, b) => Date.parse(b) - Date.parse(a));
-    return updatedMatches[0];
   }
   return "";
 }
@@ -848,7 +848,7 @@ async function extractLiveSlabsForSingleBank(bankName, bankObj, options = {}) {
     for (const agg of getAggregatorBankUrls(targetBankName)) {
       const page = await fetchHtmlAndText(agg.url, { timeoutMs, includeScriptData: false });
       if (page.ok && !isChallengeOrErrorPage(page.text, page.finalUrl)) {
-        const parsed = extractTenureSlabsFromHtmlOrText(page.rawHtml || page.text, bankObj);
+        const parsed = extractSlabsFromHtmlTables(page.rawHtml || "");
         if (parsed.length >= 3) {
           slabs = mergeSlabList([...slabs, ...parsed]);
           source = `Picked from Aggregator (${agg.provider})`;

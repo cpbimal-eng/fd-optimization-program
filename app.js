@@ -3038,7 +3038,7 @@ function adjustLaptopBankRatesSevenRows() {
   const tableRect = tableEl.getBoundingClientRect();
   const rowRect = targetRow.getBoundingClientRect();
   const targetPx = Math.ceil(rowRect.bottom - tableRect.top + 3);
-  const maxWrapPx = Math.max(260, Math.floor(window.innerHeight * 0.92 - 205));
+  const maxWrapPx = Math.max(260, Math.floor(window.innerHeight * 0.95 - 180));
   if (targetPx > 80) {
     wrapEl.style.height = `${Math.min(targetPx, maxWrapPx)}px`;
     contentEl.style.height = "auto";
