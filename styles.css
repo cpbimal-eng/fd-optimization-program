@@ -3693,36 +3693,53 @@ table.rep-just-table tbody tr:nth-child(even) {
    RESPONSIVE BREAKPOINTS
    ========================================================================== */
 @media (min-width: 768px) {
+  #bankRatesModal {
+    padding: 8px;
+  }
   .modal-content.bank-rates-modal-content {
-    height: auto;
-    max-height: 95vh;
+    width: 98vw;
+    max-width: 1540px;
+    height: 94vh;
+    max-height: 96vh;
   }
   .bank-rates-modal-header {
-    padding: 11px 18px;
+    padding: 13px 22px;
+  }
+  .bank-rates-modal-title {
+    font-size: 20px;
+  }
+  .bank-rates-modal-subtitle {
+    font-size: 13.5px;
   }
   .bank-rates-modal-body {
-    padding: 10px 16px;
-    gap: 8px;
+    padding: 12px 20px;
+    gap: 10px;
   }
   .bank-rates-table-wrap {
-    flex: 0 1 auto;
-    max-height: calc(95vh - 150px);
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
   }
   table.bank-rates-table thead th {
-    padding: 8px 8px;
-    font-size: 12.5px;
+    padding: 10px 10px;
+    font-size: 13px;
   }
   table.bank-rates-table tbody td {
-    padding: 5px 8px;
-    font-size: 12.5px;
-    line-height: 1.25;
+    padding: var(--br-laptop-pad-v, 10px) 10px;
+    font-size: 13.5px;
+    line-height: 1.32;
   }
   .br-category-row td {
-    padding: 5px 10px;
-    font-size: 11.5px;
+    padding: 7px 12px;
+    font-size: 12px;
   }
   .br-bank-name {
+    font-size: 14px;
     white-space: nowrap;
+  }
+  .br-rate-senior,
+  .br-rate-num {
+    font-size: 14px;
   }
   .br-bank-meta-row {
     display: flex;
@@ -3736,8 +3753,8 @@ table.rep-just-table tbody tr:nth-child(even) {
     margin-top: 0;
   }
   table.bank-rates-table tbody td:nth-child(8) {
-    font-size: 12px;
-    line-height: 1.22;
+    font-size: 13px;
+    line-height: 1.28;
   }
 }
 
