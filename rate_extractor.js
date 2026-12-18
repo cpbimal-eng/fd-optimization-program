@@ -32,10 +32,6 @@ const BANK_ALIASES = {
   "tamilnad mercantile bank": ["tmb", "tamilnad mercantile"],
   "karur vysya bank": ["kvb", "karur vysya"],
   "state bank of india": ["sbi"],
-  "state bank of india": [
-    "https://sbi.bank.in/web/interest-rates/deposit-rates/retail-domestic-term-deposits",
-    "https://sbi.bank.in/web/interest-rates/interest-rates/deposit-rates"
-  ],
   "punjab national bank": ["pnb"],
   "bank of baroda": ["bob"],
   "bank of india": ["boi"],
@@ -119,6 +115,8 @@ const OFFICIAL_BANK_URL_ALIASES = {
     "https://www.idbibank.in/interest-rates.asp"
   ],
   "equitas small finance bank": [
+    "https://equitas.bank.in/personal-banking/save/fixed-deposits/fixed-deposit/",
+    "https://equitas.bank.in/personal-banking/save/fixed-deposits/",
     "https://equitas.bank.in/",
     "https://www.equitasbank.com/fixed-deposit-interest-rates"
   ],

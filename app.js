@@ -2696,6 +2696,30 @@ function computeBankStrengthMetrics(bankObj) {
   return { rating, car, gnpa, strengthScore };
 }
 
+function cleanUiDashText(str) {
+  return String(str || "")
+    .replace(/â€“|â€”/g, "–")
+    .replace(/â‚¹/g, "₹")
+    .replace(/(\b\d+\s+(?:days?|months?|years?))\s+\1\b/gi, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function isSameCanonicalBank(nameA, nameB) {
+  const cleanA = stripJointSuffix(nameA).trim().toLowerCase();
+  const cleanB = stripJointSuffix(nameB).trim().toLowerCase();
+  if (!cleanA || !cleanB) return false;
+  if (cleanA === cleanB) return true;
+  const recA = findRbiBankRecord(cleanA);
+  const recB = findRbiBankRecord(cleanB);
+  if (recA && recB) {
+    return String(recA.name || "").toLowerCase() === String(recB.name || "").toLowerCase();
+  }
+  const canonA = recA ? String(recA.name || "").toLowerCase() : (BANK_NAME_ALIASES[cleanA] || cleanA);
+  const canonB = recB ? String(recB.name || "").toLowerCase() : (BANK_NAME_ALIASES[cleanB] || cleanB);
+  return canonA === canonB;
+}
+
 function getCategoryRateForBank(bankObj, fdType) {
   if (fdType === "senior citizen FD") return bankObj.senior_rate || 0.075;
   if (fdType === "NRO FD") return bankObj.nro_rate || bankObj.general_rate || 0.07;
@@ -2920,7 +2944,7 @@ function getRankedTargetBanks(fdType = state.fdType) {
       car_percent: car,
       gnpa_percent: gnpa,
       rate,
-      tenure: b.tenure,
+      tenure: cleanUiDashText(b.tenure),
       strengthScore,
       compositeScore
     };
@@ -3552,7 +3576,7 @@ function renderBankRatesDirectoryTable() {
         <td style="text-align: right;" class="br-rate-num">${fmtRateCell(bank.general_rate, isAggregator, providerName, aggDateLabel)}</td>
         <td style="text-align: right;" class="br-rate-num">${fmtRateCell(bank.nro_rate, isAggregator, providerName, aggDateLabel)}</td>
         <td style="text-align: right;" class="br-rate-num">${fmtRateCell(bank.nri_rate, isAggregator, providerName, aggDateLabel)}</td>
-        <td>${escapeHtml(String(bank.tenure || "—").replace(/â€“/g, "–"))}</td>
+        <td>${escapeHtml(cleanUiDashText(bank.tenure || "—"))}</td>
         <td>${escapeHtml(bank.penalty || "—")}</td>
         <td class="br-updated-cell">
           <span class="${isNewest && !isAggregator ? "br-updated-pill" : (isAggregator ? "br-source-badge is-aggregator" : "")}">${escapeHtml(primaryDateText)}</span>
@@ -6977,6 +7001,26 @@ async function refreshLivePrematureRatesForPortfolio(options = {}) {
   return inFlightLivePrematurePromise;
 }
 
+function seedExistingDepositDicgcExposure(bankName, amount, rawHolderInfo, accountMode, dicgcUsed) {
+  const amt = Number(amount) || 0;
+  if (amt <= 0 || !bankName) return;
+  const rec = findRbiBankRecord(stripJointSuffix(bankName));
+  const canonBankName = (rec && rec.name) ? rec.name : stripJointSuffix(bankName);
+  const isJoint = accountMode === "joint";
+  const slots = isJoint
+    ? (rawHolderInfo && Array.isArray(rawHolderInfo.genericHolders) ? rawHolderInfo.genericHolders.slice(0, Math.max(1, rawHolderInfo.actualCount || 1)) : ["Holder 1"])
+    : ["Holder 1"];
+  const primarySlot = slots[0] || "Holder 1";
+  const key = `${primarySlot}::${canonBankName}`;
+  dicgcUsed[key] = (dicgcUsed[key] || 0) + amt;
+}
+
+function getUniqueRatesFlag(allocations) {
+  if (!Array.isArray(allocations) || allocations.length <= 1) return false;
+  const rates = new Set(allocations.map(a => Math.round((Number(a.rate) || 0) * 10000)));
+  return rates.size > 1;
+}
+
 function runOptimization() {
   state.executionDate = getTodayLocalIso();
   const execDate = new Date(state.executionDate);
@@ -6992,12 +7036,16 @@ function runOptimization() {
   const sec2BreakMove = [];
   const sec3Verify = [];
   const sec4Retain = [];
-  const dicgcUsed = {}; // Tracks cumulative ₹ allocated per (Bank::Single/Joint) across the portfolio
+  const dicgcUsed = {}; // Tracks cumulative ₹ allocated/retained per (HolderSlot::Bank) across the portfolio
 
   let totalReallocatedPrincipal = 0;
   let totalNetGain = 0;
   let totalUninsured = 0;
 
+  const maturedQueue = [];
+  const activeEvalQueue = [];
+
+  // Pass 1: Classify fixed deposits (non-deposits, SCSS, locked/missing dates, <=15d, matured) and collect active break candidates
   state.portfolio.forEach((item, index) => {
     const isDeposit = item.type && item.type.toUpperCase() === "DEPOSIT";
     if (!isDeposit || !item.amount || item.amount <= 0) {
@@ -7005,13 +7053,15 @@ function runOptimization() {
       return;
     }
 
+    const rawHolderInfo = resolveEffectiveHolders(item);
+
     // Check Special Sovereign Scheme (SCSS ₹30L SBI 8.20% for Senior Citizens)
     const upperBank = (item.companyName || "").toUpperCase();
     if (state.fdType === "senior citizen FD" && item.amount === 3000000 && Math.abs(item.interestRate - 8.2) < 0.001 && (upperBank.includes("SBI") || upperBank.includes("STATE BANK OF INDIA"))) {
       sec3Verify.push({
         fdNo: `FD-${String(index + 1).padStart(2, "0")}`,
         rowNumber: item.rowNumber || (index + 2),
-        holderName: resolveEffectiveHolders(item).actualNames.join(", "),
+        holderName: rawHolderInfo.actualNames.join(", "),
         bank: item.companyName,
         amount: item.amount,
         startDate: item.startDate,
@@ -7019,11 +7069,13 @@ function runOptimization() {
         currentRate: item.interestRate,
         isScss: true
       });
+      seedExistingDepositDicgcExposure(item.companyName, item.amount, rawHolderInfo, state.accountMode, dicgcUsed);
       return;
     }
 
     if (item.maturityStatus && item.maturityStatus.toLowerCase().includes("locker")) {
       sec4Retain.push({ ...item, reason: "Mandatory bank locker security deposit - excluded from breaking" });
+      seedExistingDepositDicgcExposure(item.companyName, item.amount, rawHolderInfo, state.accountMode, dicgcUsed);
       return;
     }
 
@@ -7032,69 +7084,20 @@ function runOptimization() {
 
     if (!matDate) {
       sec4Retain.push({ ...item, reason: "Missing maturity date" });
+      seedExistingDepositDicgcExposure(item.companyName, item.amount, rawHolderInfo, state.accountMode, dicgcUsed);
       return;
     }
-
-    const rawHolderInfo = resolveEffectiveHolders(item);
-    const rawHolderName = rawHolderInfo.actualNames.join(", ");
 
     const itemPayoutFreq = normalizePayoutFrequency(item.payoutFrequency) || "At the time of maturity";
 
-    // 1. SECTION 1: OVERDUE / ALREADY MATURED (Commit to portfolio-wide DICGC tracker)
     if (matDate <= execDate || (item.maturityStatus && item.maturityStatus.toLowerCase().includes("matured"))) {
-      const targetDays = 666;
-      const splitPlan = getDynamicDicgcSplit(
-        item.amount,
-        rankedBanks,
-        rawHolderInfo,
-        state.accountMode,
-        state.bankSplitLimit,
-        dicgcUsed,
-        true,
-        { payoutFrequency: itemPayoutFreq, horizonDays: targetDays }
-      );
-      const targetRate = splitPlan.rate;
-      const effectiveTargetRate = splitPlan.effectiveRate || targetRate;
-      const idleGain = item.amount * (effectiveTargetRate - 0.03) * (targetDays / 365);
-      const totalEarn = item.amount * effectiveTargetRate * (targetDays / 365);
-
-      totalReallocatedPrincipal += item.amount;
-      totalNetGain += idleGain;
-      totalUninsured += splitPlan.uninsuredAmount;
-
-      const daysOverdue = Math.max(1, Math.round((execDate - matDate) / 86400000));
-
-      sec1Matured.push({
-        fdNo: `FD-${String(index + 1).padStart(2, "0")}`,
-        rowNumber: item.rowNumber || (index + 2),
-        holderName: rawHolderName,
-        actualHolders: rawHolderInfo.actualNames,
-        actualHolderCount: splitPlan.actualHolderCount,
-        payoutFrequency: itemPayoutFreq,
-        bank: item.companyName,
-        amount: item.amount,
-        startDate: item.startDate,
-        maturityDate: item.maturityDate,
-        currentRate: item.interestRate,
-        penaltyRate: 0.0,
-        moveToBank: splitPlan.bank,
-        allocations: splitPlan.allocations,
-        uninsuredAmount: splitPlan.uninsuredAmount,
-        tenure: splitPlan.tenure,
-        newRate: `${(targetRate * 100).toFixed(2)}%`,
-        effectiveRateLabel: `${(effectiveTargetRate * 100).toFixed(2)}%`,
-        gain: idleGain,
-        gainFormatted: `+${formatInr(idleGain)}`,
-        totalEarn,
-        subGain: `(+${formatInr(totalEarn)} gross)`,
-        daysOverdue
-      });
+      maturedQueue.push({ item, index, matDate, rawHolderInfo, itemPayoutFreq });
       return;
     }
 
-    // 2. ACTIVE DEPOSITS - Check premature closure economics
     if (!startDate) {
       sec4Retain.push({ ...item, reason: "Missing start date" });
+      seedExistingDepositDicgcExposure(item.companyName, item.amount, rawHolderInfo, state.accountMode, dicgcUsed);
       return;
     }
 
@@ -7110,6 +7113,7 @@ function runOptimization() {
         remainingDays,
         reason: `Matures naturally in ${remainingDays} days; hold to maturity with 0% penalty`
       });
+      seedExistingDepositDicgcExposure(item.companyName, item.amount, rawHolderInfo, state.accountMode, dicgcUsed);
       return;
     }
 
@@ -7129,8 +7133,6 @@ function runOptimization() {
       item.interestRate
     );
 
-    // RBI rule: NRE (NRI FD) broken before 1 year (< 365 days) or any FD < 7 days pays 0% interest for elapsed period;
-    // otherwise bank pays min(contractedRate, applicableCardRateForElapsedTenure) minus premature penalty.
     const forfeitsElapsedInterest =
       Boolean(rateDetails.forfeitsElapsedInterest) ||
       (state.fdType === "NRI FD" && elapsedDays < 365) ||
@@ -7157,10 +7159,146 @@ function runOptimization() {
     }
     const statusQuoRemainingInterest = item.amount * contractedRateDec * (remainingDays / 365);
 
-    // Preview split plan first without committing DICGC tracker (using Holder Names count & Interest Payout Frequency)
-    const previewPlan = getDynamicDicgcSplit(
+    // Never recommend breaking an active FD at Bank X just to move back into Bank X when another eligible bank exists
+    const nonSameBankTargets = rankedBanks.filter(b => !isSameCanonicalBank(b.bank, item.companyName));
+    const breakTargetBanks = nonSameBankTargets.length > 0 ? nonSameBankTargets : rankedBanks;
+
+    const prelimPlan = getDynamicDicgcSplit(
+      item.amount,
+      breakTargetBanks,
+      rawHolderInfo,
+      state.accountMode,
+      state.bankSplitLimit,
+      dicgcUsed,
+      false,
+      { payoutFrequency: itemPayoutFreq, horizonDays: remainingDays }
+    );
+    const prelimGain = (item.amount * (prelimPlan.effectiveRate || prelimPlan.rate) * (remainingDays / 365)) - statusQuoRemainingInterest - totalBreakCost;
+
+    if (prelimGain < 1500) {
+      const cardPct = (rateDetails.cardRateForElapsed * 100).toFixed(2);
+      const breakPct = (effectiveBreakRate * 100).toFixed(2);
+      sec4Retain.push({
+        ...item,
+        rowNumber: item.rowNumber || (index + 2),
+        elapsedDays,
+        remainingDays,
+        applicableCardRate: rateDetails.cardRateForElapsed,
+        appliedBaseRate,
+        effectiveBreakRate,
+        applicableSlabLabel: rateDetails.slabLabel,
+        applicableRateSource: rateDetails.source,
+        wasCappedByContracted: rateDetails.wasCappedByContracted,
+        penaltyRate,
+        penaltyCost,
+        rateDowngradeCost,
+        totalBreakCost,
+        reason: prelimGain < 0
+          ? `Break loss (-${formatInr(Math.abs(prelimGain))}) exceeds yield benefit (${elapsedDays}d applicable ${cardPct}% − ${(penaltyRate * 100).toFixed(1)}% pen = ${breakPct}% break rate; cost ${formatInr(totalBreakCost)})`
+          : `Net gain (+${formatInr(prelimGain)}) below ₹1,500 hurdle after ${elapsedDays}d applicable ${cardPct}% rate & break cost ${formatInr(totalBreakCost)}`
+      });
+      seedExistingDepositDicgcExposure(item.companyName, item.amount, rawHolderInfo, state.accountMode, dicgcUsed);
+      return;
+    }
+
+    activeEvalQueue.push({
+      item,
+      index,
+      rawHolderInfo,
+      itemPayoutFreq,
+      elapsedDays,
+      remainingDays,
+      penaltyRate,
+      rateDetails,
+      appliedBaseRate,
+      effectiveBreakRate,
+      rateDowngradeCost,
+      penaltyCost,
+      totalBreakCost,
+      statusQuoRemainingInterest,
+      breakTargetBanks,
+      prelimGain
+    });
+  });
+
+  // Pass 2a: Allocate Overdue / Matured FDs (0% exit penalty) against DICGC tracker pre-seeded with retained holdings
+  maturedQueue.forEach(({ item, index, matDate, rawHolderInfo, itemPayoutFreq }) => {
+    const rawHolderName = rawHolderInfo.actualNames.join(", ");
+    const targetDays = 666;
+    const splitPlan = getDynamicDicgcSplit(
       item.amount,
       rankedBanks,
+      rawHolderInfo,
+      state.accountMode,
+      state.bankSplitLimit,
+      dicgcUsed,
+      true,
+      { payoutFrequency: itemPayoutFreq, horizonDays: targetDays }
+    );
+    const targetRate = splitPlan.rate;
+    const effectiveTargetRate = splitPlan.effectiveRate || targetRate;
+    const idleGain = item.amount * (effectiveTargetRate - 0.03) * (targetDays / 365);
+    const totalEarn = item.amount * effectiveTargetRate * (targetDays / 365);
+
+    totalReallocatedPrincipal += item.amount;
+    totalNetGain += idleGain;
+    totalUninsured += splitPlan.uninsuredAmount;
+
+    const daysOverdue = Math.max(1, Math.round((execDate - matDate) / 86400000));
+
+    sec1Matured.push({
+      fdNo: `FD-${String(index + 1).padStart(2, "0")}`,
+      rowNumber: item.rowNumber || (index + 2),
+      holderName: rawHolderName,
+      actualHolders: rawHolderInfo.actualNames,
+      actualHolderCount: splitPlan.actualHolderCount,
+      payoutFrequency: itemPayoutFreq,
+      bank: item.companyName,
+      amount: item.amount,
+      startDate: item.startDate,
+      maturityDate: item.maturityDate,
+      currentRate: item.interestRate,
+      penaltyRate: 0.0,
+      moveToBank: splitPlan.bank,
+      allocations: splitPlan.allocations,
+      uninsuredAmount: splitPlan.uninsuredAmount,
+      tenure: splitPlan.tenure,
+      newRate: `${(targetRate * 100).toFixed(2)}%`,
+      isBlendedRate: getUniqueRatesFlag(splitPlan.allocations),
+      effectiveRateLabel: `${(effectiveTargetRate * 100).toFixed(2)}%`,
+      gain: idleGain,
+      gainFormatted: `+${formatInr(idleGain)}`,
+      totalEarn,
+      subGain: `(+${formatInr(totalEarn)} gross)`,
+      daysOverdue
+    });
+  });
+
+  // Pass 2b: Allocate active break candidates (highest net gain first) against true remaining DICGC slots
+  activeEvalQueue.sort((a, b) => b.prelimGain - a.prelimGain);
+  activeEvalQueue.forEach(ctx => {
+    const {
+      item,
+      index,
+      rawHolderInfo,
+      itemPayoutFreq,
+      elapsedDays,
+      remainingDays,
+      penaltyRate,
+      rateDetails,
+      appliedBaseRate,
+      effectiveBreakRate,
+      rateDowngradeCost,
+      penaltyCost,
+      totalBreakCost,
+      statusQuoRemainingInterest,
+      breakTargetBanks
+    } = ctx;
+    const rawHolderName = rawHolderInfo.actualNames.join(", ");
+
+    const previewPlan = getDynamicDicgcSplit(
+      item.amount,
+      breakTargetBanks,
       rawHolderInfo,
       state.accountMode,
       state.bankSplitLimit,
@@ -7174,10 +7312,9 @@ function runOptimization() {
     const netGain = newExpectedInterest - statusQuoRemainingInterest - totalBreakCost;
 
     if (netGain >= 1500) {
-      // Passes hurdle! Now commit allocation into portfolio-wide DICGC tracker
       const splitPlan = getDynamicDicgcSplit(
         item.amount,
-        rankedBanks,
+        breakTargetBanks,
         rawHolderInfo,
         state.accountMode,
         state.bankSplitLimit,
@@ -7210,7 +7347,7 @@ function runOptimization() {
         applicableSlabLabel: rateDetails.slabLabel,
         applicableRateSource: rateDetails.source,
         wasCappedByContracted: rateDetails.wasCappedByContracted,
-        penaltyRate: penaltyRate,
+        penaltyRate,
         penaltyCost,
         rateDowngradeCost,
         totalBreakCost,
@@ -7222,6 +7359,7 @@ function runOptimization() {
         uninsuredAmount: splitPlan.uninsuredAmount,
         tenure: splitPlan.tenure,
         newRate: `${(targetRate * 100).toFixed(2)}%`,
+        isBlendedRate: getUniqueRatesFlag(splitPlan.allocations),
         effectiveRateLabel: `${(effectiveTargetRate * 100).toFixed(2)}%`,
         gain: netGain,
         gainFormatted: `+${formatInr(netGain)}`
@@ -7248,6 +7386,7 @@ function runOptimization() {
           ? `Break loss (-${formatInr(Math.abs(netGain))}) exceeds yield benefit (${elapsedDays}d applicable ${cardPct}% − ${(penaltyRate * 100).toFixed(1)}% pen = ${breakPct}% break rate; cost ${formatInr(totalBreakCost)})`
           : `Net gain (+${formatInr(netGain)}) below ₹1,500 hurdle after ${elapsedDays}d applicable ${cardPct}% rate & break cost ${formatInr(totalBreakCost)}`
       });
+      seedExistingDepositDicgcExposure(item.companyName, item.amount, rawHolderInfo, state.accountMode, dicgcUsed);
     }
   });
 
@@ -7360,7 +7499,8 @@ function getBankProsConsOneLiner(bankNameOrObj, fdType = state.fdType, allocAmou
   } else if (strength.gnpa <= 2.3 && pros.length < 2) {
     pros.push(`Low ${strength.gnpa.toFixed(1)}% GNPA`);
   }
-  if (penStr.includes("0%") && pros.length < 2) {
+  const hasZeroPenalty = /(?:^|[^\d.])0+(?:\.0+)?\s*%/.test(penStr);
+  if (hasZeroPenalty && pros.length < 2) {
     pros.push("0% pen >6m");
   } else if (penStr.includes("0.5") && pros.length < 2) {
     pros.push("Low 0.5% pen");
@@ -7377,9 +7517,9 @@ function getBankProsConsOneLiner(bankNameOrObj, fdType = state.fdType, allocAmou
     minus = "Lower FD rate";
   } else if (cat.includes("small finance")) {
     if (isExceedingInsured) {
-      minus = penStr.includes("0%") ? "SFB concentration risk (>₹5L)" : "1% pen., SFB risk (>₹5L)";
+      minus = hasZeroPenalty ? "SFB concentration risk (>₹5L)" : "1% pen., SFB risk (>₹5L)";
     } else {
-      minus = penStr.includes("0%") ? "0% pen >6m, 100% DICGC insured" : "1% pen., 100% DICGC insured";
+      minus = hasZeroPenalty ? "0% pen >6m, 100% DICGC insured" : "1% pen., 100% DICGC insured";
     }
   } else if (penStr.includes("0.5")) {
     minus = "Moderate yield vs SFBs";
@@ -7403,7 +7543,7 @@ function renderAllocationSubtable(item, isSimple = false) {
     const rateDisplay = typeof a.rate === "number" && !isNaN(a.rate)
       ? `${(a.rate * 100).toFixed(2)}%`
       : String(item.newRate || "—");
-    const tenureDisplay = String(a.tenure || item.tenure || "—").trim();
+    const tenureDisplay = cleanUiDashText(a.tenure || item.tenure || "—");
     const prosConsText = getBankProsConsOneLiner(lookupBank, state.fdType, Number(a.amount) || 0);
     return `
       <tr>
@@ -7730,7 +7870,7 @@ function renderChecklistReport() {
               ${renderSourceBankCell(item, `<div class="rep-cell-muted">${escapeHtml(fmt("lblCurrent", { rate: item.currentRate }))} | ${escapeHtml(fmt("lblPen", { pen: "0.0" }))}</div>`)}
               ${renderAmountAndDatesCell(item)}
               <td class="col-rep-action col-rep-action-subtable">${renderAllocationSubtable(item, isSimpleReport)}</td>
-              <td class="col-rep-benefit"><div class="rep-cell-bold">${formatRateWithAggregatorMarker(item.newRate, item.moveToBank)}</div><div class="rep-cell-green">${escapeHtml(fmt("lblGain", { gain: item.gainFormatted }))}</div><div class="rep-cell-muted">${escapeHtml(fmt("lblGross", { gross: formatInr(item.totalEarn) }))}</div><div class="rep-cell-muted">Payout: ${escapeHtml(item.payoutFrequency || "At the time of maturity")}</div></td>
+              <td class="col-rep-benefit"><div class="rep-cell-bold">${formatRateWithAggregatorMarker(item.newRate, item.moveToBank)}${item.isBlendedRate ? ` <span style="font-size:7.4pt;color:#475569;font-weight:600;">(Avg)</span>` : ""}</div><div class="rep-cell-green">${escapeHtml(fmt("lblGain", { gain: item.gainFormatted }))}</div><div class="rep-cell-muted">${escapeHtml(fmt("lblGross", { gross: formatInr(item.totalEarn) }))}</div><div class="rep-cell-muted">Payout: ${escapeHtml(item.payoutFrequency || "At the time of maturity")}</div></td>
             </tr>
           </tbody>
         `).join("")}
@@ -7764,7 +7904,7 @@ function renderChecklistReport() {
               ${renderSourceBankCell(item, `<div class="rep-cell-muted">Contracted: ${Number(item.currentRate || 0).toFixed(2)}% | Lower-of (${item.elapsedDays}d): ${(Number(item.appliedBaseRate ?? item.applicableCardRate ?? (item.currentRate / 100)) * 100).toFixed(2)}%${item.wasCappedByContracted ? ` (slab ${(Number(item.applicableCardRate) * 100).toFixed(2)}%)` : ""}</div><div class="rep-cell-muted">Pen: ${(item.penaltyRate * 100).toFixed(1)}% | Break Rate: ${(Number(item.effectiveBreakRate ?? 0) * 100).toFixed(2)}%</div>`)}
               ${renderAmountAndDatesCell(item)}
               <td class="col-rep-action col-rep-action-subtable">${renderAllocationSubtable(item, isSimpleReport)}</td>
-              <td class="col-rep-benefit"><div class="rep-cell-bold">${formatRateWithAggregatorMarker(item.newRate, item.moveToBank)}</div><div class="rep-cell-green">${escapeHtml(fmt("lblGain", { gain: item.gainFormatted }))}</div><div class="rep-cell-muted">Break Cost: ${formatInr(item.totalBreakCost || 0)}</div><div class="rep-cell-muted">Payout: ${escapeHtml(item.payoutFrequency || "At the time of maturity")}</div></td>
+              <td class="col-rep-benefit"><div class="rep-cell-bold">${formatRateWithAggregatorMarker(item.newRate, item.moveToBank)}${item.isBlendedRate ? ` <span style="font-size:7.4pt;color:#475569;font-weight:600;">(Avg)</span>` : ""}</div><div class="rep-cell-green">${escapeHtml(fmt("lblGain", { gain: item.gainFormatted }))}</div><div class="rep-cell-muted">Break Cost: ${formatInr(item.totalBreakCost || 0)}</div><div class="rep-cell-muted">Payout: ${escapeHtml(item.payoutFrequency || "At the time of maturity")}</div></td>
             </tr>
           </tbody>
         `).join("")}

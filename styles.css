@@ -2608,11 +2608,18 @@ table.rep-table th.sec2 { background-color: #174871; }
 table.rep-table th.sec3 { background-color: #8B1E22; }
 table.rep-table th.sec4 { background-color: #0F766E; }
 
-.col-rep-fdno { width: 7%; text-align: center; }
-.col-rep-bank { width: 13.5%; text-align: left; }
-.col-rep-amt { width: 13.5%; text-align: center; font-weight: 700; }
-.col-rep-action { width: 55%; text-align: left; }
-.col-rep-benefit { width: 11%; text-align: right; }
+.col-rep-fdno { width: 6%; text-align: center; }
+.col-rep-bank { width: 13%; text-align: left; }
+.col-rep-amt { width: 13%; text-align: center; font-weight: 700; }
+.col-rep-action { width: 55.5%; text-align: left; }
+.col-rep-benefit { width: 12.5%; text-align: right; }
+
+.col-rep-amt .rep-cell-bold,
+.col-rep-benefit .rep-cell-bold,
+.col-rep-benefit .rep-cell-green,
+.col-rep-benefit .rep-cell-navy-bold {
+  white-space: nowrap;
+}
 
 table.rep-table td.col-rep-action-subtable {
   padding: 0;
@@ -2652,10 +2659,10 @@ table.rep-split-subtable thead th {
 }
 
 table.rep-split-subtable .rep-sub-bank { width: 22%; text-align: left; font-weight: 700; color: #0F172A; }
-table.rep-split-subtable .rep-sub-amt { width: 15%; text-align: right; font-weight: 700; color: #0F172A; }
-table.rep-split-subtable .rep-sub-rate { width: 9%; text-align: center; font-weight: 700; color: #166534; }
-table.rep-split-subtable .rep-sub-tenure { width: 16%; text-align: left; font-weight: 600; color: #334155; }
-table.rep-split-subtable .rep-sub-notes { width: 38%; text-align: left; font-size: 7.8pt; font-weight: 500; color: #334155; line-height: 1.25; }
+table.rep-split-subtable .rep-sub-amt { width: 17%; text-align: right; font-weight: 700; color: #0F172A; white-space: nowrap; }
+table.rep-split-subtable .rep-sub-rate { width: 11.5%; text-align: center; font-weight: 700; color: #166534; white-space: nowrap; }
+table.rep-split-subtable .rep-sub-tenure { width: 20.5%; text-align: left; font-weight: 600; color: #334155; }
+table.rep-split-subtable .rep-sub-notes { width: 29%; text-align: left; font-size: 7.7pt; font-weight: 500; color: #334155; line-height: 1.25; }
 
 table.rep-split-subtable tfoot tr.rep-split-total-row td {
   background-color: #F1F5F9;
@@ -2665,10 +2672,10 @@ table.rep-split-subtable tfoot tr.rep-split-total-row td {
   color: #16325C;
 }
 
-table.rep-split-subtable.rep-split-subtable-simple .rep-sub-bank { width: 38%; }
-table.rep-split-subtable.rep-split-subtable-simple .rep-sub-amt { width: 20%; }
-table.rep-split-subtable.rep-split-subtable-simple .rep-sub-rate { width: 14%; }
-table.rep-split-subtable.rep-split-subtable-simple .rep-sub-tenure { width: 28%; }
+table.rep-split-subtable.rep-split-subtable-simple .rep-sub-bank { width: 35%; }
+table.rep-split-subtable.rep-split-subtable-simple .rep-sub-amt { width: 21%; white-space: nowrap; }
+table.rep-split-subtable.rep-split-subtable-simple .rep-sub-rate { width: 15%; white-space: nowrap; }
+table.rep-split-subtable.rep-split-subtable-simple .rep-sub-tenure { width: 29%; }
 
 .rep-cell-bold { font-weight: 700; font-size: 10pt; color: #0F172A; overflow-wrap: break-word; }
 .rep-cell-muted { color: #334155; font-size: 9pt; font-weight: 600; margin-top: 1pt; overflow-wrap: break-word; }
@@ -3482,12 +3489,18 @@ table.rep-just-table tbody tr:nth-child(even) {
   background-color: #F8FAFC;
 }
 
-.just-col-fd { width: 11%; }
-.just-col-existing { width: 16%; }
-.just-col-econ { width: 23%; }
-.just-col-target { width: 26%; }
+.just-col-fd { width: 10.5%; }
+.just-col-existing { width: 15.5%; }
+.just-col-econ { width: 21.5%; }
+.just-col-target { width: 25.5%; }
 .just-col-safety { width: 14%; }
-.just-col-outcome { width: 10%; text-align: right; }
+.just-col-outcome { width: 13%; text-align: right; }
+
+td.just-col-outcome .rep-cell-bold,
+td.just-col-outcome .rep-cell-green,
+td.just-col-outcome .rep-cell-navy-bold {
+  white-space: nowrap;
+}
 
 .just-action-pill {
   display: inline-block;
@@ -3785,13 +3798,18 @@ table.rep-just-table tbody tr:nth-child(even) {
     grid-template-columns: 1fr;
   }
   .report-preview-frame .report-paper {
-    min-width: 780px;
+    min-width: 880px;
   }
-  .col-rep-fdno { width: 6.5%; }
-  .col-rep-bank { width: 13%; }
+  .col-rep-fdno { width: 6%; }
+  .col-rep-bank { width: 12.5%; }
   .col-rep-amt { width: 13.5%; }
-  .col-rep-action { width: 47%; }
-  .col-rep-benefit { width: 20%; }
+  .col-rep-action { width: 52%; }
+  .col-rep-benefit { width: 16%; }
+  table.rep-split-subtable .rep-sub-bank { width: 21%; }
+  table.rep-split-subtable .rep-sub-amt { width: 18%; }
+  table.rep-split-subtable .rep-sub-rate { width: 12%; }
+  table.rep-split-subtable .rep-sub-tenure { width: 20%; }
+  table.rep-split-subtable .rep-sub-notes { width: 29%; }
   td.col-rep-benefit .rep-cell-bold,
   td.col-rep-benefit .rep-cell-green,
   td.col-rep-benefit .rep-cell-navy-bold,

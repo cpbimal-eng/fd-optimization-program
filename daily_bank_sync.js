@@ -648,21 +648,118 @@ function hasCompleteValidRecord(b) {
   );
 }
 
+function cleanBankDisplayText(str) {
+  return String(str || "")
+    .replace(/â€“|â€”|\u2013|\u2014/g, "–")
+    .replace(/â‚¹/g, "₹")
+    .replace(/(\b\d+\s+(?:days?|months?|years?))\s+\1\b/gi, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function sanitizeTenureSlabs(slabs) {
+  if (!Array.isArray(slabs)) return [];
+  return slabs
+    .filter(s => {
+      if (!s || typeof s !== "object") return false;
+      const label = cleanBankDisplayText(s.label || "");
+      if (/maxima\s*fd|bulk|super\s*senior|80\+|non[-\s]?callable/i.test(label)) return false;
+      const sr = typeof s.seniorRate === "number" ? s.seniorRate : 0;
+      const gr = typeof s.generalRate === "number" ? s.generalRate : 0;
+      if (s.minDays === 1 && s.maxDays === 1 && (sr >= 0.055 || gr >= 0.05)) return false;
+      return true;
+    })
+    .map(s => ({
+      ...s,
+      label: cleanBankDisplayText(s.label || "")
+    }));
+}
+
+function pickPeakSlabs(slabs) {
+  const valid = sanitizeTenureSlabs(slabs);
+  if (valid.length === 0) return { peakSeniorSlab: null, peakGeneralSlab: null, cleanSlabs: [] };
+  let peakSeniorSlab = null;
+  let peakGeneralSlab = null;
+  for (const s of valid) {
+    const sr = typeof s.seniorRate === "number" ? s.seniorRate : -1;
+    const gr = typeof s.generalRate === "number" ? s.generalRate : -1;
+    if (sr >= 0.04 && sr <= 0.10) {
+      if (
+        !peakSeniorSlab ||
+        sr > peakSeniorSlab.seniorRate + 1e-6 ||
+        (Math.abs(sr - peakSeniorSlab.seniorRate) <= 1e-6 && gr > (peakSeniorSlab.generalRate || 0) + 1e-6)
+      ) {
+        peakSeniorSlab = s;
+      }
+    }
+    if (gr >= 0.035 && gr <= 0.095) {
+      if (!peakGeneralSlab || gr > peakGeneralSlab.generalRate + 1e-6) {
+        peakGeneralSlab = s;
+      }
+    }
+  }
+  return { peakSeniorSlab, peakGeneralSlab, cleanSlabs: valid };
+}
+
+function reconcileBankPeakFromSlabs(bank, summary = null, options = {}) {
+  if (!bank || typeof bank !== "object") return false;
+  let changed = false;
+  if (bank.dicgc) bank.dicgc = cleanBankDisplayText(bank.dicgc);
+  if (bank.tenure) bank.tenure = cleanBankDisplayText(bank.tenure);
+  if (bank.notes) bank.notes = cleanBankDisplayText(bank.notes);
+  if (bank.conditions) bank.conditions = cleanBankDisplayText(bank.conditions);
+
+  const { peakSeniorSlab, peakGeneralSlab, cleanSlabs } = pickPeakSlabs(bank.tenure_slabs);
+  if (cleanSlabs.length !== (bank.tenure_slabs || []).length) {
+    bank.tenure_slabs = cleanSlabs;
+    changed = true;
+  } else if (cleanSlabs.length > 0) {
+    bank.tenure_slabs = cleanSlabs;
+  }
+
+  const hasDistinctSeniorRates = cleanSlabs.some(
+    s => typeof s.seniorRate === "number" && typeof s.generalRate === "number" && s.seniorRate > s.generalRate + 0.001
+  );
+  const canSyncFromSlabs =
+    cleanSlabs.length >= 3 &&
+    hasDistinctSeniorRates &&
+    peakSeniorSlab &&
+    peakGeneralSlab &&
+    peakGeneralSlab.generalRate <= peakSeniorSlab.seniorRate + 0.0001 &&
+    (options.forceSyncRates || bank._slabsVerifiedThisRun || hasCompleteTenureCoverage(cleanSlabs));
+
+  if (canSyncFromSlabs) {
+    const nextSenior = Number(peakSeniorSlab.seniorRate.toFixed(4));
+    const nextGeneral = Number(peakGeneralSlab.generalRate.toFixed(4));
+    if (nextSenior !== bank.senior_rate || nextGeneral !== bank.general_rate) {
+      bank.senior_rate = nextSenior;
+      bank.general_rate = nextGeneral;
+      changed = true;
+    }
+    if (peakSeniorSlab.label && peakSeniorSlab.label !== bank.tenure) {
+      bank.tenure = peakSeniorSlab.label;
+      changed = true;
+    }
+    if (!isValidRate(bank.nro_rate) || bank.nro_rate > bank.senior_rate + 0.0001) {
+      bank.nro_rate = bank.general_rate;
+      changed = true;
+    }
+    if (!isValidRate(bank.nri_rate) || bank.nri_rate > bank.senior_rate + 0.0001) {
+      bank.nri_rate = bank.general_rate;
+      changed = true;
+    }
+  }
+  if (changed && summary) summary.updated = true;
+  return changed;
+}
+
 function verifyDirectDeterministic(bank, rateText, nowIso, summary, methodPrefix, rawHtml = "") {
-  const slabs = extractTenureSlabsFromHtmlOrText(rawHtml || rateText, bank);
+  const rawSlabs = extractTenureSlabsFromHtmlOrText(rawHtml || rateText, bank);
+  const slabs = sanitizeTenureSlabs(rawSlabs);
   if (slabs.length >= 3) {
     bank.tenure_slabs = slabs;
-    const peakSenior = Math.max(...slabs.map(s => s.seniorRate).filter(r => typeof r === "number" && r >= 0.04 && r <= 0.10));
-    const peakGeneral = Math.max(...slabs.map(s => s.generalRate).filter(r => typeof r === "number" && r >= 0.035 && r <= 0.095));
-    if (Number.isFinite(peakSenior) && Number.isFinite(peakGeneral) && peakSenior >= 0.045 && peakGeneral <= peakSenior + 0.0001) {
-      if (peakSenior !== bank.senior_rate || peakGeneral !== bank.general_rate) {
-        summary.updated = true;
-      }
-      bank.senior_rate = Number(peakSenior.toFixed(4));
-      bank.general_rate = Number(peakGeneral.toFixed(4));
-      if (!isValidRate(bank.nro_rate)) bank.nro_rate = bank.general_rate;
-      if (!isValidRate(bank.nri_rate)) bank.nri_rate = bank.general_rate;
-    }
+    bank._slabsVerifiedThisRun = true;
+    reconcileBankPeakFromSlabs(bank, summary, { forceSyncRates: true });
   }
   if (isValidRate(bank.senior_rate) && isValidRate(bank.general_rate) && bank.senior_rate < bank.general_rate) {
     bank.senior_rate = Number(Math.min(0.10, bank.general_rate + 0.005).toFixed(4));
@@ -1316,10 +1413,11 @@ async function main() {
               const live = await extractLiveSlabsForSingleBank(b.name, b, { dateKey: todayIstKey, timeoutMs: 8000, skipGemini: true });
               if (live && Array.isArray(live.slabs) && live.slabs.length > 0) {
                 const baseSlabs = b._slabsVerifiedThisRun ? (b.tenure_slabs || []) : [];
-                const merged = mergeSlabList([...baseSlabs, ...live.slabs]);
+                const merged = sanitizeTenureSlabs(mergeSlabList([...baseSlabs, ...live.slabs]));
                 if (hasCompleteTenureCoverage(merged) || merged.length >= 3) {
                   b.tenure_slabs = merged;
                   b._slabsVerifiedThisRun = true;
+                  reconcileBankPeakFromSlabs(b, null, { forceSyncRates: true });
                 }
               }
             } catch {
@@ -1509,6 +1607,9 @@ async function main() {
       }
     }
   }
+
+  // Ensure all pool records keep senior_rate, general_rate, tenure, and tenure_slabs strictly consistent
+  banks.forEach(b => reconcileBankPeakFromSlabs(b));
 
   // Save full verified RBI pool (for dynamic re-ranking on future runs)
   fs.writeFileSync(POOL_PATH, JSON.stringify(banks, null, 4) + "\n", "utf8");
