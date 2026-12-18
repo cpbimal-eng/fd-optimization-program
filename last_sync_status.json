@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-18T11:45:42.201Z",
+  "timestamp": "2026-12-18T12:30:18.820Z",
   "totalPoolBanks": 44,
   "verifiedPoolCount": 44,
   "selectedCount": 30,
@@ -11,10 +11,10 @@
   },
   "all30Successful": true,
   "enteredTop30": [
-    "Punjab & Sind Bank"
+    "Jammu & Kashmir Bank"
   ],
   "exitedTop30": [
-    "Indian Bank"
+    "Karnataka Bank"
   ],
   "rbiRegistry": {
     "synced": true,
@@ -23,12 +23,12 @@
     "note": "44 active RBI banks verified"
   },
   "breakdown": {
-    "directCount": 29,
+    "directCount": 28,
     "playwrightCount": 4,
     "searchCount": 0,
-    "aggregatorCount": 11
+    "aggregatorCount": 12
   },
-  "updatedCount": 7,
+  "updatedCount": 10,
   "failedBanks": [],
   "emailResult": {
     "status": "Skipped",
