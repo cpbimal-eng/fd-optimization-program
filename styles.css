@@ -2302,18 +2302,25 @@ table.bank-rates-table tbody tr:hover {
   text-decoration-color: #DC2626;
 }
 
+.br-agg-exclaim-wrap {
+  display: block;
+  margin-top: 3px;
+  line-height: 1.2;
+}
+
 .br-agg-exclaim {
   display: inline-block;
-  margin-left: 4px;
-  padding: 0 5px;
+  margin-left: 0;
+  padding: 1px 5px;
   border-radius: 4px;
   background: #FEF3C7;
   color: #B45309;
   border: 1px solid #F59E0B;
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 800;
-  line-height: 1.4;
+  line-height: 1.35;
   vertical-align: middle;
+  white-space: nowrap;
 }
 
 .br-source-link {
