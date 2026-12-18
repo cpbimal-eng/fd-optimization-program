@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-18T16:14:19.140Z",
+  "timestamp": "2026-12-18T16:50:38.261Z",
   "totalPoolBanks": 44,
   "verifiedPoolCount": 44,
   "selectedCount": 30,
@@ -10,21 +10,29 @@
     "Public Sector Bank": 10
   },
   "all30Successful": true,
-  "enteredTop30": [],
-  "exitedTop30": [],
+  "enteredTop30": [
+    "City Union Bank",
+    "Karnataka Bank",
+    "UCO Bank"
+  ],
+  "exitedTop30": [
+    "Tamilnad Mercantile Bank",
+    "Bandhan Bank",
+    "Central Bank of India"
+  ],
   "rbiRegistry": {
-    "synced": false,
+    "synced": true,
     "addedBanks": [],
     "removedBanks": [],
-    "note": "fetch failed"
+    "note": "44 active RBI banks verified"
   },
   "breakdown": {
-    "directCount": 0,
-    "playwrightCount": 0,
+    "directCount": 28,
+    "playwrightCount": 4,
     "searchCount": 0,
-    "aggregatorCount": 9
+    "aggregatorCount": 12
   },
-  "updatedCount": 0,
+  "updatedCount": 1,
   "failedBanks": [],
   "emailResult": {
     "status": "Skipped",
