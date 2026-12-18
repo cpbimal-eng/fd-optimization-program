@@ -244,7 +244,7 @@
         "crisil_rating": "CRISIL AAA",
         "car_percent": 15.2,
         "gnpa_percent": 1.81,
-        "rate_url": "https://sbi.bank.in/web/business/sme/sme-fixed-deposits/corporate-liquid-term-deposit",
+        "rate_url": "https://sbi.bank.in/web/interest-rates/deposit-rates/retail-domestic-term-deposits",
         "notes": "Verified 7.15% Senior / 6.65% General on 2-3Y table and 7.25% Senior / 6.75% General on Sapta Nidhi (777 Days) w.e.f. 15.12.2026.",
         "penalty": "0.50% / 1.00%",
         "penalty_url": "https://sbi.co.in/web/personal-banking/terms-and-conditions",
@@ -254,7 +254,7 @@
         "nro_rate": 0.0665,
         "nri_rate": 0.0665,
         "tenure": "777 Days (Sapta Nidhi-777)",
-        "tenure_url": "https://sbi.bank.in/web/business/sme/sme-fixed-deposits/corporate-liquid-term-deposit",
+        "tenure_url": "https://sbi.bank.in/web/interest-rates/deposit-rates/retail-domestic-term-deposits",
         "last_verified": "2026-12-18T10:47:52.986Z",
         "performance_verified": "2026-12-15T09:28:10.909Z",
         "tenure_slabs": [

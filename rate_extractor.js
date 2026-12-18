@@ -265,7 +265,35 @@ const AGGREGATOR_BANK_URLS = {
     { url: "https://www.etmoney.com/fixed-deposit/rbl-bank-fd-rates/16", provider: "ET Money" }
   ],
   "idbi bank": [
+    { url: "https://www.paisabazaar.com/idbi-bank/fixed-deposits/", provider: "PaisaBazaar" },
     { url: "https://www.etmoney.com/fixed-deposit/idbi-bank-fd-rates/13", provider: "ET Money" }
+  ],
+  "bank of maharashtra": [
+    { url: "https://www.paisabazaar.com/bank-of-maharashtra/fixed-deposits/", provider: "PaisaBazaar" }
+  ],
+  "jammu & kashmir bank": [
+    { url: "https://www.paisabazaar.com/jammu-kashmir-bank/fixed-deposits/", provider: "PaisaBazaar" }
+  ],
+  "jana small finance bank": [
+    { url: "https://www.paisabazaar.com/jana-bank/fixed-deposits/", provider: "PaisaBazaar" }
+  ],
+  "utkarsh small finance bank": [
+    { url: "https://www.paisabazaar.com/utkarsh-bank/fixed-deposits/", provider: "PaisaBazaar" }
+  ],
+  "bandhan bank": [
+    { url: "https://www.paisabazaar.com/bandhan-bank/fixed-deposits/", provider: "PaisaBazaar" }
+  ],
+  "federal bank": [
+    { url: "https://www.paisabazaar.com/federal-bank/fixed-deposits/", provider: "PaisaBazaar" }
+  ],
+  "city union bank": [
+    { url: "https://www.paisabazaar.com/city-union-bank/fixed-deposits/", provider: "PaisaBazaar" }
+  ],
+  "dhanlaxmi bank": [
+    { url: "https://www.paisabazaar.com/dhanlaxmi-bank/fixed-deposits/", provider: "PaisaBazaar" }
+  ],
+  "tamilnad mercantile bank": [
+    { url: "https://www.paisabazaar.com/tamilnad-mercantile-bank/fixed-deposits/", provider: "PaisaBazaar" }
   ],
   "south indian bank": [
     { url: "https://www.paisabazaar.com/south-indian-bank/fixed-deposits/", provider: "PaisaBazaar" }
@@ -428,7 +456,7 @@ async function discoverFdUrlsFromOrigin(baseUrl, timeoutMs = 6000) {
     if (!hrefRaw || /^(?:javascript:|mailto:|tel:)/i.test(hrefRaw) || /\.(?:css|js|png|jpg|jpeg|svg|woff|pdf)$/i.test(hrefRaw)) continue;
     const anchorText = m[2].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
     const combo = `${hrefRaw} ${anchorText}`.toLowerCase();
-    if (/loan|advances|lending|mclr|borrow|mortgage|credit[- ]card|debit[- ]card|interest-rate-range/i.test(combo)) continue;
+    if (/loan|advances|lending|mclr|borrow|mortgage|credit[- ]card|debit[- ]card|interest-rate-range|\/business\/|\/sme\/|corporate-liquid/i.test(combo)) continue;
     let score = 0;
     if (/term-deposits-rate-of-interest|deposit-interest-rates|callable-domestic-term-deposit|domestic-rates|rate-of-interest/i.test(combo)) score += 14;
     else if (/fixed[- ]deposit.*(?:interest|rate)|interest[- ]rate.*fixed|fd[- ]interest|term[- ]deposit.*rate|domestic.*deposit.*rate/i.test(combo)) score += 10;
