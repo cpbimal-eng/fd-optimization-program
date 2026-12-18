@@ -1168,6 +1168,26 @@ async function reconcileRbiBankRegistry(currentBanks) {
   }
 }
 
+function sortTargetsByStalenessPriority(items, prevTop30Names, todayIstKey) {
+  return [...items].sort((a, b) => {
+    const ba = a.bankRef || a;
+    const bb = b.bankRef || b;
+    const aFreshToday = getIstDateKey(ba.last_verified) === todayIstKey ? 1 : 0;
+    const bFreshToday = getIstDateKey(bb.last_verified) === todayIstKey ? 1 : 0;
+    if (aFreshToday !== bFreshToday) return aFreshToday - bFreshToday;
+
+    const aTs = ba.last_verified ? (Date.parse(ba.last_verified) || 0) : 0;
+    const bTs = bb.last_verified ? (Date.parse(bb.last_verified) || 0) : 0;
+    if (aTs !== bTs) return aTs - bTs;
+
+    const aTop = prevTop30Names.has(ba.name) ? 0 : 1;
+    const bTop = prevTop30Names.has(bb.name) ? 0 : 1;
+    if (aTop !== bTop) return aTop - bTop;
+
+    return String(ba.name || "").localeCompare(String(bb.name || ""));
+  });
+}
+
 async function main() {
   const syncStartMs = Date.now();
   const hasTimeBudget = (reserveMs = 90000) => (Date.now() - syncStartMs) < (SYNC_BUDGET_MS - reserveMs);
@@ -1220,7 +1240,8 @@ async function main() {
 
   // Tier 0: Reconcile full candidate pool against live official RBI directory (handles RBI additions/removals)
   const registry = await reconcileRbiBankRegistry(initialPool);
-  const banks = registry.banks;
+  // Process stalest / previously unupdated banks first across every tier (before any quota/time budget can exhaust)
+  const banks = sortTargetsByStalenessPriority(registry.banks, prevTop30Names, todayIstKey);
 
   const apiKey = process.env.GEMINI_API_KEY || "";
   if (apiKey) await getCandidateModels(apiKey);
@@ -1257,35 +1278,12 @@ async function main() {
       }
     }
 
-    // Batched Gemini extraction (6 banks/call) ONLY for reachable pages still unverified
-    const directAiTargets = results.filter(r => r.needsDirectAi && r.bankRef.last_verified !== nowIso);
-    if (directAiTargets.length > 0) {
-      for (let i = 0; i < directAiTargets.length; i += 6) {
-        const batch = directAiTargets.slice(i, i + 6);
-        if (apiKey && !geminiQuotaExhausted && hasTimeBudget()) {
-          try {
-            const parsedList = await extractBatchDirectWithGemini(batch, apiKey);
-            if (Array.isArray(parsedList) && parsedList.length > 0) {
-              for (const entry of parsedList) {
-                const target = matchBankItem(entry.name, batch);
-                if (target && applyParsedData(target.bankRef, entry, target)) {
-                  target.bankRef.rate_hash = target.liveHash;
-                  target.bankRef.last_verified = nowIso;
-                  target.needsFallback = false;
-                  target.needsDirectAi = false;
-                  delete target.aiError;
-                }
-              }
-            }
-          } catch (err) {
-            batch.forEach(item => { item.aiError = sanitizeCell(err.message); });
-          }
-        }
-      }
-    }
-
-    // Tier 2b: Refresh tenure_slabs strictly from official bank URLs when missing complete short+long coverage
-    const missingSlabBanks = banks.filter(b => !b._slabsVerifiedThisRun || !hasCompleteTenureCoverage(b.tenure_slabs));
+    // Tier 2b: Refresh tenure_slabs strictly from official bank URLs (no Gemini calls here so Tier 3 keeps full quota)
+    const missingSlabBanks = sortTargetsByStalenessPriority(
+      banks.filter(b => !b._slabsVerifiedThisRun || !hasCompleteTenureCoverage(b.tenure_slabs)),
+      prevTop30Names,
+      todayIstKey
+    );
     if (missingSlabBanks.length > 0 && hasTimeBudget()) {
       for (let i = 0; i < missingSlabBanks.length; i += CONCURRENCY) {
         if (!hasTimeBudget()) break;
@@ -1293,7 +1291,7 @@ async function main() {
         await Promise.all(
           slabBatch.map(async b => {
             try {
-              const live = await extractLiveSlabsForSingleBank(b.name, b, { dateKey: todayIstKey, timeoutMs: 8000 });
+              const live = await extractLiveSlabsForSingleBank(b.name, b, { dateKey: todayIstKey, timeoutMs: 8000, skipGemini: true });
               if (live && Array.isArray(live.slabs) && live.slabs.length > 0) {
                 const baseSlabs = b._slabsVerifiedThisRun ? (b.tenure_slabs || []) : [];
                 const merged = mergeSlabList([...baseSlabs, ...live.slabs]);
@@ -1314,8 +1312,12 @@ async function main() {
     await closePlaywrightBrowser();
   }
 
-  // Tier 3: Batched Gemini + Google Search Grounding strictly on official bank portals (.bank.in / official domains)
-  const afterTier2Targets = results.filter(r => r.needsFallback || r.bankRef.last_verified !== nowIso);
+  // Tier 3: Batched Gemini + Google Search Grounding strictly on official bank portals, STALEST & TOP-30 BANKS FIRST!
+  const afterTier2Targets = sortTargetsByStalenessPriority(
+    results.filter(r => r.needsFallback || r.bankRef.last_verified !== nowIso),
+    prevTop30Names,
+    todayIstKey
+  );
   if (apiKey && afterTier2Targets.length > 0 && !geminiQuotaExhausted && hasTimeBudget()) {
     for (let i = 0; i < afterTier2Targets.length; i += 4) {
       if (geminiQuotaExhausted || !hasTimeBudget()) break;
@@ -1340,8 +1342,12 @@ async function main() {
       }
     }
 
-    // Tier 3b: Individual official-portal retry for every remaining straggler while quota & time budget remain
-    const stragglers = results.filter(r => r.needsFallback || r.bankRef.last_verified !== nowIso);
+    // Tier 3b: Individual official-portal retry for remaining stragglers, STALEST & TOP-30 FIRST
+    const stragglers = sortTargetsByStalenessPriority(
+      results.filter(r => r.needsFallback || r.bankRef.last_verified !== nowIso),
+      prevTop30Names,
+      todayIstKey
+    );
     for (let i = 0; i < stragglers.length; i++) {
       if (geminiQuotaExhausted || !hasTimeBudget()) break;
       if (i > 0) await sleep(SEARCH_DELAY_MS);
@@ -1357,6 +1363,34 @@ async function main() {
         }
       } catch (err) {
         item.aiError = sanitizeCell(err.message);
+      }
+    }
+
+    // Tier 3c: Reachable-page HTML AI extraction runs strictly AFTER stale Tier 3 Search so stale banks always get quota first
+    const directAiTargets = sortTargetsByStalenessPriority(
+      results.filter(r => r.needsDirectAi && r.bankRef.last_verified !== nowIso && Boolean(r.rateText)),
+      prevTop30Names,
+      todayIstKey
+    );
+    for (let i = 0; i < directAiTargets.length; i += 6) {
+      if (geminiQuotaExhausted || !hasTimeBudget()) break;
+      const batch = directAiTargets.slice(i, i + 6);
+      try {
+        const parsedList = await extractBatchDirectWithGemini(batch, apiKey);
+        if (Array.isArray(parsedList) && parsedList.length > 0) {
+          for (const entry of parsedList) {
+            const target = matchBankItem(entry.name, batch);
+            if (target && applyParsedData(target.bankRef, entry, target)) {
+              target.bankRef.rate_hash = target.liveHash;
+              target.bankRef.last_verified = nowIso;
+              target.needsFallback = false;
+              target.needsDirectAi = false;
+              delete target.aiError;
+            }
+          }
+        }
+      } catch (err) {
+        batch.forEach(item => { item.aiError = sanitizeCell(err.message); });
       }
     }
   }

@@ -554,8 +554,8 @@ async function extractLiveSlabsForSingleBank(bankName, bankObj, options = {}) {
   }
 
   // Tier 2: Gemini Google Search grounding strictly on official bank portal if API key is configured on server
-  const apiKey = options.apiKey || process.env.GEMINI_API_KEY || "";
-  if (!hasCompleteTenureCoverage(slabs) && apiKey) {
+  const apiKey = options.skipGemini ? "" : (options.apiKey || process.env.GEMINI_API_KEY || "");
+  if (!hasCompleteTenureCoverage(slabs) && apiKey && !options.skipGemini) {
     try {
       const geminiSlabs = await fetchTenureSlabsWithGemini(targetBankName, bankObj, apiKey);
       if (geminiSlabs.length > 0) {
