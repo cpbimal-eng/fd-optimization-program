@@ -3091,7 +3091,7 @@ function renderBankRatesDirectoryTable() {
         : `Taken from Aggregator: ${providerName}`
     );
     const badge = withBadge
-      ? `<div class="br-agg-exclaim-wrap"><span class="br-agg-exclaim" title="${title}">! Taken from Aggregator (${escapeHtml(providerName)})</span></div>`
+      ? `<div class="br-agg-exclaim-wrap"><span class="br-agg-exclaim" title="${title}">! Taken from Aggregator</span></div>`
       : "";
     return `<span class="br-rate-aggregator" title="${title}">${escapeHtml(pct)}</span>${badge}`;
   };
@@ -7145,9 +7145,7 @@ function formatRateWithAggregatorMarker(rateText, bankName, inlineMode = false) 
       ? `Taken from Aggregator (${providerName}, Updated ${aggDate})`
       : `Taken from Aggregator (${providerName})`
   );
-  const badgeText = aggDate
-    ? `! Taken from Aggregator (${escapeHtml(providerName)}, ${escapeHtml(aggDate)})`
-    : `! Taken from Aggregator (${escapeHtml(providerName)})`;
+  const badgeText = "! Taken from Aggregator";
   if (inlineMode) {
     return `<span class="br-rate-aggregator" title="${tooltip}">${safe}</span> <span class="br-agg-exclaim" style="margin-left:4px;" title="${tooltip}">${badgeText}</span>`;
   }
