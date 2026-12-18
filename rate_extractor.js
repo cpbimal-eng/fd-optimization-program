@@ -43,8 +43,7 @@ const BANK_ALIASES = {
 
 const OFFICIAL_BANK_URL_ALIASES = {
   "au small finance bank": [
-    "https://www.au.bank.in/interest-rates/fixed-deposit-interest-rates",
-    "https://www.au.bank.in/personal-banking/deposits/fixed-deposit"
+    "https://www.au.bank.in/interest-rates/fixed-deposit-interest-rates"
   ],
   "ujjivan small finance bank": [
     "https://www.ujjivansfb.bank.in/interest-rates"
@@ -78,8 +77,7 @@ const OFFICIAL_BANK_URL_ALIASES = {
   ],
   "indian overseas bank": [
     "https://www.iob.bank.in/en/domestic-rates",
-    "https://www.iob.bank.in/en/term-deposits",
-    "https://www.iob.in/Deposit_Interest_Rates"
+    "https://www.iob.bank.in/en/term-deposits"
   ],
   "canara bank": [
     "https://www.canarabank.bank.in/term-deposits-rate-of-interest-p.a.",

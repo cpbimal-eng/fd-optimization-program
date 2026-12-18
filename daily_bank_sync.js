@@ -199,6 +199,7 @@ async function fetchWithPlaywrightInner(url) {
       return { ok: false, status, text: "", finalUrl: page.url() };
     }
     await page.waitForLoadState("networkidle", { timeout: 9000 }).catch(() => {});
+    await page.waitForSelector("table tr td", { timeout: 6000 }).catch(() => {});
     // Scroll & expand interactive FD rate / senior citizen tabs if rendered in SPA
     await page.evaluate(() => {
       try {
