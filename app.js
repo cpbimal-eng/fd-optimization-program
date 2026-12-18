@@ -3082,7 +3082,7 @@ function renderBankRatesDirectoryTable() {
   }
 
   const fmtPct = (v) => (typeof v === "number" && Number.isFinite(v)) ? `${(v * 100).toFixed(2)}%` : "—";
-  const fmtRateCell = (v, isAgg, providerName, aggDateLabel, withBadge) => {
+  const fmtRateCell = (v, isAgg, providerName, aggDateLabel) => {
     const pct = fmtPct(v);
     if (!isAgg || pct === "—") return escapeHtml(pct);
     const title = escapeHtml(
@@ -3090,10 +3090,7 @@ function renderBankRatesDirectoryTable() {
         ? `Taken from Aggregator: ${providerName} (Updated ${aggDateLabel})`
         : `Taken from Aggregator: ${providerName}`
     );
-    const badge = withBadge
-      ? `<div class="br-agg-exclaim-wrap"><span class="br-agg-exclaim" title="${title}">! Taken from Aggregator</span></div>`
-      : "";
-    return `<span class="br-rate-aggregator" title="${title}">${escapeHtml(pct)}</span>${badge}`;
+    return `<span class="br-rate-aggregator" title="${title}">${escapeHtml(pct)}</span>`;
   };
 
   if (filtered.length === 0) {
@@ -3123,7 +3120,7 @@ function renderBankRatesDirectoryTable() {
       ? `Picked from ${providerName}${aggDateLabel ? ` (Updated ${aggDateLabel})` : ""}`
       : "";
     const sourceBadgeHtml = isAggregator
-      ? `<div><span class="br-source-badge is-aggregator" title="${escapeHtml(srcTitle)}">! Aggregator: ${escapeHtml(providerName)}${aggDateLabel ? ` • ${escapeHtml(aggDateLabel)}` : ""}</span></div>`
+      ? `<div><span class="br-source-badge is-aggregator" title="${escapeHtml(srcTitle)}">! Taken from Aggregator: ${escapeHtml(providerName)}${aggDateLabel ? ` • ${escapeHtml(aggDateLabel)}` : ""}</span></div>`
       : "";
     const primaryDateText = (isAggregator && aggDateLabel) ? aggDateLabel : ver.dateOnly;
     const subDateText = isAggregator
@@ -3139,10 +3136,10 @@ function renderBankRatesDirectoryTable() {
           <div class="br-bank-cat">${escapeHtml(bank.category || "Commercial Bank")}</div>${sourceBadgeHtml}
         </td>
         <td style="font-weight: 700; color: #1E3A8A; white-space: nowrap;">${escapeHtml(bank.crisil_rating || "—")}</td>
-        <td style="text-align: right;" class="br-rate-senior">${fmtRateCell(bank.senior_rate, isAggregator, providerName, aggDateLabel, true)}</td>
-        <td style="text-align: right;" class="br-rate-num">${fmtRateCell(bank.general_rate, isAggregator, providerName, aggDateLabel, false)}</td>
-        <td style="text-align: right;" class="br-rate-num">${fmtRateCell(bank.nro_rate, isAggregator, providerName, aggDateLabel, false)}</td>
-        <td style="text-align: right;" class="br-rate-num">${fmtRateCell(bank.nri_rate, isAggregator, providerName, aggDateLabel, false)}</td>
+        <td style="text-align: right;" class="br-rate-senior">${fmtRateCell(bank.senior_rate, isAggregator, providerName, aggDateLabel)}</td>
+        <td style="text-align: right;" class="br-rate-num">${fmtRateCell(bank.general_rate, isAggregator, providerName, aggDateLabel)}</td>
+        <td style="text-align: right;" class="br-rate-num">${fmtRateCell(bank.nro_rate, isAggregator, providerName, aggDateLabel)}</td>
+        <td style="text-align: right;" class="br-rate-num">${fmtRateCell(bank.nri_rate, isAggregator, providerName, aggDateLabel)}</td>
         <td>${escapeHtml(bank.tenure || "—")}</td>
         <td>${escapeHtml(bank.penalty || "—")}</td>
         <td class="br-updated-cell">
@@ -7133,7 +7130,7 @@ function buildJustBankAndSafetyCells(allocs, fallbackBank, fallbackAmt, fallback
   };
 }
 
-function formatRateWithAggregatorMarker(rateText, bankName, inlineMode = false) {
+function formatRateWithAggregatorMarker(rateText, bankName) {
   const safe = escapeHtml(rateText || "—");
   const rec = typeof findRbiBankRecord === "function" ? findRbiBankRecord(bankName) : null;
   if (!rec || !/aggregator/i.test(String(rec.rate_source || ""))) return safe;
@@ -7145,11 +7142,7 @@ function formatRateWithAggregatorMarker(rateText, bankName, inlineMode = false) 
       ? `Taken from Aggregator (${providerName}, Updated ${aggDate})`
       : `Taken from Aggregator (${providerName})`
   );
-  const badgeText = "! Taken from Aggregator";
-  if (inlineMode) {
-    return `<span class="br-rate-aggregator" title="${tooltip}">${safe}</span> <span class="br-agg-exclaim" style="margin-left:4px;" title="${tooltip}">${badgeText}</span>`;
-  }
-  return `<span class="br-rate-aggregator" title="${tooltip}">${safe}</span><div class="br-agg-exclaim-wrap"><span class="br-agg-exclaim" title="${tooltip}">${badgeText}</span></div>`;
+  return `<span class="br-rate-aggregator" title="${tooltip}">${safe}</span>`;
 }
 
 function renderJustificationTableSection(res) {
