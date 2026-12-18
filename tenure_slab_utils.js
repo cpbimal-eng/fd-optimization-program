@@ -66,10 +66,26 @@
   }
 
   function parseTenureRange(rawText) {
-    let clean = decodeBasicHtmlEntities(rawText)
+    const rawDecoded = decodeBasicHtmlEntities(rawText);
+    const parenMatches = [...rawDecoded.matchAll(/\(([^)]+)\)/g)].map(m => m[1]);
+    let clean = rawDecoded
       .replace(/\([^)]*\)/g, " ")
+      .replace(/[*#†‡]+/g, " ")
+      .replace(/-(?=\d)/g, " ")
+      .replace(/(\d)\s*-(?=\s*(?:years?|yrs?|months?|mnths?|mths?|days?)\b)/gi, "$1 ")
+      .replace(/\b(?:and\s+)?above\s+but\s+less\s+than\s+(?:or\s+equal\s+to\s+)?/gi, " to ")
+      .replace(/\bbut\s+less\s+than\s+(?:or\s+equal\s+to\s+)?/gi, " to ")
+      .replace(/\b(?:&|and)\s+above\s+to\b/gi, " to ")
+      .replace(/\b(?:only|except[^)]*)\b/gi, " ")
       .replace(/\s+/g, " ")
       .trim();
+
+    if (!/\b(days?|months?|mnths?|mths?|years?|yrs?|weeks?)\b/i.test(clean)) {
+      const parenDur = parenMatches.find(p => /\b\d+\s*(days?|months?|mnths?|mths?|years?|yrs?|weeks?)\b/i.test(p));
+      if (parenDur) {
+        clean = parenDur.replace(/[*#†‡]+/g, " ").replace(/\s+/g, " ").trim();
+      }
+    }
     if (!clean || clean.length > 90) return null;
 
     if (!/\b(days?|months?|mnths?|mths?|years?|yrs?|weeks?)\b/i.test(clean)) {
@@ -145,11 +161,19 @@
     return null;
   }
 
-  function extractPctRatesFromText(text) {
-    const matches = [...String(text || "").matchAll(/\b([2-9](?:\.\d{1,2})?|1[0-2](?:\.\d{1,2})?)\s*%/g)];
-    return matches
+  function extractPctRatesFromText(text, allowBare = false) {
+    const str = String(text || "");
+    const pctMatches = [...str.matchAll(/\b([2-9](?:\.\d{1,2})?|1[0-2](?:\.\d{1,2})?)\s*%/g)]
       .map(m => normalizeRateDecimal(m[1]))
       .filter(v => v !== null);
+    if (pctMatches.length > 0 || !allowBare) {
+      return pctMatches;
+    }
+    const bareClean = str.replace(/[*#†‡$]+/g, " ").trim();
+    const bareMatches = [...bareClean.matchAll(/(?:^|\s)([2-9]\.\d{1,2}|1[0-2]\.\d{1,2})(?=\s|$)/g)]
+      .map(m => normalizeRateDecimal(m[1]))
+      .filter(v => v !== null);
+    return bareMatches;
   }
 
   function mergeSlabList(slabs, seniorSpreadHint = 0.005) {
@@ -205,16 +229,19 @@
 
     while ((tm = tableRe.exec(rawHtml)) !== null) {
       const tableHtml = tm[1];
-      const beforeRaw = rawHtml.slice(Math.max(0, tm.index - 450), tm.index);
+      const beforeRaw = rawHtml.slice(Math.max(0, tm.index - 1000), tm.index);
       const contextHeading = decodeBasicHtmlEntities(
         beforeRaw.replace(/<[^>]+>/g, " ")
-      ).slice(-260).toLowerCase();
+      ).slice(-380).toLowerCase();
 
       const tablePlain = decodeBasicHtmlEntities(tableHtml.replace(/<[^>]+>/g, " ")).toLowerCase();
-      const combinedCtx = `${contextHeading} ${tablePlain.slice(0, 260)}`;
+      const combinedCtx = `${contextHeading} ${tablePlain.slice(0, 320)}`;
 
       // Skip bulk, non-callable, FCNR, RFC, or tax-only irrelevant tables
-      if (/(non[-\s]?callable|without premature|bulk deposit|>=?\s*(?:rs\.?|₹)?\s*3\s*cr|above\s*(?:rs\.?|₹)?\s*3\s*cr|fcnr|rfc\b)/i.test(combinedCtx)) {
+      const isRetailUnder3Cr = /(?:below|less\s*than|upto|up\s*to)\s*(?:rs\.?|₹)?\s*3(?:\.0+)?\s*(?:cr|crore)/i.test(combinedCtx);
+      const isExplicitBulk = /(?:non[-\s]?callable|without premature|bulk deposit|>=?\s*(?:rs\.?|₹)?\s*3\s*(?:cr|crore)|above\s*(?:rs\.?|₹)?\s*3\s*(?:cr|crore)|fcnr|rfc\b)/i.test(combinedCtx) ||
+        (/\b3(?:\.0+)?\s*(?:cr|crore)s?\s*(?:to|and|up\s*to|-)/i.test(combinedCtx) && !isRetailUnder3Cr);
+      if (isExplicitBulk) {
         continue;
       }
 
@@ -222,34 +249,74 @@
       const rows = [];
       let rm;
       while ((rm = rowRe.exec(tableHtml)) !== null) {
-        const cellRe = /<(?:td|th)[^>]*>([\s\S]*?)<\/(?:td|th)>/gi;
+        const cellRe = /<(td|th)([^>]*)>([\s\S]*?)<\/(?:td|th)>/gi;
         const cells = [];
         let cm;
         while ((cm = cellRe.exec(rm[1])) !== null) {
-          cells.push(decodeBasicHtmlEntities(cm[1].replace(/<[^>]+>/g, " ")));
+          const text = decodeBasicHtmlEntities(cm[3].replace(/<[^>]+>/g, " "));
+          const colspanM = cm[2].match(/\bcolspan\s*=\s*["']?(\d+)/i);
+          const span = Math.min(10, Math.max(1, colspanM ? parseInt(colspanM[1], 10) : 1));
+          for (let s = 0; s < span; s++) {
+            cells.push(text);
+          }
         }
         if (cells.length >= 2) rows.push(cells);
       }
 
       if (rows.length < 2) continue;
 
+      // Determine multi-row header height (all leading rows before the first parsed tenure range)
+      let headerRowCount = 0;
+      for (let r = 0; r < Math.min(6, rows.length); r++) {
+        const hasTenureCell = rows[r].some(c => Boolean(parseTenureRange(c)));
+        if (hasTenureCell) break;
+        headerRowCount++;
+      }
+      if (headerRowCount === 0) headerRowCount = 1;
+
+      const maxCols = Math.max(...rows.slice(headerRowCount).map(r => r.length), rows[0].length);
+      const colHeaders = Array.from({ length: maxCols }, () => []);
+      for (let r = 0; r < headerRowCount; r++) {
+        const hRow = rows[r];
+        // Right-align subheaders when a leading column used rowspan
+        const offset = (hRow.length < maxCols && r > 0) ? (maxCols - hRow.length) : 0;
+        for (let c = 0; c < hRow.length; c++) {
+          const targetCol = Math.min(maxCols - 1, c + offset);
+          colHeaders[targetCol].push(hRow[c].toLowerCase());
+        }
+      }
+      const joinedColHeaders = colHeaders.map(parts => parts.join(" ").replace(/\s+/g, " ").trim());
+      const allHeaderText = joinedColHeaders.join(" ");
+      const allowBareRates = /\(\s*(?:in\s*)?%(?:\s*p\.a\.?)?\s*\)|%\s*p\.a\.|rate\s+of\s+interest|existing\s+roi|revised\s+roi|general\s+public|senior\s+citizen/i.test(
+        `${allHeaderText} ${combinedCtx}`
+      );
+
       let genColIdx = -1;
       let senColIdx = -1;
       let tenureColIdx = 0;
+      let genScoreBest = -1;
 
-      const headerRow = rows[0].map(c => c.toLowerCase());
-      for (let c = 0; c < headerRow.length; c++) {
-        const h = headerRow[c];
-        if (/tenure|period|maturity|slab|duration/i.test(h)) {
+      for (let c = 0; c < joinedColHeaders.length; c++) {
+        const h = joinedColHeaders[c];
+        if (/^(?:sr\.?\s*no\.?|sl\.?\s*no\.?)$/i.test(h)) continue;
+        if (/tenure|period|maturity|slab|duration|tenor/i.test(h) && !/rate|interest|yield|senior|general/i.test(h)) {
           tenureColIdx = c;
+          continue;
         }
-        if (/super\s*senior|80\+|80 years/i.test(h)) {
+        if (/super\s*senior|80\+|80 years|annuali[sz]ed|effective\s*yield|non[-\s]?callable|non[-\s]?withdrawable|\bexisting\b|\bold\b|\bprevious\b|\bearlier\b/i.test(h)) {
           continue;
         }
         if (/senior/i.test(h)) {
           if (senColIdx === -1) senColIdx = c;
-        } else if (/general|regular|public|normal|domestic|rate|interest|p\.a/i.test(h) && !/tenure|period/i.test(h)) {
-          if (genColIdx === -1) genColIdx = c;
+        } else if (/revised|general|regular|public|normal|domestic|rate|interest|p\.a|roi/i.test(h)) {
+          let sc = 1;
+          if (/\brevised\b/i.test(h)) sc += 5;
+          if (/general|regular|public|normal|domestic/i.test(h)) sc += 3;
+          if (/callable/i.test(h)) sc += 2;
+          if (sc > genScoreBest) {
+            genScoreBest = sc;
+            genColIdx = c;
+          }
         }
       }
 
@@ -258,7 +325,8 @@
       if (isNreOrFcy) continue;
 
       const parsedRows = [];
-      for (const cells of rows) {
+      for (let rIdx = headerRowCount; rIdx < rows.length; rIdx++) {
+        const cells = rows[rIdx];
         let range = null;
         let usedTenureIdx = tenureColIdx;
         range = parseTenureRange(cells[tenureColIdx]);
@@ -278,11 +346,11 @@
         let senRate = null;
 
         if (genColIdx !== -1 && genColIdx !== usedTenureIdx && cells[genColIdx]) {
-          const vals = extractPctRatesFromText(cells[genColIdx]);
+          const vals = extractPctRatesFromText(cells[genColIdx], allowBareRates);
           if (vals.length > 0) genRate = vals[0];
         }
         if (senColIdx !== -1 && senColIdx !== usedTenureIdx && cells[senColIdx]) {
-          const vals = extractPctRatesFromText(cells[senColIdx]);
+          const vals = extractPctRatesFromText(cells[senColIdx], allowBareRates);
           if (vals.length > 0) senRate = vals[0];
         }
 
@@ -290,7 +358,9 @@
           const otherRates = [];
           for (let ci = 0; ci < cells.length; ci++) {
             if (ci === usedTenureIdx) continue;
-            const vals = extractPctRatesFromText(cells[ci]);
+            const ch = joinedColHeaders[ci] || "";
+            if (/super\s*senior|80\+|annuali[sz]ed|non[-\s]?callable|\bexisting\b/i.test(ch)) continue;
+            const vals = extractPctRatesFromText(cells[ci], allowBareRates);
             if (vals.length > 0) otherRates.push(vals[0]);
           }
           if (otherRates.length >= 2) {

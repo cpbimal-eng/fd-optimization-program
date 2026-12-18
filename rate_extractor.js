@@ -77,13 +77,17 @@ const OFFICIAL_BANK_URL_ALIASES = {
     "https://centralbank.bank.in/en/time-deposits"
   ],
   "indian overseas bank": [
-    "https://www.iob.bank.in/",
+    "https://www.iob.bank.in/en/domestic-rates",
+    "https://www.iob.bank.in/en/term-deposits",
     "https://www.iob.in/Deposit_Interest_Rates"
   ],
   "canara bank": [
+    "https://www.canarabank.bank.in/term-deposits-rate-of-interest-p.a.",
+    "https://www.canarabank.bank.in/pages/deposit-interest-rates",
     "https://www.canarabank.bank.in/pages/interest-rates"
   ],
   "bank of baroda": [
+    "https://bankofbaroda.bank.in/interest-rate-and-service-charges/deposits-interest-rates/fixed-deposits-callable-and-non-callable-upto-ten-crores",
     "https://bankofbaroda.bank.in/interest-rate-and-service-charges/deposits-interest-rates",
     "https://www.bankofbaroda.in/interest-rate-and-service-charges/deposits-interest-rates"
   ],
@@ -114,15 +118,20 @@ const OFFICIAL_BANK_URL_ALIASES = {
   "jana small finance bank": [
     "https://www.jana.bank.in/deposits/regular-fixed-deposit"
   ],
+  "suryoday small finance bank": [
+    "https://suryoday.bank.in/rate-of-interest/",
+    "https://suryoday.bank.in/deposits/fixed-deposits"
+  ],
   "esaf small finance bank": [
     "https://www.esaf.bank.in/"
   ],
   "shivalik small finance bank": [
+    "https://shivalik.bank.in/interest-rate",
     "https://shivalik.bank.in/service/deposits/fixed-deposits",
     "https://shivalik.bank.in/"
   ],
   "capital small finance bank": [
-    "https://www.capital.bank.in/home/accounts/terms-deposit/cumulative-deposit",
+    "https://www.capital.bank.in/interest-rates/callable-domestic-term-deposit",
     "https://www.capital.bank.in/interest-rates"
   ],
   "karnataka bank": [
@@ -133,9 +142,15 @@ const OFFICIAL_BANK_URL_ALIASES = {
     "https://www.dhanbank.com/interest-rates/"
   ],
   "jammu & kashmir bank": [
+    "https://jkb.bank.in/interest-rates",
     "https://www.jkbank.com/deposits/fixed-deposits-scheme"
   ],
+  "nainital bank": [
+    "https://www.nainitalbank.bank.in/en/pages/interest-rate",
+    "https://www.nainitalbank.bank.in/en/fixed-deposits"
+  ],
   "unity small finance bank": [
+    "https://unity.bank.in/personal-banking/deposits/fixed-deposit",
     "https://unity.bank.in/interest-rate.html",
     "https://unity.bank.in/"
   ]
@@ -280,7 +295,8 @@ async function discoverFdUrlsFromOrigin(baseUrl, timeoutMs = 6000) {
     const anchorText = m[2].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
     const combo = `${hrefRaw} ${anchorText}`.toLowerCase();
     let score = 0;
-    if (/fixed[- ]deposit.*(?:interest|rate)|interest[- ]rate.*fixed|fd[- ]interest|term[- ]deposit.*rate|domestic.*deposit.*rate/i.test(combo)) score += 10;
+    if (/term-deposits-rate-of-interest|deposit-interest-rates|callable-domestic-term-deposit|domestic-rates|rate-of-interest/i.test(combo)) score += 14;
+    else if (/fixed[- ]deposit.*(?:interest|rate)|interest[- ]rate.*fixed|fd[- ]interest|term[- ]deposit.*rate|domestic.*deposit.*rate/i.test(combo)) score += 10;
     else if (/interest[- ]rates?|deposit[- ]rates?|time[- ]deposit|term[- ]deposit|fixed[- ]deposit/i.test(combo)) score += 5;
     if (/nre|fcnr|bulk|recurring|rd-|locker|apply/i.test(combo)) score -= 6;
     if (score <= 0) continue;
@@ -296,6 +312,74 @@ async function discoverFdUrlsFromOrigin(baseUrl, timeoutMs = 6000) {
   }
   scored.sort((a, b) => b.score - a.score);
   return [...new Set(scored.map(s => s.url))].slice(0, 4);
+}
+
+async function fetchGatsbyStrapiRateTableHtml(pageUrl, timeoutMs = 6000) {
+  try {
+    const parsed = new URL(pageUrl);
+    const origin = parsed.origin;
+    const cleanPath = parsed.pathname.replace(/^\/+|\/+$/g, "");
+    const pageDataUrl = `${origin}/page-data/${cleanPath || "index"}/page-data.json`;
+    const c1 = new AbortController();
+    const t1 = setTimeout(() => c1.abort(), Math.min(timeoutMs, 5000));
+    let hashes = [];
+    try {
+      const r1 = await fetch(pageDataUrl, { signal: c1.signal, cache: "no-store", headers: { "User-Agent": BROWSER_UA } });
+      if (r1.ok) {
+        const pd = await r1.json();
+        hashes = Array.isArray(pd && pd.staticQueryHashes) ? pd.staticQueryHashes : [];
+      }
+    } finally {
+      clearTimeout(t1);
+    }
+    if (hashes.length === 0) return "";
+
+    const htmlTables = [];
+    await Promise.all(
+      hashes.slice(0, 24).map(async h => {
+        const c2 = new AbortController();
+        const t2 = setTimeout(() => c2.abort(), Math.min(timeoutMs, 5000));
+        try {
+          const r2 = await fetch(`${origin}/page-data/sq/d/${encodeURIComponent(h)}.json`, {
+            signal: c2.signal,
+            cache: "no-store",
+            headers: { "User-Agent": BROWSER_UA }
+          });
+          if (!r2.ok) return;
+          const sq = await r2.json();
+          const roiNodes = sq?.data?.allStrapiRateOfInterest?.nodes;
+          if (!Array.isArray(roiNodes)) return;
+          for (const node of roiNodes) {
+            for (const tab of (node.tabs || [])) {
+              if (!/fixed deposit/i.test(tab.tab_name || "")) continue;
+              for (const acc of (tab.accounts || [])) {
+                const accHead = acc.heading || "";
+                if (/bulk|nre|fcnr|rfc|non[-\s]?callable/i.test(accHead)) continue;
+                for (const rBlock of (acc.rates || [])) {
+                  const heads = (rBlock?.rate_table?.table_head?.columns || []).map(c => c.field || "");
+                  const rows = rBlock?.rate_table?.table_body?.rows || [];
+                  if (rows.length < 3) continue;
+                  const info = rBlock.imp_info ? `<p>${rBlock.imp_info}</p>` : "";
+                  const headHtml = `<tr>${heads.map(x => `<th>${x}</th>`).join("")}</tr>`;
+                  const bodyHtml = rows
+                    .map(row => `<tr>${(row.columns || []).map(c => `<td>${c.field || ""}</td>`).join("")}</tr>`)
+                    .join("");
+                  htmlTables.push(`<h3>${accHead}</h3>${info}<table>${headHtml}${bodyHtml}</table>`);
+                }
+              }
+            }
+          }
+        } catch {
+          // Ignore individual static query timeout
+        } finally {
+          clearTimeout(t2);
+        }
+      })
+    );
+    return htmlTables.join("\n");
+  } catch {
+    return "";
+  }
 }
 
 async function fetchHtmlAndText(url, options = {}) {
@@ -326,7 +410,13 @@ async function fetchHtmlAndText(url, options = {}) {
     if (isBadRedirectUrl(finalUrl)) {
       return { ok: false, status: 404, finalUrl, text: "", rawHtml: "", error: "soft-404 redirect" };
     }
-    const html = await res.text();
+    let html = await res.text();
+    if (/suryoday\.bank\.in\/rate-of-interest/i.test(finalUrl) || /component---src-pages-rate-of-interest-js/i.test(html)) {
+      const strapiTablesHtml = await fetchGatsbyStrapiRateTableHtml(finalUrl, timeoutMs);
+      if (strapiTablesHtml) {
+        html = `${html}\n${strapiTablesHtml}`;
+      }
+    }
     let combined = stripHtml(html);
     if (includeScriptData) {
       const jsonChunks = [];

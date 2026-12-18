@@ -123,7 +123,7 @@ async function getPlaywrightBrowser() {
     try {
       return await playwrightModule.chromium.launch({
         headless: true,
-        args: ["--disable-blink-features=AutomationControlled", "--no-sandbox"]
+        args: ["--disable-blink-features=AutomationControlled", "--ignore-certificate-errors", "--no-sandbox"]
       });
     } catch (err) {
       console.warn("Playwright Chromium launch skipped:", err.message);
@@ -156,6 +156,7 @@ async function fetchWithPlaywright(url) {
     context = await browser.newContext({
       userAgent: BROWSER_UA,
       locale: "en-IN",
+      ignoreHTTPSErrors: true,
       viewport: { width: 1280, height: 900 },
       extraHTTPHeaders: {
         "Cache-Control": "no-cache, no-store, must-revalidate",
@@ -180,9 +181,14 @@ async function fetchWithPlaywright(url) {
       try {
         window.scrollBy(0, 600);
         const triggers = [...document.querySelectorAll("button, [role='tab'], a, summary")];
-        triggers.slice(0, 80).forEach(el => {
-          const txt = (el.textContent || "").trim();
-          if (/^(?:domestic.*fixed.*deposit|retail.*term.*deposit|senior citizen|below.*3\s*cr|view.*rates?)$/i.test(txt)) {
+        triggers.slice(0, 100).forEach(el => {
+          const txt = (el.textContent || "").replace(/\s+/g, " ").trim();
+          if (
+            txt.length >= 4 &&
+            txt.length <= 65 &&
+            !/apply|login|calculator|emi|faq|nre|fcnr|bulk/i.test(txt) &&
+            /(?:domestic.*(?:fixed|term).*deposit|retail.*term.*deposit|fixed deposit|senior citizen|below.*3\s*cr|view.*rates?|interest rates?)/i.test(txt)
+          ) {
             el.click();
           }
         });
@@ -265,6 +271,50 @@ function isValidRate(r) {
   return typeof r === "number" && Number.isFinite(r) && r >= 0.025 && r <= 0.12;
 }
 
+function parseCompletedObjectsFromTruncatedArray(cleaned) {
+  const arrStart = cleaned.indexOf("[");
+  if (arrStart === -1) return null;
+  const items = [];
+  let inString = false;
+  let escape = false;
+  let depth = 0;
+  let objStart = -1;
+
+  for (let i = arrStart + 1; i < cleaned.length; i++) {
+    const ch = cleaned[i];
+    if (inString) {
+      if (escape) {
+        escape = false;
+      } else if (ch === "\\") {
+        escape = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      continue;
+    }
+    if (ch === "{") {
+      if (depth === 0) objStart = i;
+      depth++;
+    } else if (ch === "}") {
+      depth--;
+      if (depth === 0 && objStart !== -1) {
+        const slice = cleaned.slice(objStart, i + 1);
+        try {
+          items.push(JSON.parse(slice));
+        } catch {
+          // Ignore malformed partial slice
+        }
+        objStart = -1;
+      }
+    }
+  }
+  return items.length > 0 ? items : null;
+}
+
 function parseJsonPayload(raw) {
   if (!raw) return null;
   const cleaned = String(raw)
@@ -279,9 +329,11 @@ function parseJsonPayload(raw) {
       try {
         return JSON.parse(arrMatch[0]);
       } catch {
-        // Fall through to object match
+        // Fall through to truncated array / object recovery
       }
     }
+    const salvaged = parseCompletedObjectsFromTruncatedArray(cleaned);
+    if (salvaged) return salvaged;
     const objMatch = cleaned.match(/\{[\s\S]*\}/);
     if (objMatch) {
       try {
@@ -297,6 +349,7 @@ function parseJsonPayload(raw) {
 let geminiQuotaExhausted = false;
 let geminiConsecutive429 = 0;
 const exhaustedGeminiModels = new Set();
+const modelCooldownUntil = new Map();
 
 function getIstDateKey(isoStr) {
   if (!isoStr) return "";
@@ -319,7 +372,10 @@ async function callGeminiRaw(apiKey, body, retries = 1) {
     throw new Error("Gemini daily quota exhausted across all available models");
   }
   const allModels = await getCandidateModels(apiKey);
-  const models = allModels.filter(m => !exhaustedGeminiModels.has(m));
+  const now = Date.now();
+  const models = allModels
+    .filter(m => !exhaustedGeminiModels.has(m))
+    .sort((a, b) => (modelCooldownUntil.get(a) || 0) - (modelCooldownUntil.get(b) || 0));
   if (models.length === 0) {
     geminiQuotaExhausted = true;
     throw new Error("Gemini daily quota exhausted across all available models");
@@ -327,38 +383,67 @@ async function callGeminiRaw(apiKey, body, retries = 1) {
   let lastError = "No Gemini models available";
 
   for (const model of models) {
+    const coolUntil = modelCooldownUntil.get(model) || 0;
+    if (coolUntil > now && coolUntil - now <= 8000) {
+      await sleep(coolUntil - now);
+    }
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    let useThinkingZero = /^gemini-(?:2\.5|3)/i.test(model);
+
     for (let attempt = 0; attempt <= retries; attempt++) {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), GEMINI_TIMEOUT_MS);
+      const reqBody = {
+        ...body,
+        generationConfig: {
+          maxOutputTokens: 8192,
+          ...(body.generationConfig || {}),
+          ...(useThinkingZero && !(body.generationConfig && body.generationConfig.thinkingConfig)
+            ? { thinkingConfig: { thinkingBudget: 0 } }
+            : {})
+        }
+      };
       try {
         const res = await fetch(endpoint, {
           method: "POST",
           signal: ctrl.signal,
           cache: "no-store",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body)
+          body: JSON.stringify(reqBody)
         });
         if (res.ok) {
           geminiConsecutive429 = 0;
+          modelCooldownUntil.delete(model);
           const payload = await res.json();
           const parts = payload?.candidates?.[0]?.content?.parts || [];
           return parts.map(p => p.text || "").join("\n").trim();
         }
         const errText = await res.text().catch(() => "");
         lastError = `Gemini HTTP ${res.status} (${model}): ${errText.replace(/\s+/g, " ").slice(0, 120)}`;
+        if (res.status === 400 && useThinkingZero && /thinking/i.test(errText)) {
+          useThinkingZero = false;
+          continue;
+        }
         if (res.status === 404 || res.status === 400) {
           exhaustedGeminiModels.add(model);
           break; // Try next Flash model
         }
         if (res.status === 429) {
           geminiConsecutive429++;
-          if (/quota|exhausted|limit:\s*0|per_day/i.test(errText) || attempt >= retries) {
+          const isHardDaily = /per_day|requestsperday|limit:\s*0|billing/i.test(errText);
+          if (isHardDaily) {
             exhaustedGeminiModels.add(model);
-            break; // Switch to next model with its own quota bucket!
+            break; // Switch to next model with its own daily quota bucket
           }
           const retryAfterSec = parseInt(res.headers.get("retry-after") || "0", 10);
-          const waitMs = Math.min(Math.max(retryAfterSec * 1000, 2500 * Math.pow(2, attempt)), 6000);
+          modelCooldownUntil.set(model, Date.now() + Math.max(retryAfterSec * 1000, 12000));
+          if (attempt >= retries) {
+            if (geminiConsecutive429 >= allModels.length * 2) {
+              exhaustedGeminiModels.add(model);
+            }
+            break;
+          }
+          const waitMs = Math.min(Math.max(retryAfterSec * 1000, 3000 * Math.pow(2, attempt)), 8000);
           await sleep(waitMs);
           continue;
         }
@@ -583,7 +668,7 @@ async function batchSearchWithGemini(banksBatch, apiKey) {
     JSON.stringify(banksBatch.map(b => JSON.parse(buildBankBaseline(b)))),
     `CRITICAL SOURCE RULE: For interest rates, rely ONLY on each bank's official portal/domain. Do NOT rely on third-party financial aggregators (PaisaBazaar, BankBazaar, StableMoney, Groww, BankRate, etc.) as they lag rate revisions.`,
     `Respond with ONLY a raw JSON array (one object per bank, matching exact "name") with keys:`,
-    `name, confirmed (boolean, true once current official retail FD rates & penalty are verified via official site search), senior_rate (decimal e.g. 0.085), general_rate (decimal e.g. 0.08), nro_rate (decimal or null), nri_rate (decimal or null), penalty (short string e.g. "1.00%"), tenure (short string), conditions (short premature withdrawal rule <= 240 chars), rate_url (official URL e.g. *.bank.in if changed/missing), penalty_url (official T&C URL if missing), tenure_slabs (array of { min_days, max_days, label, general_rate, senior_rate }), crisil_rating (e.g. "CRISIL AAA", "CRISIL AA+", "CRISIL AA", "CRISIL AA-", "CRISIL A+"), car_percent (number e.g. 18.5), gnpa_percent (number e.g. 2.1), notes (short summary if missing).`,
+    `name, confirmed (boolean, true once current official retail FD rates & penalty are verified via official site search), senior_rate (decimal e.g. 0.085), general_rate (decimal e.g. 0.08), nro_rate (decimal or null), nri_rate (decimal or null), penalty (short string e.g. "1.00%"), tenure (short string), conditions (short premature withdrawal rule <= 240 chars), rate_url (official URL e.g. *.bank.in if changed/missing), penalty_url (official T&C URL if missing), tenure_slabs (array of up to 7 key retail slabs { min_days, max_days, label, general_rate, senior_rate } covering short, medium, 1y, special & peak tenures), crisil_rating (e.g. "CRISIL AAA", "CRISIL AA+", "CRISIL AA", "CRISIL AA-", "CRISIL A+"), car_percent (number e.g. 18.5), gnpa_percent (number e.g. 2.1), notes (short summary if missing).`,
     `Never use bulk (>= 3 Cr), non-callable, or super-senior (80+) rates.`
   ].join("\n");
 
@@ -664,10 +749,11 @@ function applyPerformanceData(bank, parsed, summary = null, nowIso = null) {
 
 function applyParsedData(bank, parsedInput, summary) {
   const parsed = Array.isArray(parsedInput) ? parsedInput[0] : parsedInput;
-  if (!parsed || !parsed.confirmed) return false;
+  if (!parsed) return false;
 
   const candSenior = normalizeRate(parsed.senior_rate);
   const candGeneral = normalizeRate(parsed.general_rate);
+  if (!parsed.confirmed && !(isValidRate(candSenior) && isValidRate(candGeneral))) return false;
   const candNro = normalizeRate(parsed.nro_rate);
   const candNri = normalizeRate(parsed.nri_rate);
 
@@ -754,18 +840,27 @@ function sanitizeCell(val) {
 async function fetchWithUrlCandidates(primaryUrl, bankName = "") {
   const candidates = getCandidateBankUrls(primaryUrl, bankName);
   let lastAttempt = { ok: false, status: 0, text: "", error: "no url" };
+  let weakFallback = null;
 
   const tryList = async (urlList, usePlaywright = true) => {
     for (const url of urlList) {
       const direct = await fetchPageText(url, null, MAX_TEXT_LEN, true);
       if (direct.ok && isUsableRateText(direct.text, direct.rawHtml, direct.finalUrl)) {
-        return { page: direct, method: "Direct HTML" };
+        const directSlabs = extractTenureSlabsFromHtmlOrText(direct.rawHtml || direct.text);
+        if (directSlabs.length >= 3) {
+          return { page: direct, method: "Direct HTML" };
+        }
+        if (!weakFallback) weakFallback = { page: direct, method: "Direct HTML" };
       }
       lastAttempt = direct;
       if (usePlaywright) {
         const pw = await fetchWithPlaywright(url);
         if (pw.ok && isUsableRateText(pw.text, pw.rawHtml, pw.finalUrl)) {
-          return { page: pw, method: "Playwright JS" };
+          const pwSlabs = extractTenureSlabsFromHtmlOrText(pw.rawHtml || pw.text);
+          if (pwSlabs.length >= 3) {
+            return { page: pw, method: "Playwright JS" };
+          }
+          if (!weakFallback) weakFallback = { page: pw, method: "Playwright JS" };
         }
         if (!lastAttempt.ok && pw.status) lastAttempt.status = pw.status;
         if (!lastAttempt.error && pw.error) lastAttempt.error = pw.error;
@@ -777,17 +872,18 @@ async function fetchWithUrlCandidates(primaryUrl, bankName = "") {
   const hit = await tryList(candidates, true);
   if (hit) return hit;
 
-  // Self-healing homepage link discovery if configured URL(s) returned 404 / soft-404 / no rates
+  // Self-healing homepage link discovery if configured URL(s) returned 404 / soft-404 / no slab table
   const anchorOrigin = candidates[0] || primaryUrl;
   if (anchorOrigin) {
     const discovered = await discoverFdUrlsFromOrigin(anchorOrigin, 6000);
-    const unseen = discovered.filter(u => !candidates.includes(u)).slice(0, 2);
+    const unseen = discovered.filter(u => !candidates.includes(u)).slice(0, 3);
     if (unseen.length > 0) {
       const discoveredHit = await tryList(unseen, true);
       if (discoveredHit) return discoveredHit;
     }
   }
 
+  if (weakFallback) return weakFallback;
   return { page: lastAttempt, method: "Unreachable" };
 }
 
@@ -1188,10 +1284,10 @@ async function main() {
   // Tier 3: Batched Gemini + Google Search Grounding strictly on official bank portals (.bank.in / official domains)
   const afterTier2Targets = results.filter(r => r.needsFallback || r.bankRef.last_verified !== nowIso);
   if (apiKey && afterTier2Targets.length > 0 && !geminiQuotaExhausted && hasTimeBudget()) {
-    for (let i = 0; i < afterTier2Targets.length; i += 5) {
+    for (let i = 0; i < afterTier2Targets.length; i += 4) {
       if (geminiQuotaExhausted || !hasTimeBudget()) break;
       if (i > 0) await sleep(SEARCH_DELAY_MS);
-      const batch = afterTier2Targets.slice(i, i + 5);
+      const batch = afterTier2Targets.slice(i, i + 4);
       try {
         const parsedList = await batchSearchWithGemini(batch.map(x => x.bankRef), apiKey);
         if (Array.isArray(parsedList)) {
@@ -1211,8 +1307,8 @@ async function main() {
       }
     }
 
-    // Tier 3b: Bounded individual retry (max 4 stragglers) only when quota & time budget remain
-    const stragglers = results.filter(r => r.needsFallback || r.bankRef.last_verified !== nowIso).slice(0, 4);
+    // Tier 3b: Individual official-portal retry for every remaining straggler while quota & time budget remain
+    const stragglers = results.filter(r => r.needsFallback || r.bankRef.last_verified !== nowIso);
     for (let i = 0; i < stragglers.length; i++) {
       if (geminiQuotaExhausted || !hasTimeBudget()) break;
       if (i > 0) await sleep(SEARCH_DELAY_MS);
