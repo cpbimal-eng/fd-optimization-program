@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-18T16:50:38.261Z",
+  "timestamp": "2026-12-18T17:17:20.618Z",
   "totalPoolBanks": 44,
   "verifiedPoolCount": 44,
   "selectedCount": 30,
@@ -12,13 +12,11 @@
   "all30Successful": true,
   "enteredTop30": [
     "City Union Bank",
-    "Karnataka Bank",
-    "UCO Bank"
+    "Karnataka Bank"
   ],
   "exitedTop30": [
     "Tamilnad Mercantile Bank",
-    "Bandhan Bank",
-    "Central Bank of India"
+    "Bandhan Bank"
   ],
   "rbiRegistry": {
     "synced": true,
