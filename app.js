@@ -107,6 +107,10 @@ const TRANSLATIONS = {
     sec1Title: "1. Investor Profile & Account Preferences",
     sec1Subtitle: "Set your FD category, Single or Joint holding mode, and how many banks to split across",
     lblCategory: "FD Category",
+    catSelectPlaceholder: "-- Select FD Category --",
+    gateCompleteSec1Title: "🔒 Complete Section 1 correctly before proceeding to Section 2:",
+    errSelectCategory: "Select an FD Category in Section 1.",
+    errSelectAccountMode: "Select Single or Joint Account Mode in Section 1.",
     catSenior: "Senior Citizen FD (60+ yrs)",
     catResident: "Local Resident FD (< 60 yrs)",
     catNro: "NRO FD (Non-Resident Ordinary)",
@@ -135,6 +139,12 @@ const TRANSLATIONS = {
     lblReportView: "Report View:",
     btnSimpleReport: "Show Simple Report",
     btnDetailedReport: "Show Detailed Report",
+    riskSafeCompTitle: "🛡️ 100% DICGC Safe — Protection First",
+    riskSafeCompDesc: "Your entire eligible deposit amount stays protected within the applicable <strong>₹5,00,000 DICGC insurance limit</strong> per ownership capacity per bank. Because individual banks are capped once insured capacity fills, you may not always earn the single highest available market interest rate.",
+    riskPartialCompTitle: "📈 Partial Risk (Higher Returns) — Yield First",
+    riskPartialCompDesc: "Allows larger deposits at top-rated CRISIL AA-/+ & Public Sector banks to maximize overall returns. Any amount above the <strong>₹5,00,000 DICGC limit</strong> per capacity carries partial uninsured risk if a bank fails, while weaker banks (< CRISIL AA- or GNPA ≥ 4%) remain strictly ₹5L-capped.",
+    bankSplitAllDesc: "Considers all eligible RBI-scheduled banks for FD splitting & bank concentration.",
+    bankSplitSelectedDesc: "Restricts FD splitting & bank concentration strictly to banks you select below.",
     lblSplitOption: "Bank Split Option",
     split1: "Split with one bank",
     split2: "Split with two banks",
@@ -315,6 +325,10 @@ const TRANSLATIONS = {
     sec1Title: "1. निवेशक प्रोफ़ाइल और खाता प्राथमिकताएं",
     sec1Subtitle: "अपनी एफडी श्रेणी, सिंगल या जॉइंट खाता मोड और बैंकों की संख्या चुनें",
     lblCategory: "एफडी श्रेणी",
+    catSelectPlaceholder: "-- एफडी श्रेणी चुनें --",
+    gateCompleteSec1Title: "🔒 चरण 2 पर जाने से पहले चरण 1 को सही ढंग से पूरा करें:",
+    errSelectCategory: "चरण 1 में एफडी श्रेणी चुनें।",
+    errSelectAccountMode: "चरण 1 में सिंगल या जॉइंट खाता मोड चुनें।",
     catSenior: "सीनियर सिटिज़न एफडी (60+ वर्ष)",
     catResident: "सामान्य निवासी एफडी (< 60 वर्ष)",
     catNro: "एनआरओ एफडी (NRO)",
@@ -343,6 +357,12 @@ const TRANSLATIONS = {
     lblReportView: "रिपोर्ट दृश्य:",
     btnSimpleReport: "सरल रिपोर्ट दिखाएं",
     btnDetailedReport: "विस्तृत रिपोर्ट दिखाएं",
+    riskSafeCompTitle: "🛡️ 100% DICGC सुरक्षित — पहले सुरक्षा",
+    riskSafeCompDesc: "आपकी पूरी पात्र राशि प्रति बैंक प्रति स्वामित्व क्षमता <strong>₹5,00,000 DICGC बीमा सीमा</strong> के भीतर सुरक्षित रहती है। बीमा सीमा भरने पर बैंक कैप हो जाते हैं, इसलिए हमेशा बाजार की अधिकतम एकल दर संभव नहीं हो सकती।",
+    riskPartialCompTitle: "📈 आंशिक जोखिम (अधिक रिटर्न) — पहले लाभ",
+    riskPartialCompDesc: "अधिकतम रिटर्न के लिए शीर्ष CRISIL AA-/+ और सरकारी बैंकों में बड़ी जमा की अनुमति देता है। प्रति क्षमता <strong>₹5,00,000 DICGC सीमा</strong> से ऊपर की राशि पर आंशिक जोखिम रहता है, जबकि कमजोर बैंक ₹5L तक सीमित रहते हैं।",
+    bankSplitAllDesc: "एफडी विभाजन के लिए सभी पात्र आरबीआई बैंकों पर विचार करता है।",
+    bankSplitSelectedDesc: "एफडी विभाजन को केवल नीचे चुने गए बैंकों तक सीमित करता है।",
     lblSplitOption: "बैंक विभाजन विकल्प",
     split1: "1 बैंक में बांटें",
     split2: "2 बैंकों में बांटें",
@@ -522,6 +542,10 @@ const TRANSLATIONS = {
     sec1Title: "1. നിക്ഷേപക വിവരങ്ങളും അക്കൗണ്ട് രീതിയും",
     sec1Subtitle: "എഫ്‌ഡി വിഭാഗം, സിംഗിൾ അല്ലെങ്കിൽ ജോയിന്റ് അക്കൗണ്ട്, ബാങ്കുകളുടെ എണ്ണം എന്നിവ തിരഞ്ഞെടുക്കുക",
     lblCategory: "എഫ്‌ഡി വിഭാഗം",
+    catSelectPlaceholder: "-- എഫ്‌ഡി വിഭാഗം തിരഞ്ഞെടുക്കുക --",
+    gateCompleteSec1Title: "🔒 വിഭാഗം 2-ലേക്ക് പോകുന്നതിന് മുമ്പ് വിഭാഗം 1 ശരിയായി പൂർത്തിയാക്കുക:",
+    errSelectCategory: "വിഭാഗം 1-ൽ ഒരു എഫ്‌ഡി വിഭാഗം തിരഞ്ഞെടുക്കുക.",
+    errSelectAccountMode: "വിഭാഗം 1-ൽ സിംഗിൾ അല്ലെങ്കിൽ ജോയിന്റ് അക്കൗണ്ട് മോഡ് തിരഞ്ഞെടുക്കുക.",
     catSenior: "സീനിയർ സിറ്റിസൺ എഫ്‌ഡി (60+ വയസ്സ്)",
     catResident: "സാധാരണ നിക്ഷേപം (< 60 വയസ്സ്)",
     catNro: "എൻആർഒ (NRO FD)",
@@ -550,6 +574,12 @@ const TRANSLATIONS = {
     lblReportView: "റിപ്പോർട്ട് കാഴ്ച:",
     btnSimpleReport: "ലളിതമായ റിപ്പോർട്ട്",
     btnDetailedReport: "വിശദമായ റിപ്പോർട്ട്",
+    riskSafeCompTitle: "🛡️ 100% DICGC സുരക്ഷിതം — സുരക്ഷയ്ക്ക് മുൻഗണന",
+    riskSafeCompDesc: "നിങ്ങളുടെ മുഴുവൻ തുകയും ഓരോ ബാങ്കിലും <strong>₹5,00,000 DICGC ഇൻഷുറൻസ് പരിധിക്കുള്ളിൽ</strong> സുരക്ഷിതമായിരിക്കും. ഇൻഷുറൻസ് പരിധി തികഞ്ഞാൽ ബാങ്കുകൾ പരിമിതപ്പെടുന്നതിനാൽ എല്ലായ്പ്പോഴും ഏറ്റവും ഉയർന്ന നിരക്ക് ലഭിക്കണമെന്നില്ല.",
+    riskPartialCompTitle: "📈 ഭാഗിക റിസ്ക് (ഉയർന്ന വരുമാനം) — വരുമാനത്തിന് മുൻഗണന",
+    riskPartialCompDesc: "ഉയർന്ന വരുമാനത്തിനായി ശക്തമായ CRISIL AA-/+, പൊതുമേഖലാ ബാങ്കുകളിൽ കൂടുതൽ തുക നിക്ഷേപിക്കാൻ അനുവദിക്കുന്നു. <strong>₹5,00,000 DICGC പരിധിക്ക്</strong> മുകളിലുള്ള തുകയ്ക്ക് ഭാഗിക റിസ്ക് ഉണ്ട്; ദുർബല ബാങ്കുകൾ ₹5L-ൽ പരിമിതമാണ്.",
+    bankSplitAllDesc: "എഫ്‌ഡി വിഭജനത്തിനായി യോഗ്യമായ എല്ലാ ആർബിഐ ബാങ്കുകളെയും പരിഗണിക്കുന്നു.",
+    bankSplitSelectedDesc: "താഴെ നിങ്ങൾ തിരഞ്ഞെടുത്ത ബാങ്കുകളിൽ മാത്രമായി എഫ്‌ഡി വിഭജനം പരിമിതപ്പെടുത്തുന്നു.",
     lblSplitOption: "ബാങ്ക് വിഭജന രീതി",
     split1: "ഒരു ബാങ്കിൽ",
     split2: "രണ്ട് ബാങ്കുകളിലായി വിഭജിക്കുക",
@@ -729,6 +759,10 @@ const TRANSLATIONS = {
     sec1Title: "1. முதலீட்டாளர் விவரங்கள் & கணக்கு முறை",
     sec1Subtitle: "FD வகை, சிங்கிள் அல்லது ஜாயிண்ட் கணக்கு மற்றும் வங்கிகளின் எண்ணிக்கையைத் தேர்ந்தெடுக்கவும்",
     lblCategory: "FD வகை",
+    catSelectPlaceholder: "-- FD வகையைத் தேர்ந்தெடுக்கவும் --",
+    gateCompleteSec1Title: "🔒 பிரிவு 2-க்குச் செல்வதற்கு முன் பிரிவு 1-ஐச் சரியாக முடிக்கவும்:",
+    errSelectCategory: "பிரிவு 1-இல் ஒரு FD வகையைத் தேர்ந்தெடுக்கவும்.",
+    errSelectAccountMode: "பிரிவு 1-இல் தனிநபர் அல்லது கூட்டு கணக்கு முறையைத் தேர்ந்தெடுக்கவும்.",
     catSenior: "மூத்த குடிமக்கள் FD (60+ வயது)",
     catResident: "பொது குடிமக்கள் FD (< 60 வயது)",
     catNro: "NRO FD",
@@ -757,6 +791,12 @@ const TRANSLATIONS = {
     lblReportView: "அறிக்கை பார்வை:",
     btnSimpleReport: "எளிய அறிக்கை",
     btnDetailedReport: "விரிவான அறிக்கை",
+    riskSafeCompTitle: "🛡️ 100% DICGC பாதுகாப்பு — பாதுகாப்பே முதன்மை",
+    riskSafeCompDesc: "உங்கள் முழு தகுதித் தொகையும் ஒவ்வொரு வங்கியிலும் <strong>₹5,00,000 DICGC காப்பீட்டு வரம்பிற்குள்</strong> பாதுகாப்பாக இருக்கும். காப்பீட்டு வரம்பு நிரம்பியதும் வங்கிகள் கட்டுப்படுத்தப்படுவதால் அதிகபட்ச வட்டி விகிதம் எப்போதும் கிடைக்காமல் போகலாம்.",
+    riskPartialCompTitle: "📈 பகுதி ஆபத்து (அதிக வருமானம்) — வருமானமே முதன்மை",
+    riskPartialCompDesc: "அதிக வருமானத்திற்காக வலுவான CRISIL AA-/+ மற்றும் பொதுத்துறை வங்கிகளில் பெரிய வைப்புகளை அனுமதிக்கிறது. <strong>₹5,00,000 DICGC வரம்பிற்கு</strong> மேல் பகுதி ஆபத்து உண்டு; பலவீன வங்கிகள் ₹5L-க்குள் இருக்கும்.",
+    bankSplitAllDesc: "FD பிரிப்பிற்கு தகுதியான அனைத்து RBI வங்கிகளையும் பரிசீலிக்கும்.",
+    bankSplitSelectedDesc: "கீழே நீங்கள் தேர்ந்தெடுக்கும் வங்கிகளுக்கு மட்டுமே FD பிரிப்பை கட்டுப்படுத்தும்.",
     lblSplitOption: "வங்கி பிரிப்பு விருப்பம்",
     split1: "ஒரு வங்கியில் பிரி",
     split2: "இரண்டு வங்கிகளில் பிரி",
@@ -936,6 +976,10 @@ const TRANSLATIONS = {
     sec1Title: "1. పెట్టుబడిదారుల వివరాలు & ఖాతా విధానం",
     sec1Subtitle: "FD వర్గం, సింగిల్ లేదా జాయింట్ ఖాతా మరియు బ్యాంకుల సంఖ్యను ఎంచుకోండి",
     lblCategory: "FD వర్గం",
+    catSelectPlaceholder: "-- FD వర్గాన్ని ఎంచుకోండి --",
+    gateCompleteSec1Title: "🔒 విభాగం 2కు వెళ్లే ముందు విభాగం 1ని సరిగ్గా పూర్తి చేయండి:",
+    errSelectCategory: "విభాగం 1లో ఒక FD వర్గాన్ని ఎంచుకోండి.",
+    errSelectAccountMode: "విభాగం 1లో సింగిల్ లేదా జాయింట్ ఖాతా మోడ్ ఎంచుకోండి.",
     catSenior: "సీనియర్ సిటిజన్ FD (60+ సం.)",
     catResident: "సాధారణ FD (< 60 సం.)",
     catNro: "NRO FD",
@@ -964,6 +1008,12 @@ const TRANSLATIONS = {
     lblReportView: "నివేదిక వీక్షణ:",
     btnSimpleReport: "సరళమైన నివేదిక",
     btnDetailedReport: "వివరమైన నివేదిక",
+    riskSafeCompTitle: "🛡️ 100% DICGC సురక్షితం — భద్రతే మొదటిది",
+    riskSafeCompDesc: "మీ అర్హత గల మొత్తం డిపాజిట్ ప్రతి బ్యాంకులో <strong>₹5,00,000 DICGC బీమా పరిమితి</strong>లోపు సురక్షితంగా ఉంటుంది. బీమా పరిమితి నిండిన తర్వాత బ్యాంకులపై పరిమితి ఉండటం వల్ల ఎప్పుడూ గరిష్ట వడ్డీ రేటు రాకపోవచ్చు.",
+    riskPartialCompTitle: "📈 పాక్షిక రిస్క్ (అధిక రాబడి) — రాబడే మొదటిది",
+    riskPartialCompDesc: "అధిక రాబడి కోసం బలమైన CRISIL AA-/+ & ప్రభుత్వ రంగ బ్యాంకులలో పెద్ద డిపాజిట్లను అనుమతిస్తుంది. <strong>₹5,00,000 DICGC పరిమితి</strong> మించిన మొత్తంపై పాక్షిక రిస్క్ ఉంటుంది; బలహీన బ్యాంకులు ₹5L వరకే పరిమితం.",
+    bankSplitAllDesc: "FD విభజన కోసం అర్హమైన అన్ని RBI బ్యాంకులను పరిగణిస్తుంది.",
+    bankSplitSelectedDesc: "క్రింద మీరు ఎంచుకున్న బ్యాంకులకు మాత్రమే FD విభజనను పరిమితం చేస్తుంది.",
     lblSplitOption: "బ్యాంకు విభజన ఎంపిక",
     split1: "ఒక బ్యాంకుతో విభజించండి",
     split2: "రెండు బ్యాంకులతో విభజించండి",
@@ -1143,6 +1193,10 @@ const TRANSLATIONS = {
     sec1Title: "1. ಹೂಡಿಕೆದಾರರ ವಿವರಗಳು ಮತ್ತು ಖಾತೆ ವಿಧಾನ",
     sec1Subtitle: "FD ವರ್ಗ, ಸಿಂಗಲ್ ಅಥವಾ ಜಾಯಿಂಟ್ ಖಾತೆ ಮತ್ತು ಬ್ಯಾಂಕ್ ಸಂಖ್ಯೆಯನ್ನು ಆಯ್ಕೆ ಮಾಡಿ",
     lblCategory: "FD ವರ್ಗ",
+    catSelectPlaceholder: "-- FD ವರ್ಗವನ್ನು ಆಯ್ಕೆಮಾಡಿ --",
+    gateCompleteSec1Title: "🔒 ವಿಭಾಗ 2ಕ್ಕೆ ಹೋಗುವ ಮೊದಲು ವಿಭಾಗ 1ನ್ನು ಸರಿಯಾಗಿ ಪೂರ್ಣಗೊಳಿಸಿ:",
+    errSelectCategory: "ವಿಭಾಗ 1ರಲ್ಲಿ FD ವರ್ಗವನ್ನು ಆಯ್ಕೆಮಾಡಿ.",
+    errSelectAccountMode: "ವಿಭಾಗ 1ರಲ್ಲಿ ಸಿಂಗಲ್ ಅಥವಾ ಜಂಟಿ ಖಾತೆ ಮೋಡ್ ಆಯ್ಕೆಮಾಡಿ.",
     catSenior: "ಹಿರಿಯ ನಾಗರಿಕರ FD (60+ ವರ್ಷ)",
     catResident: "ಸಾಮಾನ್ಯ FD (< 60 ವರ್ಷ)",
     catNro: "NRO FD",
@@ -1171,6 +1225,12 @@ const TRANSLATIONS = {
     lblReportView: "ವರದಿ ನೋಟ:",
     btnSimpleReport: "ಸರಳ ವರದಿ",
     btnDetailedReport: "ವಿವರವಾದ ವರದಿ",
+    riskSafeCompTitle: "🛡️ 100% DICGC ಸುರಕ್ಷಿತ — ರಕ್ಷಣೆಯೇ ಮೊದಲು",
+    riskSafeCompDesc: "ನಿಮ್ಮ ಸಂಪೂರ್ಣ ಅರ್ಹ ಠೇವಣಿ ಪ್ರತಿ ಬ್ಯಾಂಕಿನಲ್ಲಿ <strong>₹5,00,000 DICGC ವಿಮೆ ಮಿತಿ</strong>ಯೊಳಗೆ ಸುರಕ್ಷಿತವಾಗಿರುತ್ತದೆ. ವಿಮೆ ಮಿತಿ ತುಂಬಿದಾಗ ಬ್ಯಾಂಕ್ ಮಿತಿಯಾಗುವುದರಿಂದ ಯಾವಾಗಲೂ ಗರಿಷ್ಠ ದರ ಸಿಗದಿರಬಹುದು.",
+    riskPartialCompTitle: "📈 ಆಂಶಿಕ ಅಪಾಯ (ಹೆಚ್ಚಿನ ಆದಾಯ) — ಆದಾಯವೇ ಮೊದಲು",
+    riskPartialCompDesc: "ಹೆಚ್ಚಿನ ಆದಾಯಕ್ಕಾಗಿ ಬಲವಾದ CRISIL AA-/+ ಮತ್ತು ಸರ್ಕಾರಿ ಬ್ಯಾಂಕುಗಳಲ್ಲಿ ಹೆಚ್ಚಿನ ಠೇವಣಿಗೆ ಅವಕಾಶ ನೀಡುತ್ತದೆ. <strong>₹5,00,000 DICGC ಮಿತಿ</strong>ಗಿಂತ ಹೆಚ್ಚಿನ ಮೊತ್ತಕ್ಕೆ ಆಂಶಿಕ ಅಪಾಯವಿದೆ; ದುರ್ಬಲ ಬ್ಯಾಂಕುಗಳು ₹5L ಮಿತಿಯಲ್ಲಿರುತ್ತವೆ.",
+    bankSplitAllDesc: "FD ವಿಭಜನೆಗೆ ಎಲ್ಲಾ ಅರ್ಹ RBI ಬ್ಯಾಂಕುಗಳನ್ನು ಪರಿಗಣಿಸುತ್ತದೆ.",
+    bankSplitSelectedDesc: "ಕೆಳಗೆ ನೀವು ಆಯ್ಕೆಮಾಡಿದ ಬ್ಯಾಂಕುಗಳಿಗೆ ಮಾತ್ರ FD ವಿಭಜನೆಯನ್ನು ಸೀಮಿತಗೊಳಿಸುತ್ತದೆ.",
     lblSplitOption: "ಬ್ಯಾಂಕ್ ವಿಭಜನೆ ಆಯ್ಕೆ",
     split1: "ಒಂದು ಬ್ಯಾಂಕ್‌ನಲ್ಲಿ ವಿಭಜಿಸಿ",
     split2: "ಎರಡು ಬ್ಯಾಂಕ್‌ಗಳಲ್ಲಿ ವಿಭಜಿಸಿ",
@@ -1350,6 +1410,10 @@ const TRANSLATIONS = {
     sec1Title: "1. गुंतवणूकदार तपशील आणि खाते प्रकार",
     sec1Subtitle: "एफडी प्रकार, सिंगल किंवा जॉइंट खाते आणि बँकांची संख्या निवडा",
     lblCategory: "एफडी प्रकार",
+    catSelectPlaceholder: "-- एफडी प्रकार निवडा --",
+    gateCompleteSec1Title: "🔒 विभाग 2 वर जाण्यापूर्वी विभाग 1 अचूक पूर्ण करा:",
+    errSelectCategory: "विभाग 1 मध्ये एफडी प्रकार निवडा.",
+    errSelectAccountMode: "विभाग 1 मध्ये सिंगल किंवा जॉइंट खाते प्रकार निवडा.",
     catSenior: "ज्येष्ठ नागरिक एफडी (60+ वर्षे)",
     catResident: "सामान्य एफडी (< 60 वर्षे)",
     catNro: "NRO FD",
@@ -1378,6 +1442,12 @@ const TRANSLATIONS = {
     lblReportView: "अहवाल दृश्य:",
     btnSimpleReport: "सोपा अहवाल",
     btnDetailedReport: "सविस्तर अहवाल",
+    riskSafeCompTitle: "🛡️ 100% DICGC सुरक्षित — सुरक्षिततेला प्राधान्य",
+    riskSafeCompDesc: "तुमची संपूर्ण पात्र रक्कम प्रति बँक प्रति मालकी <strong>₹5,00,000 DICGC विमा मर्यादेत</strong> सुरक्षित राहते. विमा मर्यादा भरल्यावर बँकांवर मर्यादा येत असल्याने नेहमीच सर्वाधिक व्याजदर मिळू शकेल असे नाही.",
+    riskPartialCompTitle: "📈 अंशतः धोका (जास्त परतावा) — परताव्याला प्राधान्य",
+    riskPartialCompDesc: "जास्त परताव्यासाठी मजबूत CRISIL AA-/+ आणि सरकारी बँकांमध्ये मोठ्या ठेवी ठेवण्यास अनुमती देते. <strong>₹5,00,000 DICGC मर्यादे</strong>वरील रकमेवर अंशतः धोका असतो; कमकुवत बँका ₹5L मर्यादेत राहतात.",
+    bankSplitAllDesc: "एफडी विभाजनासाठी सर्व पात्र आरबीआय बँका विचारात घेते.",
+    bankSplitSelectedDesc: "एफडी विभाजन फक्त खाली तुम्ही निवडलेल्या बँकांपुरते मर्यादित ठेवते.",
     lblSplitOption: "बँक विभागणी पर्याय",
     split1: "1 बँकेत विभागा",
     split2: "2 बँकांमध्ये विभागा",
@@ -1557,6 +1627,10 @@ const TRANSLATIONS = {
     sec1Title: "1. રોકાણકારની વિગતો અને ખાતાનો પ્રકાર",
     sec1Subtitle: "FD શ્રેણી, સિંગલ કે જોઈન્ટ ખાતું અને બેંકોની સંખ્યા પસંદ કરો",
     lblCategory: "FD શ્રેણી",
+    catSelectPlaceholder: "-- FD શ્રેણી પસંદ કરો --",
+    gateCompleteSec1Title: "🔒 વિભાગ 2 પર જતા પહેલા વિભાગ 1 યોગ્ય રીતે પૂર્ણ કરો:",
+    errSelectCategory: "વિભાગ 1 માં FD શ્રેણી પસંદ કરો.",
+    errSelectAccountMode: "વિભાગ 1 માં સિંગલ અથવા જોઈન્ટ ખાતાનો પ્રકાર પસંદ કરો.",
     catSenior: "સીનિયર સિટિઝન FD (60+ વર્ષ)",
     catResident: "સામાન્ય FD (< 60 વર્ષ)",
     catNro: "NRO FD",
@@ -1585,6 +1659,12 @@ const TRANSLATIONS = {
     lblReportView: "રિપોર્ટ દૃશ્ય:",
     btnSimpleReport: "સરળ રિપોર્ટ",
     btnDetailedReport: "વિગતવાર રિપોર્ટ",
+    riskSafeCompTitle: "🛡️ 100% DICGC સુરક્ષિત — પ્રથમ સુરક્ષા",
+    riskSafeCompDesc: "તમારી સંપૂર્ણ પાત્ર રકમ બેંક દીઠ <strong>₹5,00,000 DICGC વીમા મર્યાદા</strong>માં સુરિત રહે છે. વીમા મર્યાદા ભરાઈ જતાં બેંકો પર મર્યાદા લાગુ પડે છે, તેથી હંમેશા બજારનો સૌથી ઊંચો દર ન પણ મળે.",
+    riskPartialCompTitle: "📈 આંશિક જોખમ (વધુ વળતર) — પ્રથમ વળતર",
+    riskPartialCompDesc: "વધુ વળતર માટે મજબૂત CRISIL AA-/+ અને સરકારી બેંકોમાં મોટી ડિપોઝિટની મંજૂરી આપે છે. <strong>₹5,00,000 DICGC મર્યાદા</strong>થી વધુ રકમ પર આંશિક જોખમ રહે છે; નબળી બેંકો ₹5L મર્યાદામાં રહે છે.",
+    bankSplitAllDesc: "FD વહેંચણી માટે તમામ પાત્ર RBI બેંકોને ધ્યાનમાં લે છે.",
+    bankSplitSelectedDesc: "FD વહેંચણીને ફક્ત નીચે પસંદ કરેલી બેંકો સુધી મર્યાદિત રાખે છે.",
     lblSplitOption: "બેંક વિભાજન વિકલ્પ",
     split1: "1 બેંકમાં વહેંચો",
     split2: "2 બેંકોમાં વહેંચો",
@@ -1764,6 +1844,10 @@ const TRANSLATIONS = {
     sec1Title: "1. বিনিয়োগকারীর তথ্য ও অ্যাকাউন্ট মোড",
     sec1Subtitle: "FD বিভাগ, সিঙ্গেল বা জয়েন্ট অ্যাকাউন্ট ও ব্যাংকের সংখ্যা নির্বাচন করুন",
     lblCategory: "FD বিভাগ",
+    catSelectPlaceholder: "-- FD বিভাগ নির্বাচন করুন --",
+    gateCompleteSec1Title: "🔒 ধাপ ২-এ যাওয়ার আগে ধাপ ১ সঠিকভাবে সম্পূর্ণ করুন:",
+    errSelectCategory: "ধাপ ১-এ একটি FD বিভাগ নির্বাচন করুন।",
+    errSelectAccountMode: "ধাপ ১-এ একক বা যৌথ অ্যাকাউন্ট মোড নির্বাচন করুন।",
     catSenior: "সিনিয়র সিটিজেন FD (৬০+ বছর)",
     catResident: "সাধারণ FD (< ৬০ বছর)",
     catNro: "NRO FD",
@@ -1792,6 +1876,12 @@ const TRANSLATIONS = {
     lblReportView: "রিপোর্ট দেখুন:",
     btnSimpleReport: "সহজ রিপোর্ট",
     btnDetailedReport: "বিস্তারিত রিপোর্ট",
+    riskSafeCompTitle: "🛡️ ১০০% DICGC নিরাপদ — নিরাপত্তাই প্রথম",
+    riskSafeCompDesc: "আপনার সম্পূর্ণ যোগ্য আমানত প্রতি ব্যাংকে <strong>₹৫,০০,০০০ DICGC বীমা সীমার</strong> মধ্যে সুরক্ষিত থাকে। বীমা সীমা পূর্ণ হলে ব্যাংক সীমাবদ্ধ হয়, তাই সবসময় সর্বোচ্চ বাজার সুদ নাও মিলতে পারে।",
+    riskPartialCompTitle: "📈 আংশিক ঝুঁকি (উচ্চতর আয়) — আয়ই প্রথম",
+    riskPartialCompDesc: "সর্বোচ্চ আয়ের জন্য শক্তিশালী CRISIL AA-/+ এবং রাষ্ট্রায়ত্ত ব্যাংকে বড় আমানতের অনুমতি দেয়। <strong>₹৫,০০,০০০ DICGC সীমার</strong> ওপরের অংশে আংশিক ঝুঁকি থাকে; দুর্বল ব্যাংক ₹৫L সীমায় থাকে।",
+    bankSplitAllDesc: "FD বিভাজনের জন্য সকল যোগ্য RBI ব্যাংক বিবেচনা করে।",
+    bankSplitSelectedDesc: "FD বিভাজন শুধুমাত্র নিচে নির্বাচিত ব্যাংকগুলোর মধ্যে সীমাবদ্ধ রাখে।",
     lblSplitOption: "ব্যাংক বিভাজন বিকল্প",
     split1: "১টি ব্যাংকে ভাগ করুন",
     split2: "২টি ব্যাংকে ভাগ করুন",
@@ -1971,6 +2061,10 @@ const TRANSLATIONS = {
     sec1Title: "1. ਨਿਵੇਸ਼ਕ ਵੇਰਵੇ ਅਤੇ ਖਾਤਾ ਕਿਸਮ",
     sec1Subtitle: "FD ਸ਼੍ਰੇਣੀ, ਸਿੰਗਲ ਜਾਂ ਜੁਆਇੰਟ ਖਾਤਾ ਅਤੇ ਬੈਂਕਾਂ ਦੀ ਗਿਣਤੀ ਚੁਣੋ",
     lblCategory: "FD ਸ਼੍ਰੇਣੀ",
+    catSelectPlaceholder: "-- FD ਸ਼੍ਰੇਣੀ ਚੁਣੋ --",
+    gateCompleteSec1Title: "🔒 ਭਾਗ 2 'ਤੇ ਜਾਣ ਤੋਂ ਪਹਿਲਾਂ ਭਾਗ 1 ਨੂੰ ਸਹੀ ਢੰਗ ਨਾਲ ਪੂਰਾ ਕਰੋ:",
+    errSelectCategory: "ਭਾਗ 1 ਵਿੱਚ FD ਸ਼੍ਰੇਣੀ ਚੁਣੋ।",
+    errSelectAccountMode: "ਭਾਗ 1 ਵਿੱਚ ਸਿੰਗਲ ਜਾਂ ਜੁਆਇੰਟ ਖਾਤਾ ਮੋਡ ਚੁਣੋ।",
     catSenior: "ਸੀਨੀਅਰ ਸਿਟੀਜ਼ਨ FD (60+ ਸਾਲ)",
     catResident: "ਆਮ FD (< 60 ਸਾਲ)",
     catNro: "NRO FD",
@@ -1999,6 +2093,12 @@ const TRANSLATIONS = {
     lblReportView: "ਰਿਪੋਰਟ ਦ੍ਰਿਸ਼:",
     btnSimpleReport: "ਸਰਲ ਰਿਪੋਰਟ",
     btnDetailedReport: "ਵਿਸਤ੍ਰਿਤ ਰਿਪੋਰਟ",
+    riskSafeCompTitle: "🛡️ 100% DICGC ਸੁਰੱਖਿਅਤ — ਸੁਰੱਖਿਆ ਪਹਿਲਾਂ",
+    riskSafeCompDesc: "ਤੁਹਾਡੀ ਪੂਰੀ ਯੋਗ ਜਮ੍ਹਾਂ ਰਕਮ ਪ੍ਰਤੀ ਬੈਂਕ <strong>₹5,00,000 DICGC ਬੀਮਾ ਸੀਮਾ</strong> ਅੰਦਰ ਸੁਰੱਖਿਅਤ ਰਹਿੰਦੀ ਹੈ। ਬੀਮਾ ਸੀਮਾ ਭਰਨ ਕਾਰਨ ਹਮੇਸ਼ਾ ਸਭ ਤੋਂ ਵੱਧ ਬਾਜ਼ਾਰ ਵਿਆਜ ਦਰ ਨਹੀਂ ਮਿਲ ਸਕਦੀ।",
+    riskPartialCompTitle: "📈 ਅੰਸ਼ਿਕ ਜੋਖਮ (ਵੱਧ ਕਮਾਈ) — ਕਮਾਈ ਪਹਿਲਾਂ",
+    riskPartialCompDesc: "ਵੱਧ ਕਮਾਈ ਲਈ ਮਜ਼ਬੂਤ CRISIL AA-/+ ਅਤੇ ਸਰਕਾਰੀ ਬੈਂਕਾਂ ਵਿੱਚ ਵੱਡੀ ਜਮ੍ਹਾਂ ਦੀ ਇਜਾਜ਼ਤ ਦਿੰਦਾ ਹੈ। <strong>₹5,00,000 DICGC ਸੀਮਾ</strong> ਤੋਂ ਉੱਪਰ ਅੰਸ਼ਿਕ ਜੋਖਮ ਹੁੰਦਾ ਹੈ; ਕਮਜ਼ੋਰ ਬੈਂਕ ₹5L ਸੀਮਾ ਵਿੱਚ ਰਹਿੰਦੇ ਹਨ।",
+    bankSplitAllDesc: "FD ਵੰਡ ਲਈ ਸਾਰੇ ਯੋਗ RBI ਬੈਂਕਾਂ ਨੂੰ ਵਿਚਾਰਦਾ ਹੈ।",
+    bankSplitSelectedDesc: "FD ਵੰਡ ਨੂੰ ਸਿਰਫ਼ ਹੇਠਾਂ ਚੁਣੇ ਗਏ ਬੈਂਕਾਂ ਤੱਕ ਸੀਮਤ ਰੱਖਦਾ ਹੈ।",
     lblSplitOption: "ਬੈਂਕ ਵੰਡ ਵਿਕਲਪ",
     split1: "1 ਬੈਂਕ ਵਿੱਚ ਵੰਡੋ",
     split2: "2 ਬੈਂਕਾਂ ਵਿੱਚ ਵੰਡੋ",
@@ -2178,6 +2278,10 @@ const TRANSLATIONS = {
     sec1Title: "1. ନିବେଶକ ବିବରଣୀ ଓ ଆକାଉଣ୍ଟ ପ୍ରକାର",
     sec1Subtitle: "FD ବର୍ଗ, ସିଙ୍ଗଲ୍ କିମ୍ବା ଜଏଣ୍ଟ୍ ଆକାଉଣ୍ଟ ଓ ବ୍ୟାଙ୍କ ସଂଖ୍ୟା ବାଛନ୍ତୁ",
     lblCategory: "FD ବର୍ଗ",
+    catSelectPlaceholder: "-- FD ବର୍ଗ ବାଛନ୍ତୁ --",
+    gateCompleteSec1Title: "🔒 ବିଭାଗ ୨ କୁ ଯିବା ପୂର୍ବରୁ ବିଭାଗ ୧ ସଠିକ୍ ଭାବେ ସମ୍ପୂର୍ଣ୍ଣ କରନ୍ତୁ:",
+    errSelectCategory: "ବିଭାଗ ୧ ରେ ଏକ FD ବର୍ଗ ବାଛନ୍ତୁ।",
+    errSelectAccountMode: "ବିଭାଗ ୧ ରେ ଏକକ କିମ୍ବା ଯୌଥ ଖାତା ମୋଡ୍ ବାଛନ୍ତୁ।",
     catSenior: "ବରିଷ୍ଠ ନାଗରିକ FD (୬୦+ ବର୍ଷ)",
     catResident: "ସାଧାରଣ FD (< ୬୦ ବର୍ଷ)",
     catNro: "NRO FD",
@@ -2206,6 +2310,12 @@ const TRANSLATIONS = {
     lblReportView: "ରିପୋର୍ଟ ଦୃଶ୍ୟ:",
     btnSimpleReport: "ସରଳ ରିପୋର୍ଟ",
     btnDetailedReport: "ବିସ୍ତୃତ ରିପୋର୍ଟ",
+    riskSafeCompTitle: "🛡️ ୧୦୦% DICGC ସୁରକ୍ଷିତ — ପ୍ରଥମେ ସୁରକ୍ଷା",
+    riskSafeCompDesc: "ଆପଣଙ୍କ ସମ୍ପୂର୍ଣ୍ଣ ଯୋଗ୍ୟ ଜମା ପ୍ରତି ବ୍ୟାଙ୍କରେ <strong>₹୫,୦୦,୦୦୦ DICGC ବୀମା ସୀମା</strong> ମଧ୍ୟରେ ସୁରକ୍ଷିତ ରହେ। ବୀମା ସୀମା ପୂର୍ଣ୍ଣ ହେଲେ ବ୍ୟାଙ୍କ ସୀମିତ ହୁଏ, ତେଣୁ ସବୁବେଳେ ସର୍ବାଧିକ ବଜାର ସୁଧ ନମିଳିପାରେ।",
+    riskPartialCompTitle: "📈 ଆଂଶିକ ବିପଦ (ଅଧିକ ଲାଭ) — ପ୍ରଥମେ ଲାଭ",
+    riskPartialCompDesc: "ଅଧିକ ଲାଭ ପାଇଁ ଶକ୍ତିଶାଳୀ CRISIL AA-/+ ଏବଂ ସରକାରୀ ବ୍ୟାଙ୍କରେ ବଡ଼ ଜମା ଅନୁମତି ଦିଏ। <strong>₹୫,୦୦,୦୦୦ DICGC ସୀମା</strong> ଉପର ଅଂଶରେ ଆଂଶିକ ବିପଦ ଥାଏ; ଦୁର୍ବଳ ବ୍ୟାଙ୍କ ₹5L ସୀମାରେ ରହେ।",
+    bankSplitAllDesc: "FD ବିଭାଜନ ପାଇଁ ସମସ୍ତ ଯୋଗ୍ୟ RBI ବ୍ୟାଙ୍କ ବିଚାର କରେ।",
+    bankSplitSelectedDesc: "FD ବିଭାଜନକୁ କେବଳ ତଳେ ବଛାଯାଇଥିବା ବ୍ୟାଙ୍କଗୁଡ଼ିକରେ ସୀମିତ ରଖେ।",
     lblSplitOption: "ବ୍ୟାଙ୍କ ବିଭାଜନ ବିକଳ୍ପ",
     split1: "୧ଟି ବ୍ୟାଙ୍କରେ ବାଣ୍ଟନ୍ତୁ",
     split2: "୨ଟି ବ୍ୟାଙ୍କରେ ବାଣ୍ଟନ୍ତୁ",
@@ -2374,7 +2484,9 @@ const HTML_TRANSLATION_KEYS = new Set([
   "popupPrivacy4",
   "popupVerifyP1",
   "popupDisclaimerP2",
-  "popupTagline"
+  "popupTagline",
+  "riskSafeCompDesc",
+  "riskPartialCompDesc"
 ]);
 
 function applyLanguage(langCode) {
@@ -3264,6 +3376,7 @@ function adjustLaptopBankRatesSevenRows() {
 
   if (window.innerWidth < 768) {
     wrapEl.style.removeProperty("--br-laptop-pad-v");
+    wrapEl.style.flex = "";
     wrapEl.style.height = "";
     contentEl.style.height = "";
     return;
@@ -3274,12 +3387,14 @@ function adjustLaptopBankRatesSevenRows() {
   const tableEl = bodyEl.closest("table");
   if (!tableEl || dataRows.length === 0) {
     wrapEl.style.removeProperty("--br-laptop-pad-v");
+    wrapEl.style.flex = "";
     wrapEl.style.height = "";
     contentEl.style.height = "";
     return;
   }
 
   const prevScroll = wrapEl.scrollTop;
+  wrapEl.style.flex = "";
   wrapEl.style.height = "";
   contentEl.style.height = "";
   wrapEl.style.setProperty("--br-laptop-pad-v", "10px");
@@ -3293,10 +3408,11 @@ function adjustLaptopBankRatesSevenRows() {
   const availableH = wrapEl.clientHeight;
   if (availableH > 80 && natural7H > 80) {
     const deltaPerSide = Math.floor((availableH - natural7H) / (2 * count7));
-    const adjustedPad = Math.max(5, Math.min(20, 10 + deltaPerSide));
+    const adjustedPad = Math.max(5, Math.min(24, 10 + deltaPerSide));
     wrapEl.style.setProperty("--br-laptop-pad-v", `${adjustedPad}px`);
     const updatedBottom = Math.ceil(targetRow.getBoundingClientRect().bottom - tableEl.getBoundingClientRect().top + 3);
-    if (updatedBottom > availableH) {
+    if (updatedBottom > 80) {
+      wrapEl.style.flex = "0 0 auto";
       wrapEl.style.height = `${updatedBottom}px`;
       contentEl.style.height = "auto";
     }
@@ -6158,11 +6274,11 @@ function getStep1ValidationErrors() {
   const errors = [];
 
   if (!state.fdType) {
-    errors.push("Select an FD Category in Section 1.");
+    errors.push(t("errSelectCategory"));
   }
 
   if (!state.accountMode) {
-    errors.push("Select Single or Joint Account Mode in Section 1.");
+    errors.push(t("errSelectAccountMode"));
   }
 
   return errors;
@@ -6176,7 +6292,7 @@ function setSection2Enabled(enabled, step1Errors) {
     if (!enabled && step1Errors && step1Errors.length > 0) {
       gateBanner.style.display = "block";
       gateBanner.innerHTML = `
-        <div class="step-gate-banner-title">🔒 Complete Section 1 correctly before proceeding to Section 2:</div>
+        <div class="step-gate-banner-title">${escapeHtml(t("gateCompleteSec1Title"))}</div>
         <ul>${step1Errors.map(err => `<li>${escapeHtml(err)}</li>`).join("")}</ul>
       `;
     } else {
