@@ -72,12 +72,17 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          mkdir -p /tmp/sync_out
+          cp banks_data.js banks_pool.json last_sync_status.json /tmp/sync_out/
           git config --local user.email "action@github.com"
           git config --local user.name "RBI Daily Auto-Sync Bot"
+          git fetch origin main
+          git reset --hard origin/main
+          cp /tmp/sync_out/banks_data.js /tmp/sync_out/banks_pool.json /tmp/sync_out/last_sync_status.json .
+          node -e "const fs=require('fs'), s=JSON.parse(fs.readFileSync('last_sync_status.json','utf8')); const stamp=(s.timestamp||new Date().toISOString()).replace(/[-:T]/g,'').slice(0,12); let h=fs.readFileSync('index.html','utf8'); h=h.replace(/(<meta\s+name=[\"']app-build[\"']\s+content=[\"'])[^\"']+([\"'])/i,(_,a,b)=>a+stamp+b).replace(/(src=[\"']banks_data\.js\?v=)[^\"']+([\"'])/i,(_,a,b)=>a+stamp+b); fs.writeFileSync('index.html',h,'utf8');"
           git add -f banks_data.js banks_pool.json index.html last_sync_status.json
           if ! git diff --staged --quiet; then
             git commit -m "Automated 2:00 AM RBI Top-30 Rate & Performance Refresh [skip ci]"
-            git pull --rebase origin main || true
             git push
             gh api -X POST "repos/${{ github.repository }}/pages/builds" || true
           else
