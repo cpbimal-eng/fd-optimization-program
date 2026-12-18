@@ -74,7 +74,7 @@ jobs:
         run: |
           git config --local user.email "action@github.com"
           git config --local user.name "RBI Daily Auto-Sync Bot"
-          git add banks_data.js banks_pool.json index.html
+          git add banks_data.js banks_pool.json index.html last_sync_status.json
           if ! git diff --staged --quiet; then
             git commit -m "Automated 2:00 AM RBI Top-30 Rate & Performance Refresh [skip ci]"
             git pull --rebase origin main || true

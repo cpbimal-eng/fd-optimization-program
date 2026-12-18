@@ -237,9 +237,17 @@
       const tablePlain = decodeBasicHtmlEntities(tableHtml.replace(/<[^>]+>/g, " ")).toLowerCase();
       const combinedCtx = `${contextHeading} ${tablePlain.slice(0, 320)}`;
 
-      // Skip bulk, non-callable, FCNR, RFC, or tax-only irrelevant tables
+      // Skip bulk, non-callable-only, MCLR/lending/loan/savings, FCNR, RFC tables
       const isRetailUnder3Cr = /(?:below|less\s*than|upto|up\s*to)\s*(?:rs\.?|₹)?\s*3(?:\.0+)?\s*(?:cr|crore)/i.test(combinedCtx);
-      const isExplicitBulk = /(?:non[-\s]?callable|without premature|bulk deposit|>=?\s*(?:rs\.?|₹)?\s*3\s*(?:cr|crore)|above\s*(?:rs\.?|₹)?\s*3\s*(?:cr|crore)|fcnr|rfc\b)/i.test(combinedCtx) ||
+      const ctxWithoutNonCallable = combinedCtx.replace(/non[-\s]?callable|non[-\s]?withdrawable/gi, " ");
+      const hasCallableSection = /\bcallable\b/i.test(ctxWithoutNonCallable) || isRetailUnder3Cr;
+      const isExplicitNonCallableOnly = /\b(?:non[-\s]?callable|without\s+premature|non[-\s]?withdrawable)\b/i.test(combinedCtx) && !hasCallableSection;
+      const isLoanOrSavingsTable = /\b(?:mclr|repo\s*linked|lending\s*rate|base\s*rate|\bplr\b|\bbplr\b|\brllr\b|\beblr\b|\bnrllr\b|\bhlrllr\b|loan|advances|overdraft|credit\s*card|savings\s*bank|saving\s*bank)\b/i.test(combinedCtx) &&
+        !/fixed\s*deposit|term\s*deposit|domestic\s*deposit/i.test(contextHeading);
+      const isExplicitBulk =
+        isExplicitNonCallableOnly ||
+        isLoanOrSavingsTable ||
+        /(?:bulk deposit|>=?\s*(?:rs\.?|₹)?\s*3\s*(?:cr|crore)|above\s*(?:rs\.?|₹)?\s*3\s*(?:cr|crore)|fcnr|rfc\b)/i.test(combinedCtx) ||
         (/\b3(?:\.0+)?\s*(?:cr|crore)s?\s*(?:to|and|up\s*to|-)/i.test(combinedCtx) && !isRetailUnder3Cr);
       if (isExplicitBulk) {
         continue;
@@ -397,9 +405,10 @@
 
       if (parsedRows.length >= 3) {
         const hasBothCols = parsedRows.some(r => r.generalRate !== null && r.seniorRate !== null);
-        const isRetailHeading = /below\s*(?:rs\.?|₹)?\s*3\s*cr|less\s*than\s*(?:rs\.?|₹)?\s*3\s*cr|retail|domestic/i.test(combinedCtx);
+        const isRetailHeading = /below\s*(?:rs\.?|₹)?\s*3\s*cr|less\s*than\s*(?:rs\.?|₹)?\s*3\s*cr|retail|domestic|term\s*deposit|fixed\s*deposit/i.test(combinedCtx);
         candidateGroups.push({
           score: parsedRows.length + (hasBothCols ? 20 : 0) + (isRetailHeading ? 15 : 0),
+          isSeniorOnly: isSeniorOnlyHeading,
           rows: parsedRows
         });
       }
@@ -416,8 +425,8 @@
       for (let i = 1; i < candidateGroups.length; i++) {
         const grp = candidateGroups[i];
         const hasWanted = wantSen
-          ? grp.rows.some(r => r.seniorRate !== null)
-          : grp.rows.some(r => r.generalRate !== null);
+          ? (grp.isSeniorOnly && grp.rows.some(r => r.seniorRate !== null))
+          : (!grp.isSeniorOnly && grp.rows.some(r => r.generalRate !== null));
         if (hasWanted) {
           mergedInputs.push(...grp.rows);
           break;

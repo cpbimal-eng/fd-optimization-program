@@ -294,6 +294,7 @@ async function discoverFdUrlsFromOrigin(baseUrl, timeoutMs = 6000) {
     if (!hrefRaw || /^(?:javascript:|mailto:|tel:)/i.test(hrefRaw) || /\.(?:css|js|png|jpg|jpeg|svg|woff|pdf)$/i.test(hrefRaw)) continue;
     const anchorText = m[2].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
     const combo = `${hrefRaw} ${anchorText}`.toLowerCase();
+    if (/loan|advances|lending|mclr|borrow|mortgage|credit[- ]card|debit[- ]card|interest-rate-range/i.test(combo)) continue;
     let score = 0;
     if (/term-deposits-rate-of-interest|deposit-interest-rates|callable-domestic-term-deposit|domestic-rates|rate-of-interest/i.test(combo)) score += 14;
     else if (/fixed[- ]deposit.*(?:interest|rate)|interest[- ]rate.*fixed|fd[- ]interest|term[- ]deposit.*rate|domestic.*deposit.*rate/i.test(combo)) score += 10;
@@ -335,47 +336,52 @@ async function fetchGatsbyStrapiRateTableHtml(pageUrl, timeoutMs = 6000) {
     if (hashes.length === 0) return "";
 
     const htmlTables = [];
-    await Promise.all(
-      hashes.slice(0, 24).map(async h => {
-        const c2 = new AbortController();
-        const t2 = setTimeout(() => c2.abort(), Math.min(timeoutMs, 5000));
-        try {
-          const r2 = await fetch(`${origin}/page-data/sq/d/${encodeURIComponent(h)}.json`, {
-            signal: c2.signal,
-            cache: "no-store",
-            headers: { "User-Agent": BROWSER_UA }
-          });
-          if (!r2.ok) return;
-          const sq = await r2.json();
-          const roiNodes = sq?.data?.allStrapiRateOfInterest?.nodes;
-          if (!Array.isArray(roiNodes)) return;
-          for (const node of roiNodes) {
-            for (const tab of (node.tabs || [])) {
-              if (!/fixed deposit/i.test(tab.tab_name || "")) continue;
-              for (const acc of (tab.accounts || [])) {
-                const accHead = acc.heading || "";
-                if (/bulk|nre|fcnr|rfc|non[-\s]?callable/i.test(accHead)) continue;
-                for (const rBlock of (acc.rates || [])) {
-                  const heads = (rBlock?.rate_table?.table_head?.columns || []).map(c => c.field || "");
-                  const rows = rBlock?.rate_table?.table_body?.rows || [];
-                  if (rows.length < 3) continue;
-                  const info = rBlock.imp_info ? `<p>${rBlock.imp_info}</p>` : "";
-                  const headHtml = `<tr>${heads.map(x => `<th>${x}</th>`).join("")}</tr>`;
-                  const bodyHtml = rows
-                    .map(row => `<tr>${(row.columns || []).map(c => `<td>${c.field || ""}</td>`).join("")}</tr>`)
-                    .join("");
-                  htmlTables.push(`<h3>${accHead}</h3>${info}<table>${headHtml}${bodyHtml}</table>`);
+    const orderedHashes = ["127782531", ...hashes.filter(h => h !== "127782531")].slice(0, 20);
+    for (let i = 0; i < orderedHashes.length; i += 5) {
+      if (htmlTables.length > 0) break;
+      const chunk = orderedHashes.slice(i, i + 5);
+      await Promise.all(
+        chunk.map(async h => {
+          const c2 = new AbortController();
+          const t2 = setTimeout(() => c2.abort(), 5000);
+          try {
+            const r2 = await fetch(`${origin}/page-data/sq/d/${encodeURIComponent(h)}.json`, {
+              signal: c2.signal,
+              cache: "no-store",
+              headers: { "User-Agent": BROWSER_UA }
+            });
+            if (!r2.ok) return;
+            const sq = await r2.json();
+            const roiNodes = sq?.data?.allStrapiRateOfInterest?.nodes;
+            if (!Array.isArray(roiNodes)) return;
+            for (const node of roiNodes) {
+              for (const tab of (node.tabs || [])) {
+                if (!/fixed deposit/i.test(tab.tab_name || "")) continue;
+                for (const acc of (tab.accounts || [])) {
+                  const accHead = acc.heading || "";
+                  if (/bulk|nre|fcnr|rfc|non[-\s]?callable/i.test(accHead)) continue;
+                  for (const rBlock of (acc.rates || [])) {
+                    const heads = (rBlock?.rate_table?.table_head?.columns || []).map(c => c.field || "");
+                    const rows = rBlock?.rate_table?.table_body?.rows || [];
+                    if (rows.length < 3) continue;
+                    const info = rBlock.imp_info ? `<p>${rBlock.imp_info}</p>` : "";
+                    const headHtml = `<tr>${heads.map(x => `<th>${x}</th>`).join("")}</tr>`;
+                    const bodyHtml = rows
+                      .map(row => `<tr>${(row.columns || []).map(c => `<td>${c.field || ""}</td>`).join("")}</tr>`)
+                      .join("");
+                    htmlTables.push(`<h3>${accHead}</h3>${info}<table>${headHtml}${bodyHtml}</table>`);
+                  }
                 }
               }
             }
+          } catch {
+            // Ignore individual static query timeout
+          } finally {
+            clearTimeout(t2);
           }
-        } catch {
-          // Ignore individual static query timeout
-        } finally {
-          clearTimeout(t2);
-        }
-      })
-    );
+        })
+      );
+    }
     return htmlTables.join("\n");
   } catch {
     return "";

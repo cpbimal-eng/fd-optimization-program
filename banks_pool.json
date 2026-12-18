@@ -1856,8 +1856,8 @@
         "penalty": "1.00% (Waivable)",
         "penalty_url": "https://www.idfcfirstbank.com/terms-and-conditions",
         "conditions": "IF premature closure -> 1.00% penalty on card rate for elapsed duration; waivable if reinvested into higher tenure; < 7d no interest.",
-        "senior_rate": 0.0725,
-        "general_rate": 0.074,
+        "senior_rate": 0.0775,
+        "general_rate": 0.0725,
         "nro_rate": 0.0725,
         "nri_rate": 0.0715,
         "tenure": "500 Days",
@@ -3401,7 +3401,7 @@
         "crisil_rating": "CRISIL AAA",
         "car_percent": 17.19,
         "gnpa_percent": 1.57,
-        "rate_url": "https://www.canarabank.bank.in/pages/interest-rate-range-on-loans",
+        "rate_url": "https://www.canarabank.bank.in/term-deposits-rate-of-interest-p.a.",
         "notes": "Verified 7.25% p.a. for Senior Citizens on 444 Days scheme. CRISIL AAA PSU safety.",
         "penalty": "1.00%",
         "penalty_url": "https://canarabank.com/terms-and-conditions",
@@ -3411,7 +3411,7 @@
         "nro_rate": 0.0675,
         "nri_rate": 0.071,
         "tenure": "444 Days",
-        "tenure_url": "https://www.canarabank.bank.in/pages/interest-rate-range-on-loans",
+        "tenure_url": "https://www.canarabank.bank.in/term-deposits-rate-of-interest-p.a.",
         "last_verified": "2026-12-18T08:54:01.105Z",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
@@ -3887,13 +3887,13 @@
         "penalty": "1.00%",
         "penalty_url": "https://www.nainitalbank.co.in/terms-and-conditions",
         "conditions": "IF premature closure -> 1.00% penalty on rate for period run; IF closed < 7 days -> no interest.",
-        "senior_rate": 0.1,
-        "general_rate": 0.0995,
+        "senior_rate": 0.074,
+        "general_rate": 0.069,
         "nro_rate": 0.0675,
         "nri_rate": 0.071,
-        "tenure": "400 Days",
+        "tenure": "555 Days (Naini Vaibhav)",
         "tenure_url": "https://www.nainitalbank.bank.in/en/pages/interest-rate",
-        "last_verified": "2026-12-18T08:54:01.105Z",
+        "last_verified": "",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
             {
@@ -3988,7 +3988,7 @@
                 "seniorRate": 0.1
             }
         ],
-        "rate_hash": "e655d05f085f5157"
+        "rate_hash": ""
     },
     {
         "name": "Punjab & Sind Bank",

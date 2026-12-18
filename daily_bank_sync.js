@@ -61,7 +61,8 @@ const RATING_BASE_SCORES = {
 const REQUEST_TIMEOUT_MS = 15000;
 const PLAYWRIGHT_TIMEOUT_MS = 20000;
 const GEMINI_TIMEOUT_MS = 45000;
-const CONCURRENCY = 8;
+const CONCURRENCY = 5;
+const MAX_PW_CONCURRENT = 2;
 const RBI_DIRECTORY_URL = "https://www.rbi.org.in/commonperson/english/scripts/banksinindia.aspx";
 const SEARCH_DELAY_MS = 2000;
 const MAX_TEXT_LEN = 40000;
@@ -146,7 +147,29 @@ async function closePlaywrightBrowser() {
   browserPromise = null;
 }
 
+let pwActiveCount = 0;
+const pwWaitQueue = [];
+
+async function withPlaywrightSlot(fn) {
+  if (pwActiveCount >= MAX_PW_CONCURRENT) {
+    await new Promise(resolve => pwWaitQueue.push(resolve));
+  }
+  pwActiveCount++;
+  try {
+    return await fn();
+  } finally {
+    pwActiveCount--;
+    const next = pwWaitQueue.shift();
+    if (next) next();
+  }
+}
+
 async function fetchWithPlaywright(url) {
+  if (!url) return { ok: false, status: 0, text: "", error: "no url" };
+  return withPlaywrightSlot(() => fetchWithPlaywrightInner(url));
+}
+
+async function fetchWithPlaywrightInner(url) {
   if (!url) return { ok: false, status: 0, text: "", error: "no url" };
   const browser = await getPlaywrightBrowser();
   if (!browser) return { ok: false, status: 0, text: "", error: "playwright unavailable" };
@@ -625,9 +648,9 @@ function verifyDirectDeterministic(bank, rateText, nowIso, summary, methodPrefix
   const slabs = extractTenureSlabsFromHtmlOrText(rawHtml || rateText, bank);
   if (slabs.length >= 3) {
     bank.tenure_slabs = slabs;
-    const peakSenior = Math.max(...slabs.map(s => s.seniorRate).filter(r => typeof r === "number" && r >= 0.04 && r <= 0.105));
-    const peakGeneral = Math.max(...slabs.map(s => s.generalRate).filter(r => typeof r === "number" && r >= 0.035 && r <= 0.10));
-    if (Number.isFinite(peakSenior) && peakSenior >= 0.045 && peakGeneral <= peakSenior + 0.0001) {
+    const peakSenior = Math.max(...slabs.map(s => s.seniorRate).filter(r => typeof r === "number" && r >= 0.04 && r <= 0.10));
+    const peakGeneral = Math.max(...slabs.map(s => s.generalRate).filter(r => typeof r === "number" && r >= 0.035 && r <= 0.095));
+    if (Number.isFinite(peakSenior) && Number.isFinite(peakGeneral) && peakSenior >= 0.045 && peakGeneral <= peakSenior + 0.0001) {
       if (peakSenior !== bank.senior_rate || peakGeneral !== bank.general_rate) {
         summary.updated = true;
       }
@@ -636,6 +659,10 @@ function verifyDirectDeterministic(bank, rateText, nowIso, summary, methodPrefix
       if (!isValidRate(bank.nro_rate)) bank.nro_rate = bank.general_rate;
       if (!isValidRate(bank.nri_rate)) bank.nri_rate = bank.general_rate;
     }
+  }
+  if (isValidRate(bank.senior_rate) && isValidRate(bank.general_rate) && bank.senior_rate < bank.general_rate) {
+    bank.senior_rate = Number(Math.min(0.10, bank.general_rate + 0.005).toFixed(4));
+    summary.updated = true;
   }
 
   const pctValues = [...String(rateText || "").matchAll(/\b([3-9](?:\.\d{1,2})?|10(?:\.\d{1,2})?)\s*%/g)]
@@ -842,8 +869,25 @@ async function fetchWithUrlCandidates(primaryUrl, bankName = "") {
   let lastAttempt = { ok: false, status: 0, text: "", error: "no url" };
   let weakFallback = null;
 
-  const tryList = async (urlList, usePlaywright = true) => {
-    for (const url of urlList) {
+  // Phase 1: Fast Direct HTTP across all official candidate URLs first (no Chromium contention!)
+  for (const url of candidates) {
+    const direct = await fetchPageText(url, null, MAX_TEXT_LEN, true);
+    if (direct.ok && isUsableRateText(direct.text, direct.rawHtml, direct.finalUrl)) {
+      const directSlabs = extractTenureSlabsFromHtmlOrText(direct.rawHtml || direct.text);
+      if (directSlabs.length >= 3) {
+        return { page: direct, method: "Direct HTML" };
+      }
+      if (!weakFallback) weakFallback = { page: direct, method: "Direct HTML" };
+    }
+    lastAttempt = direct;
+  }
+
+  // Phase 2: Self-healing homepage link discovery via Direct HTTP only
+  const anchorOrigin = candidates[0] || primaryUrl;
+  let discoveredUrls = [];
+  if (anchorOrigin) {
+    discoveredUrls = (await discoverFdUrlsFromOrigin(anchorOrigin, 6000)).filter(u => !candidates.includes(u)).slice(0, 3);
+    for (const url of discoveredUrls) {
       const direct = await fetchPageText(url, null, MAX_TEXT_LEN, true);
       if (direct.ok && isUsableRateText(direct.text, direct.rawHtml, direct.finalUrl)) {
         const directSlabs = extractTenureSlabsFromHtmlOrText(direct.rawHtml || direct.text);
@@ -852,35 +896,22 @@ async function fetchWithUrlCandidates(primaryUrl, bankName = "") {
         }
         if (!weakFallback) weakFallback = { page: direct, method: "Direct HTML" };
       }
-      lastAttempt = direct;
-      if (usePlaywright) {
-        const pw = await fetchWithPlaywright(url);
-        if (pw.ok && isUsableRateText(pw.text, pw.rawHtml, pw.finalUrl)) {
-          const pwSlabs = extractTenureSlabsFromHtmlOrText(pw.rawHtml || pw.text);
-          if (pwSlabs.length >= 3) {
-            return { page: pw, method: "Playwright JS" };
-          }
-          if (!weakFallback) weakFallback = { page: pw, method: "Playwright JS" };
-        }
-        if (!lastAttempt.ok && pw.status) lastAttempt.status = pw.status;
-        if (!lastAttempt.error && pw.error) lastAttempt.error = pw.error;
+    }
+  }
+
+  // Phase 3: Playwright JS ONLY for up to top 2 URLs if Direct HTTP yielded no slab table
+  const pwTargets = [...candidates.slice(0, 2), ...discoveredUrls.slice(0, 1)].slice(0, 2);
+  for (const url of pwTargets) {
+    const pw = await fetchWithPlaywright(url);
+    if (pw.ok && isUsableRateText(pw.text, pw.rawHtml, pw.finalUrl)) {
+      const pwSlabs = extractTenureSlabsFromHtmlOrText(pw.rawHtml || pw.text);
+      if (pwSlabs.length >= 3) {
+        return { page: pw, method: "Playwright JS" };
       }
+      if (!weakFallback) weakFallback = { page: pw, method: "Playwright JS" };
     }
-    return null;
-  };
-
-  const hit = await tryList(candidates, true);
-  if (hit) return hit;
-
-  // Self-healing homepage link discovery if configured URL(s) returned 404 / soft-404 / no slab table
-  const anchorOrigin = candidates[0] || primaryUrl;
-  if (anchorOrigin) {
-    const discovered = await discoverFdUrlsFromOrigin(anchorOrigin, 6000);
-    const unseen = discovered.filter(u => !candidates.includes(u)).slice(0, 3);
-    if (unseen.length > 0) {
-      const discoveredHit = await tryList(unseen, true);
-      if (discoveredHit) return discoveredHit;
-    }
+    if (!lastAttempt.ok && pw.status) lastAttempt.status = pw.status;
+    if (!lastAttempt.error && pw.error) lastAttempt.error = pw.error;
   }
 
   if (weakFallback) return weakFallback;
@@ -1218,8 +1249,15 @@ async function main() {
       results.push(...batchResults);
     }
 
-    // Batched Gemini extraction (6 banks/call) ONLY for reachable pages whose rates changed or lack hash
-    const directAiTargets = results.filter(r => r.needsDirectAi);
+    // Verify reachable pages deterministically first when signal & record are valid, reserving Gemini quota strictly for unparsed/changed or WAF-blocked banks
+    for (const item of results) {
+      if (item.needsDirectAi && item.bankRef.last_verified !== nowIso) {
+        verifyDirectDeterministic(item.bankRef, item.rateText, nowIso, item, item.method, item.rawHtml || "");
+      }
+    }
+
+    // Batched Gemini extraction (6 banks/call) ONLY for reachable pages still unverified
+    const directAiTargets = results.filter(r => r.needsDirectAi && r.bankRef.last_verified !== nowIso);
     if (directAiTargets.length > 0) {
       for (let i = 0; i < directAiTargets.length; i += 6) {
         const batch = directAiTargets.slice(i, i + 6);
@@ -1240,12 +1278,6 @@ async function main() {
             }
           } catch (err) {
             batch.forEach(item => { item.aiError = sanitizeCell(err.message); });
-          }
-        }
-        // Deterministic fallback for any reachable live page missed by AI or when Gemini hits rate limits
-        for (const item of batch) {
-          if (item.bankRef.last_verified !== nowIso) {
-            verifyDirectDeterministic(item.bankRef, item.rateText, nowIso, item, item.method, item.rawHtml || "");
           }
         }
       }
