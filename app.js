@@ -3024,7 +3024,8 @@ function renderBankRatesDirectoryTable() {
       String(bank.name || "").toLowerCase().includes(query) ||
       String(bank.category || "").toLowerCase().includes(query) ||
       String(bank.crisil_rating || "").toLowerCase().includes(query) ||
-      String(bank.tenure || "").toLowerCase().includes(query)
+      String(bank.tenure || "").toLowerCase().includes(query) ||
+      String(bank.rate_source || "").toLowerCase().includes(query)
     );
   });
 
@@ -3057,15 +3058,24 @@ function renderBankRatesDirectoryTable() {
   if (summaryEl) {
     summaryEl.textContent = `Last Updated: ${newestVer.fullIst} • Top ${sourceList.length} RBI-Scheduled Banks (10 Small Finance • 10 Private • 10 Public)`;
   }
+  const aggCount = enriched.filter(x => /aggregator/i.test(String(x.bank.rate_source || ""))).length;
   if (metaBarEl) {
     metaBarEl.innerHTML = `
       <span class="bank-rates-meta-pill is-fresh">🕒 Latest Sync: ${escapeHtml(newestVer.fullIst)} (${newestDateCount} banks)</span>
       <span class="bank-rates-meta-pill">📅 Oldest Cached Entry: ${escapeHtml(oldestVer.dateOnly)}</span>
       <span class="bank-rates-meta-pill">🏦 Showing ${filtered.length} of ${sourceList.length} Top Banks</span>
+      ${aggCount > 0 ? `<span class="bank-rates-meta-pill" style="background:#FEF3C7;color:#92400E;border-color:#F59E0B;">⚠️ Picked from Aggregator: ${aggCount}</span>` : ""}
     `;
   }
 
   const fmtPct = (v) => (typeof v === "number" && Number.isFinite(v)) ? `${(v * 100).toFixed(2)}%` : "—";
+  const fmtRateCell = (v, isAgg, srcLabel, withBadge) => {
+    const pct = fmtPct(v);
+    if (!isAgg || pct === "—") return escapeHtml(pct);
+    const title = escapeHtml(srcLabel || "Taken from Aggregator");
+    const badge = withBadge ? ` <span class="br-agg-exclaim" title="${title}">! Taken from Aggregator</span>` : "";
+    return `<span class="br-rate-aggregator" title="${title}">${escapeHtml(pct)}</span>${badge}`;
+  };
 
   if (filtered.length === 0) {
     bodyEl.innerHTML = `<tr><td colspan="10" style="text-align: center; padding: 24px; color: #64748B; font-weight: 600;">No banks match "${escapeHtml(query)}".</td></tr>`;
@@ -3086,18 +3096,23 @@ function renderBankRatesDirectoryTable() {
       const countInCat = filtered.filter(x => x.bank.category === bank.category).length;
       catRowHtml = `<tr class="br-category-row"><td colspan="10">${escapeHtml(heading)} (${countInCat})</td></tr>`;
     }
+    const isAggregator = /aggregator/i.test(String(bank.rate_source || ""));
+    const srcTitle = bank.rate_source || "Taken from Aggregator";
+    const sourceBadgeHtml = isAggregator
+      ? `<div><span class="br-source-badge is-aggregator" title="${escapeHtml(srcTitle)}">! ${escapeHtml(srcTitle)}</span></div>`
+      : "";
     return catRowHtml + `
       <tr>
         <td style="text-align: center; font-weight: 700; color: #475569;">${idx + 1}</td>
         <td>
           <div class="br-bank-name">${escapeHtml(bank.name || "—")}${rateLinkHtml}</div>
-          <div class="br-bank-cat">${escapeHtml(bank.category || "Commercial Bank")}</div>
+          <div class="br-bank-cat">${escapeHtml(bank.category || "Commercial Bank")}</div>${sourceBadgeHtml}
         </td>
         <td style="font-weight: 700; color: #1E3A8A; white-space: nowrap;">${escapeHtml(bank.crisil_rating || "—")}</td>
-        <td style="text-align: right;" class="br-rate-senior">${fmtPct(bank.senior_rate)}</td>
-        <td style="text-align: right;" class="br-rate-num">${fmtPct(bank.general_rate)}</td>
-        <td style="text-align: right;" class="br-rate-num">${fmtPct(bank.nro_rate)}</td>
-        <td style="text-align: right;" class="br-rate-num">${fmtPct(bank.nri_rate)}</td>
+        <td style="text-align: right;" class="br-rate-senior">${fmtRateCell(bank.senior_rate, isAggregator, srcTitle, true)}</td>
+        <td style="text-align: right;" class="br-rate-num">${fmtRateCell(bank.general_rate, isAggregator, srcTitle, false)}</td>
+        <td style="text-align: right;" class="br-rate-num">${fmtRateCell(bank.nro_rate, isAggregator, srcTitle, false)}</td>
+        <td style="text-align: right;" class="br-rate-num">${fmtRateCell(bank.nri_rate, isAggregator, srcTitle, false)}</td>
         <td>${escapeHtml(bank.tenure || "—")}</td>
         <td>${escapeHtml(bank.penalty || "—")}</td>
         <td class="br-updated-cell">
@@ -7057,7 +7072,7 @@ function buildJustBankAndSafetyCells(allocs, fallbackBank, fallbackAmt, fallback
     const insuredCap = Math.max(1, entry.slotCount) * 500000;
 
     targetLines.push(
-      `<div class="just-target-line"><strong>${escapeHtml(entry.baseName)}</strong> (${formatInr(entry.totalAmt)} @ ${escapeHtml(rateTxt)})<br><span class="rep-cell-muted">${escapeHtml(strength.rating)}, CAR ${strength.car.toFixed(1)}%, GNPA ${strength.gnpa.toFixed(1)}%</span></div>`
+      `<div class="just-target-line"><strong>${escapeHtml(entry.baseName)}</strong> (${formatInr(entry.totalAmt)} @ ${formatRateWithAggregatorMarker(rateTxt, entry.baseName)})<br><span class="rep-cell-muted">${escapeHtml(strength.rating)}, CAR ${strength.car.toFixed(1)}%, GNPA ${strength.gnpa.toFixed(1)}%</span></div>`
     );
 
     if (strength.isPoorBank) {
@@ -7088,6 +7103,14 @@ function buildJustBankAndSafetyCells(allocs, fallbackBank, fallbackAmt, fallback
   };
 }
 
+function formatRateWithAggregatorMarker(rateText, bankName) {
+  const safe = escapeHtml(rateText || "—");
+  const rec = typeof findRbiBankRecord === "function" ? findRbiBankRecord(bankName) : null;
+  if (!rec || !/aggregator/i.test(String(rec.rate_source || ""))) return safe;
+  const label = escapeHtml(rec.rate_source || "Taken from Aggregator");
+  return `<span class="br-rate-aggregator" title="${label}">${safe}</span> <span class="br-agg-exclaim" title="${label}">! Taken from Aggregator</span>`;
+}
+
 function renderJustificationTableSection(res) {
   const rows = [];
 
@@ -7103,7 +7126,7 @@ function renderJustificationTableSection(res) {
         <td class="just-col-econ">Matured FD earns ~3.0% savings rate with <strong>0% exit penalty</strong>; moving to ${escapeHtml(item.newRate)} captures higher yield immediately.${escapeHtml(splitNote)}</td>
         <td class="just-col-target">${targetHtml}</td>
         <td class="just-col-safety">${safetyHtml}</td>
-        <td class="just-col-outcome"><div class="rep-cell-bold">${escapeHtml(item.newRate)}</div><div class="rep-cell-green">${escapeHtml(item.gainFormatted)}</div><div class="rep-cell-muted">Gross: ${formatInr(item.totalEarn)}</div></td>
+        <td class="just-col-outcome"><div class="rep-cell-bold">${formatRateWithAggregatorMarker(item.newRate, item.moveToBank)}</div><div class="rep-cell-green">${escapeHtml(item.gainFormatted)}</div><div class="rep-cell-muted">Gross: ${formatInr(item.totalEarn)}</div></td>
       </tr>
     `);
   });
@@ -7125,7 +7148,7 @@ function renderJustificationTableSection(res) {
         <td class="just-col-econ"><strong>Elapsed ${item.elapsedDays}d break:</strong> lower-of base ${basePct}%${capNote}${item.applicableSlabLabel ? ` [${escapeHtml(item.applicableSlabLabel)}]` : ""} − ${(item.penaltyRate * 100).toFixed(1)}% penalty = <strong>${brkPct}%</strong> (total break cost ${formatInr(totCost)}). Moving to ${escapeHtml(item.newRate)} (+${item.rateSpread.toFixed(2)}%) yields net gain over ${item.remainingDays}d.${escapeHtml(splitNote)}</td>
         <td class="just-col-target">${targetHtml}</td>
         <td class="just-col-safety">${safetyHtml}</td>
-        <td class="just-col-outcome"><div class="rep-cell-bold">${escapeHtml(item.newRate)}</div><div class="rep-cell-green">${escapeHtml(item.gainFormatted)}</div></td>
+        <td class="just-col-outcome"><div class="rep-cell-bold">${formatRateWithAggregatorMarker(item.newRate, item.moveToBank)}</div><div class="rep-cell-green">${escapeHtml(item.gainFormatted)}</div></td>
       </tr>
     `);
   });
@@ -7237,7 +7260,7 @@ function renderChecklistReport() {
               ${renderSourceBankCell(item, `<div class="rep-cell-muted">${escapeHtml(fmt("lblCurrent", { rate: item.currentRate }))} | ${escapeHtml(fmt("lblPen", { pen: "0.0" }))}</div>`)}
               ${renderAmountAndDatesCell(item)}
               <td class="col-rep-action col-rep-action-subtable">${renderAllocationSubtable(item, isSimpleReport)}</td>
-              <td class="col-rep-benefit"><div class="rep-cell-bold">${escapeHtml(item.newRate)}</div><div class="rep-cell-green">${escapeHtml(fmt("lblGain", { gain: item.gainFormatted }))}</div><div class="rep-cell-muted">${escapeHtml(fmt("lblGross", { gross: formatInr(item.totalEarn) }))}</div><div class="rep-cell-muted">Payout: ${escapeHtml(item.payoutFrequency || "At the time of maturity")}</div></td>
+              <td class="col-rep-benefit"><div class="rep-cell-bold">${formatRateWithAggregatorMarker(item.newRate, item.moveToBank)}</div><div class="rep-cell-green">${escapeHtml(fmt("lblGain", { gain: item.gainFormatted }))}</div><div class="rep-cell-muted">${escapeHtml(fmt("lblGross", { gross: formatInr(item.totalEarn) }))}</div><div class="rep-cell-muted">Payout: ${escapeHtml(item.payoutFrequency || "At the time of maturity")}</div></td>
             </tr>
           </tbody>
         `).join("")}
@@ -7271,7 +7294,7 @@ function renderChecklistReport() {
               ${renderSourceBankCell(item, `<div class="rep-cell-muted">Contracted: ${Number(item.currentRate || 0).toFixed(2)}% | Lower-of (${item.elapsedDays}d): ${(Number(item.appliedBaseRate ?? item.applicableCardRate ?? (item.currentRate / 100)) * 100).toFixed(2)}%${item.wasCappedByContracted ? ` (slab ${(Number(item.applicableCardRate) * 100).toFixed(2)}%)` : ""}</div><div class="rep-cell-muted">Pen: ${(item.penaltyRate * 100).toFixed(1)}% | Break Rate: ${(Number(item.effectiveBreakRate ?? 0) * 100).toFixed(2)}%</div>`)}
               ${renderAmountAndDatesCell(item)}
               <td class="col-rep-action col-rep-action-subtable">${renderAllocationSubtable(item, isSimpleReport)}</td>
-              <td class="col-rep-benefit"><div class="rep-cell-bold">${escapeHtml(item.newRate)}</div><div class="rep-cell-green">${escapeHtml(fmt("lblGain", { gain: item.gainFormatted }))}</div><div class="rep-cell-muted">Break Cost: ${formatInr(item.totalBreakCost || 0)}</div><div class="rep-cell-muted">Payout: ${escapeHtml(item.payoutFrequency || "At the time of maturity")}</div></td>
+              <td class="col-rep-benefit"><div class="rep-cell-bold">${formatRateWithAggregatorMarker(item.newRate, item.moveToBank)}</div><div class="rep-cell-green">${escapeHtml(fmt("lblGain", { gain: item.gainFormatted }))}</div><div class="rep-cell-muted">Break Cost: ${formatInr(item.totalBreakCost || 0)}</div><div class="rep-cell-muted">Payout: ${escapeHtml(item.payoutFrequency || "At the time of maturity")}</div></td>
             </tr>
           </tbody>
         `).join("")}

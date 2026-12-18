@@ -278,6 +278,11 @@
 
       if (rows.length < 2) continue;
 
+      const firstCell = (rows[0][0] || "").trim().toLowerCase();
+      if (/^(?:bank|bank\s*name|name|institution|lender|company|nbfc)$/i.test(firstCell)) {
+        continue;
+      }
+
       // Determine multi-row header height (all leading rows before the first parsed tenure range)
       let headerRowCount = 0;
       for (let r = 0; r < Math.min(6, rows.length); r++) {

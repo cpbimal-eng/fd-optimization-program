@@ -30,6 +30,7 @@ const {
   isUsableRateText,
   extractRelevantFdText,
   getCandidateBankUrls,
+  getAggregatorBankUrls,
   discoverFdUrlsFromOrigin,
   isBadRedirectUrl,
   fetchHtmlAndText,
@@ -861,6 +862,10 @@ function formatPct(rate) {
   return typeof rate === "number" ? `${(rate * 100).toFixed(2)}%` : "—";
 }
 
+function isAggregatorSource(src) {
+  return /aggregator/i.test(String(src || ""));
+}
+
 function sanitizeCell(val) {
   return String(val || "").replace(/\s+/g, " ").replace(/\|/g, "/").trim();
 }
@@ -969,10 +974,12 @@ async function processDirectAndBrowser(bank, nowIso, apiKey) {
     // Zero-Gemini path: verify deterministically right away when hash matches OR official HTML table parsed >= 3 retail slabs!
     if (hasCompleteValidRecord(bank) && bank.rate_hash && bank.rate_hash === liveHash) {
       bank.last_verified = nowIso;
+      bank.rate_source = "Official Bank Website";
       summary.method = `${method} (Unchanged)`;
       summary.needsFallback = false;
       summary.needsDirectAi = false;
     } else if (bank._slabsVerifiedThisRun && verifyDirectDeterministic(bank, ratePage.text, nowIso, summary, method, ratePage.rawHtml || "")) {
+      bank.rate_source = "Official Bank Website";
       // Verified directly from official HTML rate table without spending Gemini quota
     } else {
       summary.liveHash = liveHash;
@@ -1218,6 +1225,7 @@ async function main() {
   if (catchupOnly && Array.isArray(previousActiveBanks) && previousActiveBanks.length === 30) {
     const allTop30FreshToday = previousActiveBanks.every(b =>
       getIstDateKey(b.last_verified) === todayIstKey &&
+      !isAggregatorSource(b.rate_source) &&
       isValidRate(b.senior_rate) &&
       isValidRate(b.general_rate)
     );
@@ -1253,8 +1261,9 @@ async function main() {
       const batch = banks.slice(i, i + CONCURRENCY);
       const batchResults = await Promise.all(
         batch.map(b => {
-          if (catchupOnly && getIstDateKey(b.last_verified) === todayIstKey && hasCompleteValidRecord(b)) {
+          if (catchupOnly && getIstDateKey(b.last_verified) === todayIstKey && !isAggregatorSource(b.rate_source) && hasCompleteValidRecord(b)) {
             b.last_verified = nowIso;
+            b.rate_source = b.rate_source || "Official Bank Website";
             return Promise.resolve({
               name: b.name,
               method: "Verified Earlier Today",
@@ -1330,6 +1339,7 @@ async function main() {
             const target = matchBankItem(entry.name, batch);
             if (target && applyParsedData(target.bankRef, entry, target)) {
               target.bankRef.last_verified = nowIso;
+              target.bankRef.rate_source = "Official Bank Website";
               target.method = "Official Site Search";
               target.needsFallback = false;
               delete target.aiError;
@@ -1356,6 +1366,7 @@ async function main() {
         const parsed = await searchSingleWithGemini(item.bankRef, apiKey);
         if (applyParsedData(item.bankRef, parsed, item)) {
           item.bankRef.last_verified = nowIso;
+          item.bankRef.rate_source = "Official Bank Website";
           item.method = "Gemini Search";
           item.needsFallback = false;
           delete item.aiError;
@@ -1383,6 +1394,7 @@ async function main() {
             if (target && applyParsedData(target.bankRef, entry, target)) {
               target.bankRef.rate_hash = target.liveHash;
               target.bankRef.last_verified = nowIso;
+              target.bankRef.rate_source = "Official Bank Website";
               target.needsFallback = false;
               target.needsDirectAi = false;
               delete target.aiError;
@@ -1391,6 +1403,48 @@ async function main() {
         }
       } catch (err) {
         batch.forEach(item => { item.aiError = sanitizeCell(err.message); });
+      }
+    }
+  }
+
+  // Ensure every deterministically verified Tier 1/2 bank is tagged as Official Bank Website
+  for (const r of results) {
+    if (r.bankRef && r.bankRef.last_verified === nowIso && !isAggregatorSource(r.method) && !r.bankRef.rate_source) {
+      r.bankRef.rate_source = "Official Bank Website";
+    }
+  }
+
+  // Tier 4 (Last-resort Aggregator Fallback): Check PaisaBazaar / ET Money ONLY for banks still unverified from official sources
+  const aggTargets = sortTargetsByStalenessPriority(
+    results.filter(r => r.needsFallback || r.bankRef.last_verified !== nowIso),
+    prevTop30Names,
+    todayIstKey
+  );
+  if (aggTargets.length > 0 && hasTimeBudget(45000)) {
+    for (const item of aggTargets) {
+      if (!hasTimeBudget(30000)) break;
+      const bank = item.bankRef;
+      const prevRateUrl = bank.rate_url;
+      const prevTenureUrl = bank.tenure_url;
+      const prevHash = bank.rate_hash;
+      const aggUrls = getAggregatorBankUrls(item.name);
+      for (const agg of aggUrls) {
+        const page = await fetchPageText(agg.url, null, MAX_TEXT_LEN, false);
+        if (!page.ok || isChallengeOrErrorPage(page.text, page.finalUrl)) continue;
+        const slabs = extractTenureSlabsFromHtmlOrText(page.rawHtml || page.text, bank);
+        if (slabs.length >= 3) {
+          const sourceLabel = `Picked from Aggregator (${agg.provider})`;
+          if (verifyDirectDeterministic(bank, page.text, nowIso, item, sourceLabel, page.rawHtml || "")) {
+            bank.rate_source = sourceLabel;
+            bank.rate_url = prevRateUrl;
+            bank.tenure_url = prevTenureUrl;
+            if (prevHash) bank.rate_hash = prevHash;
+            else delete bank.rate_hash;
+            item.rateStatus = `HTTP ${page.status} (${agg.provider})`;
+            item.candidates = `${formatPct(bank.senior_rate)} / ${formatPct(bank.general_rate)}`;
+            break;
+          }
+        }
       }
     }
   }
@@ -1466,6 +1520,7 @@ async function main() {
   const directCount = results.filter(r => String(r.method).startsWith("Direct HTML")).length;
   const playwrightCount = results.filter(r => String(r.method).startsWith("Playwright JS")).length;
   const searchCount = results.filter(r => String(r.method).startsWith("Official Site Search") || String(r.method).startsWith("Gemini Search")).length;
+  const aggregatorCount = results.filter(r => isAggregatorSource(r.method) || (r.bankRef && r.bankRef.last_verified === nowIso && isAggregatorSource(r.bankRef.rate_source))).length;
   const updatedCount = results.filter(r => r.updated).length;
 
   const top30Results = results.filter(r => top30NameSet.has(r.name));
@@ -1509,7 +1564,7 @@ async function main() {
       `Status: Top 30 banks (10 Small Finance + 10 Private Sector + 10 Public Sector = 30/30) verified & selected from ${verifiedPoolCount}/${banks.length} RBI-scheduled banks.`,
       registryNote,
       rotationNote,
-      `Source breakdown (pool): ${directCount} Direct HTML, ${playwrightCount} Playwright JS, ${searchCount} Official Site Search.`,
+      `Source breakdown (pool): ${directCount} Direct HTML, ${playwrightCount} Playwright JS, ${searchCount} Official Site Search, ${aggregatorCount} Picked from Aggregator.`,
       `Rate/performance updates applied: ${updatedCount}`,
       ``,
       ...CATEGORY_ORDER.flatMap(cat => [
@@ -1594,7 +1649,7 @@ async function main() {
           removedBanks: registry.removedBanks,
           note: registry.note
         },
-        breakdown: { directCount, playwrightCount, searchCount },
+        breakdown: { directCount, playwrightCount, searchCount, aggregatorCount },
         updatedCount,
         failedBanks: failedBanks.map(r => ({
           name: r.name,
@@ -1620,7 +1675,7 @@ async function main() {
     const lines = [
       `## Daily RBI Top-30 Bank Rate & Performance Sync (${nowIso})`,
       `- **Selected:** ${top30Banks.length}/30 banks (Small Finance: ${categoryCounts["Small Finance Bank"]}, Private: ${categoryCounts["Private Sector Bank"]}, Public: ${categoryCounts["Public Sector Bank"]})`,
-      `- **Pool Verified:** ${verifiedPoolCount}/${banks.length} banks (${directCount} Direct HTML, ${playwrightCount} Playwright JS, ${searchCount} Official Site Search)`,
+      `- **Pool Verified:** ${verifiedPoolCount}/${banks.length} banks (${directCount} Direct HTML, ${playwrightCount} Playwright JS, ${searchCount} Official Site Search, ${aggregatorCount} Picked from Aggregator)`,
       `- **Dynamic Top-30 Rotation:** +${enteredTop30.length} added (${enteredTop30.join(", ") || "none"}), -${exitedTop30.length} removed (${exitedTop30.join(", ") || "none"})`,
       `- **Updated rates/performance:** ${updatedCount}`,
       `- **AI extraction & grounding:** ${apiKey ? "enabled" : "disabled"}`,
