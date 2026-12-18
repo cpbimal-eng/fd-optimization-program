@@ -6,7 +6,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
-  <meta name="app-build" content="202612181320">
+  <meta name="app-build" content="202612181326">
   <title>FD Optimization Program - RBI &amp; DICGC Compliant</title>
   <script>
     (function () {
@@ -46,7 +46,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261218-64">
+  <link rel="stylesheet" href="styles.css?v=20261218-65">
   <!-- ExcelJS for standards-compliant .xlsx templates (row heights, formatting & OOXML data validations) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
   <!-- SheetJS with cell styling support for reading uploads & in-file matured annotations -->
@@ -182,7 +182,7 @@
       <div id="jointHolderConfigPanel" class="joint-holders-panel" style="display: none;">
         <div class="joint-holders-top-row">
           <div class="form-group" style="min-width: 250px; max-width: 380px;">
-            <label class="form-label" for="jointHolderCountSelect">How many joint holders? <span class="req">*</span></label>
+            <label class="form-label" for="jointHolderCountSelect"><span data-i18n="lblJointCount">How many joint holders?</span> <span class="req">*</span></label>
             <select id="jointHolderCountSelect" class="form-select m3-select-elevated">
               <option value="2" selected>2 Account Holders (Default)</option>
               <option value="3">3 Account Holders</option>
@@ -279,8 +279,8 @@
           <thead id="manualTableHead">
             <tr>
               <th rowspan="2" style="width: 40px;">#</th>
-              <th colspan="5" class="th-group-current th-group-divider">Current FD (Existing Deposit Details)</th>
-              <th colspan="2" class="th-group-new">Processed New FD (Splitting Logic &amp; Payout)</th>
+              <th colspan="5" class="th-group-current th-group-divider" data-i18n="thCurrentFdGroup">Current FD (Existing Deposit Details)</th>
+              <th colspan="2" class="th-group-new" data-i18n="thNewFdGroup">Processed New FD (Splitting Logic &amp; Payout)</th>
               <th rowspan="2" style="width: 45px;"></th>
             </tr>
             <tr>
@@ -289,8 +289,8 @@
               <th class="th-sub-current" style="min-width: 145px; width: 155px;" data-i18n="thInt">Int %<span class="th-subhint">(at what interest percentage you booked FD)</span></th>
               <th class="th-sub-current" style="min-width: 145px; width: 150px;" data-i18n="thStart">FD Start Date</th>
               <th class="th-sub-current th-group-divider" style="min-width: 145px; width: 150px;" data-i18n="thMat">FD Maturity Date</th>
-              <th class="th-sub-new" style="min-width: 175px; width: 185px;">Holder 1 Name <span class="req">*</span></th>
-              <th class="th-sub-new" style="min-width: 195px; width: 205px;">Interest Payout Frequency <span class="req">*</span></th>
+              <th class="th-sub-new" style="min-width: 175px; width: 185px;"><span data-i18n="thHolder">FD Holder's Name</span> <span class="req">*</span></th>
+              <th class="th-sub-new" style="min-width: 195px; width: 205px;"><span data-i18n="thPayoutFreq">Interest Payout Frequency</span> <span class="req">*</span></th>
             </tr>
           </thead>
           <tbody id="manualTableBody"></tbody>
@@ -321,7 +321,7 @@
     <div class="card-header">
       <div>
         <div class="card-title">3. <span data-i18n="lblRiskPreference">Safety &amp; Return Preferences</span> <span class="req">*</span></div>
-        <div class="card-subtitle">Choose between complete DICGC government insurance safety and higher interest returns with limited uninsured exposure</div>
+        <div class="card-subtitle" data-i18n="sec3Subtitle">Choose between complete DICGC government insurance safety and higher interest returns with limited uninsured exposure</div>
       </div>
     </div>
 
@@ -357,8 +357,8 @@
     <div class="bank-selection-section" id="bankSelectionSection">
       <div class="bank-selection-header">
         <div>
-          <div class="bank-selection-title">🏦 FD Split – Bank Selection</div>
-          <div class="bank-selection-sub">Choose whether FD splitting and bank concentration consider all eligible banks or only banks you select.</div>
+          <div class="bank-selection-title" data-i18n="bankSplitTitle">🏦 FD Split – Bank Selection</div>
+          <div class="bank-selection-sub" data-i18n="bankSplitSub">Choose whether FD splitting and bank concentration consider all eligible banks or only banks you select.</div>
         </div>
       </div>
 
@@ -366,7 +366,7 @@
         <label class="m3-radio-card active" id="labelBankModeUnlimited" for="radioBankModeUnlimited">
           <input type="radio" name="bankSelectionMode" id="radioBankModeUnlimited" value="unlimited" checked>
           <div class="m3-radio-content">
-            <div class="m3-radio-title">🌐 All Banks</div>
+            <div class="m3-radio-title" data-i18n="bankSplitAllTitle">🌐 All Banks</div>
             <div class="m3-radio-desc">Considers all eligible RBI-scheduled banks for FD splitting &amp; bank concentration.</div>
           </div>
         </label>
@@ -374,7 +374,7 @@
         <label class="m3-radio-card" id="labelBankModeSelected" for="radioBankModeSelected">
           <input type="radio" name="bankSelectionMode" id="radioBankModeSelected" value="selected">
           <div class="m3-radio-content">
-            <div class="m3-radio-title">☑️ Selected Banks</div>
+            <div class="m3-radio-title" data-i18n="bankSplitSelectedTitle">☑️ Selected Banks</div>
             <div class="m3-radio-desc">Restricts FD splitting &amp; bank concentration strictly to banks you select below.</div>
           </div>
         </label>
@@ -424,14 +424,14 @@
   <div class="submit-action-area">
     <div id="validationStatusBox" class="validation-status-wrapper"></div>
     <div class="report-detail-pretoggle-row">
-      <span class="report-detail-pretoggle-label">Report View:</span>
+      <span class="report-detail-pretoggle-label" data-i18n="lblReportView">Report View:</span>
       <div class="report-detail-switch-wrap" id="reportDetailSwitchTop" role="group" aria-label="Report Detail Mode">
-        <button type="button" class="report-detail-switch-btn js-report-simple-btn" aria-pressed="false">Show Simple Report</button>
+        <button type="button" class="report-detail-switch-btn js-report-simple-btn" aria-pressed="false" data-i18n="btnSimpleReport">Show Simple Report</button>
         <label class="report-switch-slider-lbl" title="Switch between Simple Report and Detailed Report">
           <input type="checkbox" class="js-report-detailed-chk" checked aria-label="Toggle Simple or Detailed Report">
           <span class="report-switch-track"><span class="report-switch-thumb"></span></span>
         </label>
-        <button type="button" class="report-detail-switch-btn active js-report-detailed-btn" aria-pressed="true">Show Detailed Report</button>
+        <button type="button" class="report-detail-switch-btn active js-report-detailed-btn" aria-pressed="true" data-i18n="btnDetailedReport">Show Detailed Report</button>
       </div>
     </div>
     <button type="button" class="btn btn-expressive-cta" id="btnExecuteOptimization" disabled data-i18n="btnRunOpt">
@@ -489,12 +489,12 @@
           <div class="card-subtitle" data-i18n="previewSubtitle">Ready to view, save, share, or print as 'FD checklist.pdf'</div>
         </div>
         <div class="report-detail-switch-wrap" id="reportDetailSwitchWrap" role="group" aria-label="Report Detail Mode">
-          <button type="button" class="report-detail-switch-btn js-report-simple-btn" id="btnReportSimple" aria-pressed="false">Show Simple Report</button>
+          <button type="button" class="report-detail-switch-btn js-report-simple-btn" id="btnReportSimple" aria-pressed="false" data-i18n="btnSimpleReport">Show Simple Report</button>
           <label class="report-switch-slider-lbl" title="Switch between Simple Report and Detailed Report">
             <input type="checkbox" class="js-report-detailed-chk" id="chkReportDetailedToggle" checked aria-label="Toggle Simple or Detailed Report">
             <span class="report-switch-track"><span class="report-switch-thumb"></span></span>
           </label>
-          <button type="button" class="report-detail-switch-btn active js-report-detailed-btn" id="btnReportDetailed" aria-pressed="true">Show Detailed Report</button>
+          <button type="button" class="report-detail-switch-btn active js-report-detailed-btn" id="btnReportDetailed" aria-pressed="true" data-i18n="btnDetailedReport">Show Detailed Report</button>
         </div>
       </div>
 
@@ -713,7 +713,7 @@
   <div class="modal-content bank-rates-modal-content">
     <div class="modal-header bank-rates-modal-header">
       <div>
-        <div class="bank-rates-modal-title">📊 Latest Bank FD Interest Rates &amp; Updates</div>
+        <div class="bank-rates-modal-title" data-i18n="bankRatesTitle">📊 Latest Bank FD Interest Rates &amp; Updates</div>
         <div id="bankRatesLastUpdatedSummary" class="bank-rates-modal-subtitle">Loading latest RBI bank rates...</div>
       </div>
       <button type="button" class="btn-close-modal" id="btnCloseBankRates" aria-label="Close Latest Bank Rates">&times;</button>
@@ -722,7 +722,7 @@
       <div class="bank-rates-toolbar">
         <input type="text" id="bankRatesSearchInput" class="bank-rates-search-input" placeholder="Search bank name, category, or CRISIL rating..." autocomplete="off" spellcheck="false" aria-label="Filter banks">
         <div class="bank-rates-sort-wrap">
-          <label for="bankRatesSortSelect" class="bank-rates-sort-label">Sort:</label>
+          <label for="bankRatesSortSelect" class="bank-rates-sort-label" data-i18n="lblSort">Sort:</label>
           <select id="bankRatesSortSelect" class="bank-rates-sort-select" aria-label="Sort bank rates table">
             <option value="category_grouped">Categorized (SFB / Private / Public)</option>
             <option value="latest_updated">Latest Updated First</option>
@@ -759,7 +759,7 @@
 <!-- SCRIPTS -->
 <script src="banks_data.js?v=202612181249"></script>
 <script src="tenure_slab_utils.js?v=20261218-62"></script>
-<script src="app.js?v=20261218-64"></script>
+<script src="app.js?v=20261218-65"></script>
 
 </body>
 </html>
