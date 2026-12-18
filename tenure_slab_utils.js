@@ -475,8 +475,18 @@
     const clean = decodeBasicHtmlEntities(text);
     if (!clean) return [];
 
+    // Detect explicit Senior Citizen spread footnote (e.g. "0.50% extra for Senior Citizen")
+    let detectedSpread = seniorSpreadHint;
+    const spreadMatch = clean.match(/(\d+(?:\.\d+)?)\s*%\s*(?:extra|additional)\s+for\s+(?:resident\s+)?senior\s+citizen/i);
+    if (spreadMatch) {
+      const sp = parseFloat(spreadMatch[1]) / 100;
+      if (Number.isFinite(sp) && sp >= 0.0025 && sp <= 0.01) {
+        detectedSpread = Number(sp.toFixed(4));
+      }
+    }
+
     const matches = [];
-    const rangeRegex = /((?:from\s+|above\s+|up\s*to\s+|upto\s+|<\s*|less\s+than\s+|>\s*)?\d+(?:\.\d+)?\s*(?:years?|yrs?|months?|mnths?|mths?|days?)(?:\s*(?:\d+(?:\.\d+)?\s*(?:months?|mnths?|days?)))?(?:\s*(?:to|-|–|—|and\s+up\s+to|up\s+to|upto)\s*(?:less\s+than\s+|below\s+|<\s*|up\s+to\s+|upto\s+)?\d+(?:\.\d+)?\s*(?:years?|yrs?|months?|mnths?|mths?|days?))?)/gi;
+    const rangeRegex = /((?:from\s+|above\s+|up\s*to\s+|upto\s+|<\s*|less\s+than\s+|>\s*)?(?:\d+(?:\.\d+)?\s*(?:to|-|\u2013|\u2014)\s*)?\d+(?:\.\d+)?\s*(?:years?|yrs?|months?|mnths?|mths?|days?)(?:\s*(?:\d+(?:\.\d+)?\s*(?:months?|mnths?|days?)))?(?:\s*(?:to|-|–|—|and\s+up\s+to|up\s+to|upto)\s*(?:less\s+than\s+|below\s+|<\s*|up\s+to\s+|upto\s+)?\d+(?:\.\d+)?\s*(?:years?|yrs?|months?|mnths?|mths?|days?))?)/gi;
     let m;
     while ((m = rangeRegex.exec(clean)) !== null) {
       const leadCtx = clean.slice(Math.max(0, m.index - 80), m.index);
@@ -485,25 +495,36 @@
       }
       const range = parseTenureRange(m[1]);
       if (!range) continue;
-      const tail = clean.slice(m.index + m[0].length, Math.min(clean.length, m.index + m[0].length + 48));
+      const tail = clean.slice(m.index + m[0].length, Math.min(clean.length, m.index + m[0].length + 64));
+      const isMaximaRow = /\bmaxima\s*fd\b/i.test(`${m[0]} ${tail.slice(0, 32)}`);
+      const labelOut = isMaximaRow && !/maxima/i.test(range.label) ? `${range.label} (Maxima FD)` : range.label;
+
       const rates = extractPctRatesFromText(tail).filter(r => r <= 0.0975);
       if (rates.length === 0) continue;
       let genRate = rates[0];
       if (genRate > 0.095) continue;
+
+      // Never mistake an "Annualised Yield" / "Effective Yield" column for Senior Citizen rates
+      const hdrCtx = clean.slice(Math.max(0, m.index - 1800), m.index);
+      const recentHdr = hdrCtx.slice(-650);
+      const hasYieldColWithoutSeniorCol =
+        /annuali[sz]ed\s*yield|effective\s*yield/i.test(hdrCtx) &&
+        !/\b(?:senior|sr\.?)\s*citizen[^\n.]{0,40}(?:rate|%|p\.a\.|roi)/i.test(recentHdr);
+
       let senRate = null;
-      if (rates.length >= 2 && rates[1] >= rates[0] && (rates[1] - rates[0]) <= 0.015) {
+      if (!hasYieldColWithoutSeniorCol && rates.length >= 2 && rates[1] >= rates[0] && (rates[1] - rates[0]) <= 0.015) {
         senRate = rates[1];
       }
       matches.push({
         minDays: range.minDays,
         maxDays: range.maxDays,
-        label: range.label,
+        label: labelOut,
         generalRate: genRate,
         seniorRate: senRate
       });
     }
 
-    const merged = mergeSlabList(matches, seniorSpreadHint);
+    const merged = mergeSlabList(matches, detectedSpread);
     return merged.length >= 3 ? merged : [];
   }
 

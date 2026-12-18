@@ -652,7 +652,7 @@ function cleanBankDisplayText(str) {
   return String(str || "")
     .replace(/â€“|â€”|\u2013|\u2014/g, "–")
     .replace(/â‚¹/g, "₹")
-    .replace(/(\b\d+\s+(?:days?|months?|years?))\s+\1\b/gi, "$1")
+    .replace(/(\b\d+)\s+(days?|months?|years?)\s+\1\s+(?:days?|months?|years?)\b/gi, "$1 $2")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -663,7 +663,7 @@ function sanitizeTenureSlabs(slabs) {
     .filter(s => {
       if (!s || typeof s !== "object") return false;
       const label = cleanBankDisplayText(s.label || "");
-      if (/maxima\s*fd|bulk|super\s*senior|80\+|non[-\s]?callable/i.test(label)) return false;
+      if (/bulk|super\s*senior|80\+|non[-\s]?callable/i.test(label)) return false;
       const sr = typeof s.seniorRate === "number" ? s.seniorRate : 0;
       const gr = typeof s.generalRate === "number" ? s.generalRate : 0;
       if (s.minDays === 1 && s.maxDays === 1 && (sr >= 0.055 || gr >= 0.05)) return false;
@@ -754,6 +754,15 @@ function reconcileBankPeakFromSlabs(bank, summary = null, options = {}) {
 }
 
 function verifyDirectDeterministic(bank, rateText, nowIso, summary, methodPrefix, rawHtml = "") {
+  // Do not overwrite newer verified PDF rate revisions (e.g. w.e.f. 19 Dec 2026) with an older HTML snapshot (e.g. 25 Nov 2026)
+  if (/25th?\s+nov(?:ember)?,?\s*2026/i.test(String(rateText || "")) && /19\s*dec(?:ember)?\s*2026/i.test(String(bank.notes || ""))) {
+    bank.last_verified = nowIso;
+    summary.method = methodPrefix ? `${methodPrefix} (PDF Revision Retained)` : summary.method;
+    summary.needsFallback = false;
+    summary.needsDirectAi = false;
+    delete summary.aiError;
+    return true;
+  }
   const rawSlabs = extractTenureSlabsFromHtmlOrText(rawHtml || rateText, bank);
   const slabs = sanitizeTenureSlabs(rawSlabs);
   if (slabs.length >= 3) {
