@@ -1,9 +1,9 @@
 {
-  "timestamp": "2026-12-18T09:24:58.430Z",
+  "timestamp": "2026-12-18T10:47:52.986Z",
   "totalPoolBanks": 44,
-  "verifiedPoolCount": 34,
+  "verifiedPoolCount": 42,
   "selectedCount": 30,
-  "verifiedCount": 21,
+  "verifiedCount": 29,
   "categoryCounts": {
     "Small Finance Bank": 10,
     "Private Sector Bank": 10,
@@ -11,12 +11,12 @@
   },
   "all30Successful": false,
   "enteredTop30": [
-    "IDFC FIRST Bank",
-    "RBL Bank"
+    "Karnataka Bank",
+    "Indian Bank"
   ],
   "exitedTop30": [
-    "Kotak Mahindra Bank",
-    "Karnataka Bank"
+    "Nainital Bank",
+    "UCO Bank"
   ],
   "rbiRegistry": {
     "synced": true,
@@ -27,80 +27,17 @@
   "breakdown": {
     "directCount": 30,
     "playwrightCount": 4,
-    "searchCount": 0
+    "searchCount": 0,
+    "aggregatorCount": 8
   },
-  "updatedCount": 2,
+  "updatedCount": 6,
   "failedBanks": [
     {
-      "name": "Suryoday Small Finance Bank",
-      "category": "Small Finance Bank",
-      "method": "Unreachable",
-      "rateStatus": "Unreachable (403)",
-      "penaltyStatus": "Unreachable (403)",
-      "aiError": "Gemini HTTP 429 (gemini-3-flash-preview): { \"error\": { \"code\": 429, \"message\": \"You exceeded your current quota, please check your plan and billing details. For m"
-    },
-    {
-      "name": "DCB Bank",
-      "category": "Private Sector Bank",
-      "method": "Unreachable",
-      "rateStatus": "HTTP 200",
-      "penaltyStatus": "HTTP 200",
-      "aiError": "Gemini HTTP 429 (gemini-3-flash-preview): { \"error\": { \"code\": 429, \"message\": \"You exceeded your current quota, please check your plan and billing details. For m"
-    },
-    {
-      "name": "ESAF Small Finance Bank",
-      "category": "Small Finance Bank",
-      "method": "Unreachable",
-      "rateStatus": "Unreachable (403)",
-      "penaltyStatus": "Unreachable (403)",
-      "aiError": "Gemini HTTP 429 (gemini-3-flash-preview): { \"error\": { \"code\": 429, \"message\": \"You exceeded your current quota, please check your plan and billing details. For m"
-    },
-    {
-      "name": "AU Small Finance Bank",
-      "category": "Small Finance Bank",
-      "method": "Unreachable",
-      "rateStatus": "Unreachable (404)",
-      "penaltyStatus": "Unreachable (404)",
-      "aiError": "Gemini HTTP 429 (gemini-3-flash-preview): { \"error\": { \"code\": 429, \"message\": \"You exceeded your current quota, please check your plan and billing details. For m"
-    },
-    {
-      "name": "YES Bank",
-      "category": "Private Sector Bank",
-      "method": "Unreachable",
-      "rateStatus": "Unreachable (This operation was aborted)",
-      "penaltyStatus": "Unreachable (This operation was aborted)",
-      "aiError": null
-    },
-    {
-      "name": "Karur Vysya Bank",
-      "category": "Private Sector Bank",
-      "method": "Unreachable",
-      "rateStatus": "Unreachable (403)",
-      "penaltyStatus": "Unreachable (403)",
-      "aiError": null
-    },
-    {
-      "name": "CSB Bank",
-      "category": "Private Sector Bank",
-      "method": "Unreachable",
-      "rateStatus": "HTTP 200",
-      "penaltyStatus": "HTTP 200",
-      "aiError": null
-    },
-    {
-      "name": "Bank of India",
+      "name": "Bank of Maharashtra",
       "category": "Public Sector Bank",
       "method": "Unreachable",
-      "rateStatus": "Unreachable (403)",
-      "penaltyStatus": "Unreachable (403)",
-      "aiError": null
-    },
-    {
-      "name": "Indian Overseas Bank",
-      "category": "Public Sector Bank",
-      "method": "Unreachable",
-      "rateStatus": "Unreachable (404)",
-      "penaltyStatus": "Unreachable (404)",
+      "rateStatus": "Unreachable (200)",
+      "penaltyStatus": "Unreachable (200)",
       "aiError": null
     }
   ],
