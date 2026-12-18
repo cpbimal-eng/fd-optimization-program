@@ -229,7 +229,9 @@
 
     while ((tm = tableRe.exec(rawHtml)) !== null) {
       const tableHtml = tm[1];
-      const beforeRaw = rawHtml.slice(Math.max(0, tm.index - 1000), tm.index);
+      const beforeSlice = rawHtml.slice(Math.max(0, tm.index - 1000), tm.index);
+      const lastPrevTableEnd = beforeSlice.lastIndexOf("</table>");
+      const beforeRaw = lastPrevTableEnd !== -1 ? beforeSlice.slice(lastPrevTableEnd + 8) : beforeSlice;
       const contextHeading = decodeBasicHtmlEntities(
         beforeRaw.replace(/<[^>]+>/g, " ")
       ).slice(-380).toLowerCase();
@@ -242,8 +244,11 @@
       const ctxWithoutNonCallable = combinedCtx.replace(/non[-\s]?callable|non[-\s]?withdrawable/gi, " ");
       const hasCallableSection = /\bcallable\b/i.test(ctxWithoutNonCallable) || isRetailUnder3Cr;
       const isExplicitNonCallableOnly = /\b(?:non[-\s]?callable|without\s+premature|non[-\s]?withdrawable)\b/i.test(combinedCtx) && !hasCallableSection;
-      const isLoanOrSavingsTable = /\b(?:mclr|repo\s*linked|lending\s*rate|base\s*rate|\bplr\b|\bbplr\b|\brllr\b|\beblr\b|\bnrllr\b|\bhlrllr\b|loan|advances|overdraft|credit\s*card|savings\s*bank|saving\s*bank)\b/i.test(combinedCtx) &&
-        !/fixed\s*deposit|term\s*deposit|domestic\s*deposit/i.test(contextHeading);
+      const isAlwaysNonRateTable = /\b(?:margin|loan\s+against\s+deposit|residual\s+tenor|mclr|repo\s*linked|lending\s*rate|base\s*rate|\bplr\b|\bbplr\b|\brllr\b|\beblr\b|\bnrllr\b|\bhlrllr\b)\b/i.test(combinedCtx);
+      const isLoanOrSavingsTable = isAlwaysNonRateTable || (
+        /\b(?:loan|advances|overdraft|credit\s*card|savings\s*bank|saving\s*bank)\b/i.test(combinedCtx) &&
+        !/fixed\s*deposit|term\s*deposit|domestic\s*deposit/i.test(combinedCtx)
+      );
       const isExplicitBulk =
         isExplicitNonCallableOnly ||
         isLoanOrSavingsTable ||
@@ -311,7 +316,7 @@
           tenureColIdx = c;
           continue;
         }
-        if (/super\s*senior|80\+|80 years|annuali[sz]ed|effective\s*yield|non[-\s]?callable|non[-\s]?withdrawable|\bexisting\b|\bold\b|\bprevious\b|\bearlier\b/i.test(h)) {
+        if (/super\s*senior|senior\s*citizens?\s*plus|70\s*years|70\+|80\+|80 years|annuali[sz]ed|effective\s*yield|non[-\s]?callable|non[-\s]?withdrawable|\bexisting\b|\bold\b|\bprevious\b|\bearlier\b/i.test(h)) {
           continue;
         }
         if (/senior/i.test(h)) {
@@ -444,12 +449,17 @@
     const rangeRegex = /((?:from\s+|above\s+|up\s*to\s+|upto\s+|<\s*|less\s+than\s+|>\s*)?\d+(?:\.\d+)?\s*(?:years?|yrs?|months?|mnths?|mths?|days?)(?:\s*(?:\d+(?:\.\d+)?\s*(?:months?|mnths?|days?)))?(?:\s*(?:to|-|–|—|and\s+up\s+to|up\s+to|upto)\s*(?:less\s+than\s+|below\s+|<\s*|up\s+to\s+|upto\s+)?\d+(?:\.\d+)?\s*(?:years?|yrs?|months?|mnths?|mths?|days?))?)/gi;
     let m;
     while ((m = rangeRegex.exec(clean)) !== null) {
+      const leadCtx = clean.slice(Math.max(0, m.index - 80), m.index);
+      if (/\b(?:margin|loan\s+against|residual\s+tenor|mclr|repo|lending\s*rate|base\s*rate|eblr|nrllr|hlrllr)\b/i.test(leadCtx)) {
+        continue;
+      }
       const range = parseTenureRange(m[1]);
       if (!range) continue;
       const tail = clean.slice(m.index + m[0].length, Math.min(clean.length, m.index + m[0].length + 48));
-      const rates = extractPctRatesFromText(tail);
+      const rates = extractPctRatesFromText(tail).filter(r => r <= 0.0975);
       if (rates.length === 0) continue;
       let genRate = rates[0];
+      if (genRate > 0.095) continue;
       let senRate = null;
       if (rates.length >= 2 && rates[1] >= rates[0] && (rates[1] - rates[0]) <= 0.015) {
         senRate = rates[1];
