@@ -100,7 +100,7 @@
       "$1 $3 to $2 $3"
     );
 
-    const durationPart = "(?:\\d+(?:\\.\\d+)?\\s*(?:years?|yrs?|y|months?|mnths?|mths?|mos?|m|weeks?|wks?|w|days?|d)(?:\\s*(?:and|,)?\\s*\\d+(?:\\.\\d+)?\\s*(?:months?|mnths?|mths?|m|weeks?|wks?|w|days?|d)){0,2})";
+    const durationPart = "(?:\\d+(?:\\.\\d+)?\\s*(?:years?|yrs?|y|months?|mnths?|mths?|mos?|m|weeks?|wks?|w|days?|d)(?:\\s*(?:and|&|,)?\\s*\\d+(?:\\.\\d+)?\\s*(?:months?|mnths?|mths?|m|weeks?|wks?|w|days?|d)){0,2})";
     const rangeRe = new RegExp(
       `^(?:from\\s+|above\\s+|>\\s*)?(${durationPart})\\s*(?:to|-|–|—|and\\s+up\\s+to|and\\s+upto|up\\s+to|upto)\\s*(less\\s+than\\s+|below\\s+|<\\s*|up\\s+to\\s+|upto\\s+|above\\s+)?(${durationPart})$`,
       "i"
@@ -204,12 +204,20 @@
           seniorRate: resolvedSen
         });
       } else {
-        if (gen !== null) existing.generalRate = gen;
-        if (sen !== null) existing.seniorRate = sen;
+        if (gen !== null && sen === null) {
+          existing.generalRate = gen;
+          existing.seniorRate = Number(Math.min(0.12, gen + seniorSpreadHint).toFixed(4));
+        } else if (gen === null && sen !== null) {
+          existing.seniorRate = sen;
+          existing.generalRate = Number(Math.max(0.025, sen - seniorSpreadHint).toFixed(4));
+        } else {
+          if (gen !== null) existing.generalRate = gen;
+          if (sen !== null) existing.seniorRate = sen;
+        }
         if (existing.seniorRate < existing.generalRate) {
           existing.seniorRate = existing.generalRate;
         }
-        if (s.label && s.label.length < existing.label.length) {
+        if (s.label && (s.label.length < existing.label.length || (/maxima/i.test(s.label) && !/maxima/i.test(existing.label)))) {
           existing.label = String(s.label).slice(0, 72);
         }
       }
@@ -493,6 +501,10 @@
       if (/\b(?:margin|loan\s+against|residual\s+tenor|mclr|repo|lending\s*rate|base\s*rate|eblr|nrllr|hlrllr)\b/i.test(leadCtx)) {
         continue;
       }
+      // Skip duplicate parenthetical aliases right after an already-matched tenure (e.g. "3 years 1 day (36 months 1 day)")
+      if (/(?:years?|yrs?|months?|mnths?|mths?|days?)\s*\(\s*$/i.test(leadCtx)) {
+        continue;
+      }
       const range = parseTenureRange(m[1]);
       if (!range) continue;
       const tail = clean.slice(m.index + m[0].length, Math.min(clean.length, m.index + m[0].length + 64));
@@ -501,8 +513,6 @@
 
       const rates = extractPctRatesFromText(tail).filter(r => r <= 0.0975);
       if (rates.length === 0) continue;
-      let genRate = rates[0];
-      if (genRate > 0.095) continue;
 
       // Never mistake an "Annualised Yield" / "Effective Yield" column for Senior Citizen rates
       const hdrCtx = clean.slice(Math.max(0, m.index - 1800), m.index);
@@ -511,8 +521,16 @@
         /annuali[sz]ed\s*yield|effective\s*yield/i.test(hdrCtx) &&
         !/\b(?:senior|sr\.?)\s*citizen[^\n.]{0,40}(?:rate|%|p\.a\.|roi)/i.test(recentHdr);
 
-      let senRate = null;
-      if (!hasYieldColWithoutSeniorCol && rates.length >= 2 && rates[1] >= rates[0] && (rates[1] - rates[0]) <= 0.015) {
+      const isSeniorMarketingSentence =
+        rates.length === 1 &&
+        /\b(?:resident\s+)?senior\s+citizens?\b/i.test(`${leadCtx} ${tail.slice(0, 60)}`) &&
+        !/\b(?:general|regular|individuals?|nre|nro)\b/i.test(`${leadCtx} ${tail.slice(0, 60)}`);
+
+      let genRate = isSeniorMarketingSentence ? null : rates[0];
+      if (genRate !== null && genRate > 0.095) continue;
+
+      let senRate = isSeniorMarketingSentence ? rates[0] : null;
+      if (!isSeniorMarketingSentence && !hasYieldColWithoutSeniorCol && rates.length >= 2 && rates[1] >= rates[0] && (rates[1] - rates[0]) <= 0.015) {
         senRate = rates[1];
       }
       matches.push({
@@ -529,7 +547,7 @@
   }
 
   function extractTenureSlabsFromHtmlOrText(htmlOrText, bankObj = null) {
-    const seniorSpreadHint = (
+    const rawSpread = (
       bankObj &&
       typeof bankObj.senior_rate === "number" &&
       typeof bankObj.general_rate === "number" &&
@@ -537,6 +555,7 @@
     )
       ? Number((bankObj.senior_rate - bankObj.general_rate).toFixed(4))
       : 0.005;
+    const seniorSpreadHint = (rawSpread >= 0.0025 && rawSpread <= 0.006) ? rawSpread : 0.005;
 
     const str = String(htmlOrText || "");
     const htmlSlabs = extractSlabsFromHtmlTables(str, seniorSpreadHint);
