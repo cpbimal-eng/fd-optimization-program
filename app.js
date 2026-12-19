@@ -2611,9 +2611,9 @@ function getCategorizedAllRbiBanks() {
 const INTEREST_PAYOUT_FREQUENCIES = [
   "Monthly",
   "Quarterly",
-  "Half Yearly",
+  "Half-yearly",
   "Annually",
-  "At the time of maturity"
+  "End of the tenure"
 ];
 
 function normalizePayoutFrequency(rawVal) {
@@ -2621,17 +2621,17 @@ function normalizePayoutFrequency(rawVal) {
   if (!clean) return "";
   if (clean.includes("month")) return "Monthly";
   if (clean.includes("quarter")) return "Quarterly";
-  if (clean.includes("half") || clean.includes("semi")) return "Half Yearly";
+  if (clean.includes("half") || clean.includes("semi")) return "Half-yearly";
   if (clean.includes("annual") || clean.includes("year")) return "Annually";
-  if (clean.includes("matur") || clean.includes("cumul") || clean.includes("end of")) return "At the time of maturity";
+  if (clean.includes("matur") || clean.includes("cumul") || clean.includes("end of") || clean.includes("tenure")) return "End of the tenure";
   const exact = INTEREST_PAYOUT_FREQUENCIES.find(f => f.toLowerCase() === clean);
   return exact || "";
 }
 
 function getEffectiveFrequencyMultiplierAndRate(nominalRate, payoutFrequency, horizonDays = 365) {
   const r = Number(nominalRate) || 0;
-  if (r <= 0) return { effectiveAnnualRate: 0, compoundFactor: 1, freqLabel: normalizePayoutFrequency(payoutFrequency) || "At the time of maturity" };
-  const freq = normalizePayoutFrequency(payoutFrequency) || "At the time of maturity";
+  if (r <= 0) return { effectiveAnnualRate: 0, compoundFactor: 1, freqLabel: normalizePayoutFrequency(payoutFrequency) || "End of the tenure" };
+  const freq = normalizePayoutFrequency(payoutFrequency) || "End of the tenure";
   const years = Math.max(0.25, (Number(horizonDays) || 365) / 365);
 
   if (freq === "Monthly") {
@@ -2642,7 +2642,7 @@ function getEffectiveFrequencyMultiplierAndRate(nominalRate, payoutFrequency, ho
   if (freq === "Quarterly") {
     return { effectiveAnnualRate: r, compoundFactor: 1, freqLabel: freq };
   }
-  if (freq === "Half Yearly") {
+  if (freq === "Half-yearly") {
     const eff = 2 * (Math.pow(1 + r / 4, 2) - 1);
     return { effectiveAnnualRate: eff, compoundFactor: 1, freqLabel: freq };
   }
@@ -2650,7 +2650,7 @@ function getEffectiveFrequencyMultiplierAndRate(nominalRate, payoutFrequency, ho
     const eff = Math.pow(1 + r / 4, 4) - 1;
     return { effectiveAnnualRate: eff, compoundFactor: 1, freqLabel: freq };
   }
-  // At the time of maturity (cumulative quarterly compounding over full horizon)
+  // End of the tenure (cumulative quarterly compounding over full horizon)
   const totalFactor = Math.pow(1 + r / 4, 4 * years);
   const eff = (totalFactor - 1) / years;
   return { effectiveAnnualRate: eff, compoundFactor: totalFactor, freqLabel: freq };
@@ -5010,8 +5010,8 @@ async function finalizeExcelTemplateXml(xlsxBuffer, bankCount, holderColsCount =
     `<dataValidation type="custom" allowBlank="1" showInputMessage="1" promptTitle="Maturity Date (DD/MM/YYYY)" prompt="Enter Maturity Date strictly after Start Date (DD/MM/YYYY)." showErrorMessage="1" errorStyle="stop" errorTitle="Invalid Maturity Date" error="Enter Start Date first, and make sure Maturity Date is after Start Date." sqref="E3:E62">` +
       `<formula1>AND(D3&lt;&gt;&quot;&quot;,IF(ISNUMBER(E3),E3,DATE(VALUE(RIGHT(TRIM(E3),4)),VALUE(MID(TRIM(E3),4,2)),VALUE(LEFT(TRIM(E3),2))))&gt;IF(ISNUMBER(D3),D3,DATE(VALUE(RIGHT(TRIM(D3),4)),VALUE(MID(TRIM(D3),4,2)),VALUE(LEFT(TRIM(D3),2)))))</formula1>` +
     `</dataValidation>`,
-    `<dataValidation type="list" allowBlank="1" showInputMessage="1" promptTitle="Interest Payout Frequency" prompt="Choose payout interval for the processed new FD." showErrorMessage="1" errorStyle="stop" errorTitle="Invalid Payout Frequency" error="Select Monthly, Quarterly, Half Yearly, Annually, or At the time of maturity." sqref="${freqColLetter}3:${freqColLetter}62">` +
-      `<formula1>&quot;Monthly,Quarterly,Half Yearly,Annually,At the time of maturity&quot;</formula1>` +
+    `<dataValidation type="list" allowBlank="1" showInputMessage="1" promptTitle="Interest Payout Frequency" prompt="Choose payout interval for the processed new FD." showErrorMessage="1" errorStyle="stop" errorTitle="Invalid Payout Frequency" error="Select Monthly, Quarterly, Half-yearly, Annually, or End of the tenure." sqref="${freqColLetter}3:${freqColLetter}62">` +
+      `<formula1>&quot;Monthly,Quarterly,Half-yearly,Annually,End of the tenure&quot;</formula1>` +
     `</dataValidation>`
   ];
 
@@ -5255,8 +5255,8 @@ async function downloadExcelTemplate() {
       }
       guideRows.push([
         "Interest Payout Frequency",
-        "[Processed New FD] Monthly, Quarterly, Half Yearly, Annually, or At the time of maturity",
-        "At the time of maturity"
+        "[Processed New FD] Monthly, Quarterly, Half-yearly, Annually, or End of the tenure",
+        "End of the tenure"
       ]);
 
       const maxRefLen = Math.max(guideRows.length, categorizedDropdownEntries.length);
@@ -5581,7 +5581,7 @@ function handleFileUpload(file, fileHandle = null) {
           const rawType = String(getCol(cType) || "DEPOSIT").trim() || "DEPOSIT";
           const rawStatus = String(getCol(cStatus) || "").trim();
           const rawFreq = cFreq >= 0 ? normalizePayoutFrequency(getCol(cFreq)) : "";
-          const resolvedFreq = rawFreq || "At the time of maturity";
+          const resolvedFreq = rawFreq || "End of the tenure";
 
           let rowHoldersRaw = [];
           const hasSeparateHolderCols = holderCols.some(ci => ci >= 0);
@@ -5768,7 +5768,7 @@ function parseCsvData(csvText) {
       maturityDate: rawMat,
       maturityStatus: statusIdx !== -1 ? (cols[statusIdx] || derivedStatus) : derivedStatus,
       depositFirstName: cols[holderIdx !== -1 ? holderIdx : 5] || "",
-      payoutFrequency: parsedFreq || "At the time of maturity"
+      payoutFrequency: parsedFreq || "End of the tenure"
     });
   }
 }
@@ -6625,7 +6625,7 @@ function getDynamicDicgcSplit(
     ? holdersInput
     : resolveEffectiveHolders(typeof holdersInput === "string" ? { depositFirstName: holdersInput } : null);
 
-  const payoutFreq = normalizePayoutFrequency(payoutOptions && payoutOptions.payoutFrequency) || "At the time of maturity";
+  const payoutFreq = normalizePayoutFrequency(payoutOptions && payoutOptions.payoutFrequency) || "End of the tenure";
   const horizonDays = (payoutOptions && payoutOptions.horizonDays) || 365;
 
   const isJointMode = accountMode === "joint";
@@ -6636,7 +6636,7 @@ function getDynamicDicgcSplit(
   const localDelta = {};
 
   const getEffectiveSlotCap = (bankObj) => {
-    if (payoutFreq !== "At the time of maturity") return DICGC_CAP;
+    if (payoutFreq !== "End of the tenure") return DICGC_CAP;
     const { compoundFactor } = getEffectiveFrequencyMultiplierAndRate(bankObj ? bankObj.rate : 0.075, payoutFreq, horizonDays);
     if (!Number.isFinite(compoundFactor) || compoundFactor <= 1) return DICGC_CAP;
     return Math.max(300000, Math.floor((DICGC_CAP / compoundFactor) / 1000) * 1000);
@@ -7134,7 +7134,7 @@ function runOptimization() {
       return;
     }
 
-    const itemPayoutFreq = normalizePayoutFrequency(item.payoutFrequency) || "At the time of maturity";
+    const itemPayoutFreq = normalizePayoutFrequency(item.payoutFrequency) || "End of the tenure";
 
     if (matDate <= execDate || (item.maturityStatus && item.maturityStatus.toLowerCase().includes("matured"))) {
       maturedQueue.push({ item, index, matDate, rawHolderInfo, itemPayoutFreq });
@@ -7916,7 +7916,7 @@ function renderChecklistReport() {
               ${renderSourceBankCell(item, `<div class="rep-cell-muted">${escapeHtml(fmt("lblCurrent", { rate: item.currentRate }))} | ${escapeHtml(fmt("lblPen", { pen: "0.0" }))}</div>`)}
               ${renderAmountAndDatesCell(item)}
               <td class="col-rep-action col-rep-action-subtable">${renderAllocationSubtable(item, isSimpleReport)}</td>
-              <td class="col-rep-benefit"><div class="rep-cell-bold">${formatRateWithAggregatorMarker(item.newRate, item.moveToBank)}${item.isBlendedRate ? ` <span style="font-size:7.4pt;color:#475569;font-weight:600;">(Avg)</span>` : ""}</div><div class="rep-cell-green">${escapeHtml(fmt("lblGain", { gain: item.gainFormatted }))}</div><div class="rep-cell-muted">${escapeHtml(fmt("lblGross", { gross: formatInr(item.totalEarn) }))}</div><div class="rep-cell-muted">Payout: ${escapeHtml(item.payoutFrequency || "At the time of maturity")}</div></td>
+              <td class="col-rep-benefit"><div class="rep-cell-bold">${formatRateWithAggregatorMarker(item.newRate, item.moveToBank)}${item.isBlendedRate ? ` <span style="font-size:7.4pt;color:#475569;font-weight:600;">(Avg)</span>` : ""}</div><div class="rep-cell-green">${escapeHtml(fmt("lblGain", { gain: item.gainFormatted }))}</div><div class="rep-cell-muted">${escapeHtml(fmt("lblGross", { gross: formatInr(item.totalEarn) }))}</div><div class="rep-cell-muted">Payout: ${escapeHtml(item.payoutFrequency || "End of the tenure")}</div></td>
             </tr>
           </tbody>
         `).join("")}
@@ -7950,7 +7950,7 @@ function renderChecklistReport() {
               ${renderSourceBankCell(item, `<div class="rep-cell-muted">Contracted: ${Number(item.currentRate || 0).toFixed(2)}% | Lower-of (${item.elapsedDays}d): ${(Number(item.appliedBaseRate ?? item.applicableCardRate ?? (item.currentRate / 100)) * 100).toFixed(2)}%${item.wasCappedByContracted ? ` (slab ${(Number(item.applicableCardRate) * 100).toFixed(2)}%)` : ""}</div><div class="rep-cell-muted">Pen: ${(item.penaltyRate * 100).toFixed(1)}% | Break Rate: ${(Number(item.effectiveBreakRate ?? 0) * 100).toFixed(2)}%</div>`)}
               ${renderAmountAndDatesCell(item)}
               <td class="col-rep-action col-rep-action-subtable">${renderAllocationSubtable(item, isSimpleReport)}</td>
-              <td class="col-rep-benefit"><div class="rep-cell-bold">${formatRateWithAggregatorMarker(item.newRate, item.moveToBank)}${item.isBlendedRate ? ` <span style="font-size:7.4pt;color:#475569;font-weight:600;">(Avg)</span>` : ""}</div><div class="rep-cell-green">${escapeHtml(fmt("lblGain", { gain: item.gainFormatted }))}</div><div class="rep-cell-muted">Break Cost: ${formatInr(item.totalBreakCost || 0)}</div><div class="rep-cell-muted">Payout: ${escapeHtml(item.payoutFrequency || "At the time of maturity")}</div></td>
+              <td class="col-rep-benefit"><div class="rep-cell-bold">${formatRateWithAggregatorMarker(item.newRate, item.moveToBank)}${item.isBlendedRate ? ` <span style="font-size:7.4pt;color:#475569;font-weight:600;">(Avg)</span>` : ""}</div><div class="rep-cell-green">${escapeHtml(fmt("lblGain", { gain: item.gainFormatted }))}</div><div class="rep-cell-muted">Break Cost: ${formatInr(item.totalBreakCost || 0)}</div><div class="rep-cell-muted">Payout: ${escapeHtml(item.payoutFrequency || "End of the tenure")}</div></td>
             </tr>
           </tbody>
         `).join("")}
