@@ -1835,6 +1835,11 @@ body {
   100% { transform: scale(1); opacity: 1; }
 }
 
+.disclaimer-scroll-shell,
+.disclaimer-sticky-bottom {
+  display: contents;
+}
+
 .disclaimer-modal-head {
   padding: 16px 24px;
   background: linear-gradient(135deg, #0E2356 0%, #1B3B82 60%, #005B50 100%);
@@ -4025,13 +4030,29 @@ td.just-col-outcome .rep-cell-navy-bold {
     padding: 8px;
   }
   .disclaimer-modal-box {
+    position: relative;
+    display: block;
     width: 100%;
-    max-width: calc(100vw - 16px);
-    max-height: 94vh;
-    max-height: 94dvh;
+    max-width: calc(100vw - 12px);
+    height: 95vh;
+    height: 95dvh;
+    max-height: 95vh;
+    max-height: 95dvh;
     border-radius: 18px;
+    overflow: hidden;
+  }
+  .disclaimer-scroll-shell {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    padding-bottom: 188px;
   }
   .disclaimer-modal-head {
+    position: static;
     padding: 12px 14px;
   }
   .modal-head-top-row {
@@ -4075,6 +4096,8 @@ td.just-col-outcome .rep-cell-navy-bold {
     font-size: 13.5px;
   }
   .disclaimer-modal-body {
+    flex: none;
+    overflow-y: visible;
     padding: 12px 14px;
     font-size: 15.5px;
     max-width: 100%;
@@ -4098,6 +4121,23 @@ td.just-col-outcome .rep-cell-navy-bold {
   .popup-tagline {
     font-size: 14.5px;
     line-height: 1.55;
+  }
+  .disclaimer-sticky-bottom {
+    display: block;
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 10;
+    background: #FFFFFF;
+    box-shadow: 0 -8px 24px rgba(15, 23, 42, 0.14);
+    transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.24s ease;
+    will-change: transform, opacity;
+  }
+  .disclaimer-sticky-bottom.is-scroll-hidden {
+    transform: translateY(105%);
+    opacity: 0;
+    pointer-events: none;
   }
   .disclaimer-acknowledgement {
     padding: 10px 14px;

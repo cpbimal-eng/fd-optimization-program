@@ -4136,9 +4136,53 @@ function initEventListeners() {
 
   // Startup Welcome & Disclaimer Modal
   const disclaimerModal = document.getElementById("disclaimerModal");
+  const disclaimerScrollArea = document.getElementById("disclaimerScrollArea");
+  const disclaimerStickyBottom = document.getElementById("disclaimerStickyBottom");
   const btnAcceptDisclaimer = document.getElementById("btnAcceptDisclaimer");
   const chkAcknowledgeDisclaimer = document.getElementById("chkAcknowledgeDisclaimer");
   const btnOpenDisclaimer = document.getElementById("btnOpenDisclaimer");
+
+  let disclaimerScrollInactivityTimer = null;
+  const syncDisclaimerMobilePadding = () => {
+    if (!disclaimerScrollArea || !disclaimerStickyBottom) return;
+    if (window.innerWidth <= 767) {
+      const dockH = disclaimerStickyBottom.offsetHeight || 176;
+      disclaimerScrollArea.style.paddingBottom = `${dockH + 12}px`;
+    } else {
+      disclaimerScrollArea.style.paddingBottom = "";
+      disclaimerStickyBottom.classList.remove("is-scroll-hidden");
+    }
+  };
+
+  if (disclaimerScrollArea && disclaimerStickyBottom) {
+    let lastDisclaimerScrollTop = disclaimerScrollArea.scrollTop || 0;
+    const hideStickyOnScroll = () => {
+      if (window.innerWidth > 767) return;
+      if (disclaimerModal && disclaimerModal.style.display === "none") return;
+      const curTop = disclaimerScrollArea.scrollTop || 0;
+      if (Math.abs(curTop - lastDisclaimerScrollTop) < 2) return;
+      lastDisclaimerScrollTop = curTop;
+
+      disclaimerStickyBottom.classList.add("is-scroll-hidden");
+      if (disclaimerScrollInactivityTimer) {
+        clearTimeout(disclaimerScrollInactivityTimer);
+      }
+      disclaimerScrollInactivityTimer = setTimeout(() => {
+        disclaimerStickyBottom.classList.remove("is-scroll-hidden");
+        disclaimerScrollInactivityTimer = null;
+      }, 2500);
+    };
+
+    disclaimerScrollArea.addEventListener("scroll", hideStickyOnScroll, { passive: true });
+    window.addEventListener("resize", syncDisclaimerMobilePadding);
+    const modalLangSelect = document.getElementById("languageSelectModal");
+    if (modalLangSelect) {
+      modalLangSelect.addEventListener("change", () => {
+        requestAnimationFrame(syncDisclaimerMobilePadding);
+      });
+    }
+    requestAnimationFrame(syncDisclaimerMobilePadding);
+  }
 
   if (chkAcknowledgeDisclaimer && btnAcceptDisclaimer) {
     const syncDisclaimerAcceptState = () => {
@@ -4184,7 +4228,9 @@ function initEventListeners() {
   if (btnOpenDisclaimer) {
     btnOpenDisclaimer.addEventListener("click", (e) => {
       e.preventDefault();
+      if (disclaimerStickyBottom) disclaimerStickyBottom.classList.remove("is-scroll-hidden");
       if (disclaimerModal) disclaimerModal.style.display = "flex";
+      requestAnimationFrame(syncDisclaimerMobilePadding);
     });
   }
 
