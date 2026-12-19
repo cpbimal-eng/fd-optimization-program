@@ -4644,6 +4644,7 @@ function initEventListeners() {
         maturityStatus: "On Going",
         holders: [],
         depositFirstName: "",
+        existingInterestFrequency: "",
         payoutFrequency: ""
       });
       renderManualTable();
@@ -4990,7 +4991,7 @@ async function finalizeExcelTemplateXml(xlsxBuffer, bankCount, holderColsCount =
     .replace(/verticalDpi="4294967295"/g, 'verticalDpi="300"');
 
   const lastBankRow = 1 + bankCount;
-  const allNewFdColLetters = ["F", "G", "H", "I", "J", "K"];
+  const allNewFdColLetters = ["G", "H", "I", "J", "K", "L"];
   const clampedHolders = Math.max(1, Math.min(5, holderColsCount));
   const freqColLetter = allNewFdColLetters[clampedHolders];
   const validations = [
@@ -5004,11 +5005,14 @@ async function finalizeExcelTemplateXml(xlsxBuffer, bankCount, holderColsCount =
       `<formula1>0.01</formula1>` +
       `<formula2>25</formula2>` +
     `</dataValidation>`,
-    `<dataValidation type="custom" allowBlank="1" showInputMessage="1" promptTitle="Start Date (DD/MM/YYYY)" prompt="Enter valid Start Date on or before today (DD/MM/YYYY)." showErrorMessage="1" errorStyle="stop" errorTitle="Invalid Start Date" error="Start Date must be a valid DD/MM/YYYY date on or before today." sqref="D3:D62">` +
-      `<formula1>IF(ISNUMBER(D3),D3,DATE(VALUE(RIGHT(TRIM(D3),4)),VALUE(MID(TRIM(D3),4,2)),VALUE(LEFT(TRIM(D3),2))))&lt;=TODAY()</formula1>` +
+    `<dataValidation type="list" allowBlank="1" showInputMessage="1" promptTitle="Interest Frequency" prompt="Choose interest frequency for your existing FD." showErrorMessage="1" errorStyle="stop" errorTitle="Invalid Interest Frequency" error="Select Monthly, Quarterly, Half-yearly, Annually, or End of the tenure." sqref="D3:D62">` +
+      `<formula1>&quot;Monthly,Quarterly,Half-yearly,Annually,End of the tenure&quot;</formula1>` +
     `</dataValidation>`,
-    `<dataValidation type="custom" allowBlank="1" showInputMessage="1" promptTitle="Maturity Date (DD/MM/YYYY)" prompt="Enter Maturity Date strictly after Start Date (DD/MM/YYYY)." showErrorMessage="1" errorStyle="stop" errorTitle="Invalid Maturity Date" error="Enter Start Date first, and make sure Maturity Date is after Start Date." sqref="E3:E62">` +
-      `<formula1>AND(D3&lt;&gt;&quot;&quot;,IF(ISNUMBER(E3),E3,DATE(VALUE(RIGHT(TRIM(E3),4)),VALUE(MID(TRIM(E3),4,2)),VALUE(LEFT(TRIM(E3),2))))&gt;IF(ISNUMBER(D3),D3,DATE(VALUE(RIGHT(TRIM(D3),4)),VALUE(MID(TRIM(D3),4,2)),VALUE(LEFT(TRIM(D3),2)))))</formula1>` +
+    `<dataValidation type="custom" allowBlank="1" showInputMessage="1" promptTitle="Start Date (DD/MM/YYYY)" prompt="Enter valid Start Date on or before today (DD/MM/YYYY)." showErrorMessage="1" errorStyle="stop" errorTitle="Invalid Start Date" error="Start Date must be a valid DD/MM/YYYY date on or before today." sqref="E3:E62">` +
+      `<formula1>IF(ISNUMBER(E3),E3,DATE(VALUE(RIGHT(TRIM(E3),4)),VALUE(MID(TRIM(E3),4,2)),VALUE(LEFT(TRIM(E3),2))))&lt;=TODAY()</formula1>` +
+    `</dataValidation>`,
+    `<dataValidation type="custom" allowBlank="1" showInputMessage="1" promptTitle="Maturity Date (DD/MM/YYYY)" prompt="Enter Maturity Date strictly after Start Date (DD/MM/YYYY)." showErrorMessage="1" errorStyle="stop" errorTitle="Invalid Maturity Date" error="Enter Start Date first, and make sure Maturity Date is after Start Date." sqref="F3:F62">` +
+      `<formula1>AND(E3&lt;&gt;&quot;&quot;,IF(ISNUMBER(F3),F3,DATE(VALUE(RIGHT(TRIM(F3),4)),VALUE(MID(TRIM(F3),4,2)),VALUE(LEFT(TRIM(F3),2))))&gt;IF(ISNUMBER(E3),E3,DATE(VALUE(RIGHT(TRIM(E3),4)),VALUE(MID(TRIM(E3),4,2)),VALUE(LEFT(TRIM(E3),2)))))</formula1>` +
     `</dataValidation>`,
     `<dataValidation type="list" allowBlank="1" showInputMessage="1" promptTitle="Interest Payout Frequency" prompt="Choose payout interval for the processed new FD." showErrorMessage="1" errorStyle="stop" errorTitle="Invalid Payout Frequency" error="Select Monthly, Quarterly, Half-yearly, Annually, or End of the tenure." sqref="${freqColLetter}3:${freqColLetter}62">` +
       `<formula1>&quot;Monthly,Quarterly,Half-yearly,Annually,End of the tenure&quot;</formula1>` +
@@ -5060,6 +5064,7 @@ async function downloadExcelTemplate() {
     "COMPANY NAME",
     "AMOUNT",
     "INT %",
+    "Interest Frequency",
     "Start Date (DD/MM/YYYY)",
     "MATURITY DATE (DD/MM/YYYY)"
   ];
@@ -5097,6 +5102,7 @@ async function downloadExcelTemplate() {
         { width: 32 },
         { width: 18, numFmt: "#,##0" },
         { width: 11, numFmt: "0.00" },
+        { width: 22, numFmt: "@" },
         { width: 24, numFmt: "dd/mm/yyyy" },
         { width: 26, numFmt: "dd/mm/yyyy" }
       ];
@@ -5109,9 +5115,9 @@ async function downloadExcelTemplate() {
       // Row 1: Two Color-Coded Section Banners (Current FD vs Processed New FD)
       const groupRow = wsPortfolio.getRow(1);
       groupRow.height = 28;
-      wsPortfolio.mergeCells(1, 1, 1, 5);
-      wsPortfolio.mergeCells(1, 6, 1, headers.length);
-      for (let c = 1; c <= 5; c++) {
+      wsPortfolio.mergeCells(1, 1, 1, 6);
+      wsPortfolio.mergeCells(1, 7, 1, headers.length);
+      for (let c = 1; c <= 6; c++) {
         const cell = groupRow.getCell(c);
         if (c === 1) cell.value = "CURRENT FD (Existing Deposit Details)";
         cell.font = { bold: true, size: 11, color: { argb: "FFFFFFFF" } };
@@ -5120,19 +5126,19 @@ async function downloadExcelTemplate() {
         cell.border = {
           top: { style: "thin", color: { argb: "FF0F172A" } },
           bottom: { style: "thin", color: { argb: "FFFFFFFF" } },
-          right: c === 5 ? { style: "thick", color: { argb: "FFFFFFFF" } } : { style: "thin", color: { argb: "FF16325C" } }
+          right: c === 6 ? { style: "thick", color: { argb: "FFFFFFFF" } } : { style: "thin", color: { argb: "FF16325C" } }
         };
       }
-      for (let c = 6; c <= headers.length; c++) {
+      for (let c = 7; c <= headers.length; c++) {
         const cell = groupRow.getCell(c);
-        if (c === 6) cell.value = "PROCESSED NEW FD (Splitting Logic & Payout)";
+        if (c === 7) cell.value = "PROCESSED NEW FD (Splitting Logic & Payout)";
         cell.font = { bold: true, size: 11, color: { argb: "FFFFFFFF" } };
         cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0F766E" } };
         cell.alignment = { horizontal: "center", vertical: "middle" };
         cell.border = {
           top: { style: "thin", color: { argb: "FF0F172A" } },
           bottom: { style: "thin", color: { argb: "FFFFFFFF" } },
-          left: c === 6 ? { style: "thick", color: { argb: "FFFFFFFF" } } : { style: "thin", color: { argb: "FF0F766E" } }
+          left: c === 7 ? { style: "thick", color: { argb: "FFFFFFFF" } } : { style: "thin", color: { argb: "FF0F766E" } }
         };
       }
 
@@ -5140,7 +5146,7 @@ async function downloadExcelTemplate() {
       const headerRow = wsPortfolio.getRow(2);
       headerRow.height = 42;
       for (let c = 1; c <= headers.length; c++) {
-        const isCurrentSection = c <= 5;
+        const isCurrentSection = c <= 6;
         const cell = headerRow.getCell(c);
         cell.value = headers[c - 1];
         cell.font = { bold: true, size: 11, color: { argb: "FFFFFFFF" } };
@@ -5153,8 +5159,8 @@ async function downloadExcelTemplate() {
         cell.border = {
           top: { style: "thin", color: { argb: "FF0F172A" } },
           bottom: { style: "medium", color: { argb: "FF0F172A" } },
-          left: { style: c === 6 ? "thick" : "thin", color: { argb: c === 6 ? "FF64748B" : "FF334155" } },
-          right: { style: c === 5 ? "thick" : "thin", color: { argb: c === 5 ? "FF64748B" : "FF334155" } }
+          left: { style: c === 7 ? "thick" : "thin", color: { argb: c === 7 ? "FF64748B" : "FF334155" } },
+          right: { style: c === 6 ? "thick" : "thin", color: { argb: c === 6 ? "FF64748B" : "FF334155" } }
         };
       }
 
@@ -5195,27 +5201,33 @@ async function downloadExcelTemplate() {
         cRate.fill = currentFill;
         cRate.alignment = { horizontal: "center", vertical: "middle" };
 
-        const cStart = row.getCell(4);
+        const cExistingFreq = row.getCell(4);
+        cExistingFreq.numFmt = "@";
+        cExistingFreq.border = currentCellBorder;
+        cExistingFreq.fill = currentFill;
+        cExistingFreq.alignment = { vertical: "middle" };
+
+        const cStart = row.getCell(5);
         cStart.numFmt = "dd/mm/yyyy";
         cStart.border = currentCellBorder;
         cStart.fill = currentFill;
         cStart.alignment = { horizontal: "center", vertical: "middle" };
 
-        const cMat = row.getCell(5);
+        const cMat = row.getCell(6);
         cMat.numFmt = "dd/mm/yyyy";
         cMat.border = dividerCellBorder;
         cMat.fill = currentFill;
         cMat.alignment = { horizontal: "center", vertical: "middle" };
 
         for (let h = 0; h < holderColsCount; h++) {
-          const cHolder = row.getCell(6 + h);
+          const cHolder = row.getCell(7 + h);
           cHolder.numFmt = "@";
           cHolder.border = currentCellBorder;
           cHolder.fill = newFdFill;
           cHolder.alignment = { vertical: "middle" };
         }
 
-        const cFreq = row.getCell(6 + holderColsCount);
+        const cFreq = row.getCell(7 + holderColsCount);
         cFreq.numFmt = "@";
         cFreq.border = currentCellBorder;
         cFreq.fill = newFdFill;
@@ -5246,6 +5258,7 @@ async function downloadExcelTemplate() {
         ["COMPANY NAME", `[Current FD] Select from Dropdown (${bankNames.length} Categorized RBI Banks)`, bankNames[0] || "State Bank of India"],
         ["AMOUNT", "[Current FD] Deposit Principal in Indian Rupees (₹)", 500000],
         ["INT %", "[Current FD] Annual Interest Rate %", 7.25],
+        ["Interest Frequency", "[Current FD] Monthly, Quarterly, Half-yearly, Annually, or End of the tenure", "End of the tenure"],
         ["Start Date (DD/MM/YYYY)", "[Current FD] DD/MM/YYYY format (<= Today)", new Date(Date.UTC(2025, 0, 15))],
         ["MATURITY DATE (DD/MM/YYYY)", "[Current FD] DD/MM/YYYY format (> Start Date)", new Date(Date.UTC(2028, 0, 15))],
         ["Holder 1 Name", "[Processed New FD — Splitting] Primary / 1st Account Holder (required)", "Rajesh Kumar"]
@@ -5267,7 +5280,7 @@ async function downloadExcelTemplate() {
         refRow.height = 20;
         if (i === 1) refRow.getCell(3).numFmt = "#,##0";
         if (i === 2) refRow.getCell(3).numFmt = "0.00";
-        if (i === 3 || i === 4) refRow.getCell(3).numFmt = "dd/mm/yyyy";
+        if (i === 4 || i === 5) refRow.getCell(3).numFmt = "dd/mm/yyyy";
         if (bankEntry.startsWith("--- ")) {
           const bankCell = refRow.getCell(5);
           bankCell.font = { bold: true, color: { argb: "FF1E3A8A" } };
@@ -5558,6 +5571,7 @@ function handleFileUpload(file, fileHandle = null) {
         const cMat = findCol("MATURITY DATE", "MATURITY");
         const cType = findCol("TYPE");
         const cStatus = findCol("MATURITY STATUS", "STATUS");
+        const cExistingFreq = findCol("INTEREST FREQUENCY", "CURRENT INTEREST FREQUENCY", "EXISTING INTEREST FREQUENCY");
         const cFreq = findCol("INTEREST PAYOUT FREQUENCY", "PAYOUT FREQUENCY", "FREQUENCY");
         const holderCols = [1, 2, 3, 4, 5].map(num =>
           headers.findIndex(h => h === `HOLDER ${num} NAME` || h === `HOLDER ${num}` || h.includes(`HOLDER ${num}`))
@@ -5582,6 +5596,8 @@ function handleFileUpload(file, fileHandle = null) {
           const rawStatus = String(getCol(cStatus) || "").trim();
           const rawFreq = cFreq >= 0 ? normalizePayoutFrequency(getCol(cFreq)) : "";
           const resolvedFreq = rawFreq || "End of the tenure";
+          const rawExistingFreq = cExistingFreq >= 0 ? normalizePayoutFrequency(getCol(cExistingFreq)) : "";
+          const resolvedExistingFreq = rawExistingFreq || "End of the tenure";
 
           let rowHoldersRaw = [];
           const hasSeparateHolderCols = holderCols.some(ci => ci >= 0);
@@ -5632,6 +5648,7 @@ function handleFileUpload(file, fileHandle = null) {
             maturityStatus: resolvedStatus,
             holders: cleanRowHolders,
             depositFirstName: rawHolder,
+            existingInterestFrequency: resolvedExistingFreq,
             payoutFrequency: resolvedFreq
           });
         }
@@ -5741,7 +5758,8 @@ function parseCsvData(csvText) {
   const startIdx = headers.findIndex(h => h.includes("START"));
   const matIdx = headers.findIndex(h => h.includes("MATURITY") && !h.includes("STATUS"));
   const statusIdx = headers.findIndex(h => h.includes("STATUS"));
-  const freqIdx = headers.findIndex(h => h.includes("PAYOUT") || h.includes("FREQUENCY"));
+  const existingFreqIdx = headers.findIndex(h => h.includes("INTEREST FREQUENCY"));
+  const freqIdx = headers.findIndex(h => h.includes("PAYOUT") || (h.includes("FREQUENCY") && !h.includes("INTEREST FREQUENCY")));
   const holderIdx = headers.findIndex(h => h.includes("DEPOSITOR") || h.includes("JOINT") || h.includes("NAME") || h.includes("HOLDER"));
 
   const todayIso = getTodayLocalIso();
@@ -5756,6 +5774,7 @@ function parseCsvData(csvText) {
     const rawStart = normalizeExcelDate(cols[startIdx !== -1 ? startIdx : 3]);
     const rawMat = normalizeExcelDate(cols[matIdx !== -1 ? matIdx : 4]);
     const derivedStatus = rawMat && rawMat <= todayIso ? "Matured" : "On Going";
+    const parsedExistingFreq = existingFreqIdx !== -1 ? normalizePayoutFrequency(cols[existingFreqIdx]) : "";
     const parsedFreq = freqIdx !== -1 ? normalizePayoutFrequency(cols[freqIdx]) : "";
 
     state.portfolio.push({
@@ -5768,6 +5787,7 @@ function parseCsvData(csvText) {
       maturityDate: rawMat,
       maturityStatus: statusIdx !== -1 ? (cols[statusIdx] || derivedStatus) : derivedStatus,
       depositFirstName: cols[holderIdx !== -1 ? holderIdx : 5] || "",
+      existingInterestFrequency: parsedExistingFreq || "End of the tenure",
       payoutFrequency: parsedFreq || "End of the tenure"
     });
   }
@@ -5870,6 +5890,10 @@ function validateManualFieldValue(idx, fieldKey, rawVal, item = state.portfolio[
     if (!valStr || isNaN(rateNum) || rateNum <= 0 || rateNum > 25) {
       return `⚠️ Row #${rowNum}: Enter a valid Interest Rate % (0.01–25) before moving on.`;
     }
+  } else if (fieldKey === "existingInterestFrequency") {
+    if (!normalizePayoutFrequency(valStr)) {
+      return `⚠️ Row #${rowNum}: Select an Interest Frequency for the existing FD before moving on.`;
+    }
   } else if (fieldKey === "startDate") {
     const iso = parseDdmmyyyyToIso(valStr) || (/^\d{4}-\d{2}-\d{2}$/.test(valStr) ? valStr : "");
     if (!valStr || !iso) {
@@ -5915,6 +5939,7 @@ function getFirstManualRowError(idx) {
     ["companyName", item.companyName],
     ["amount", item.amount],
     ["interestRate", item.interestRate],
+    ["existingInterestFrequency", item.existingInterestFrequency || ""],
     ["startDate", startRaw],
     ["maturityDate", matRaw],
     ["holder_0", holders[0] || item.depositFirstName || ""],
@@ -6004,7 +6029,7 @@ function renderManualTable() {
     thead.innerHTML = `
       <tr>
         <th rowspan="2" style="width: 40px;">#</th>
-        <th colspan="5" class="th-group-current th-group-divider">Current FD (Existing Deposit Details)</th>
+        <th colspan="6" class="th-group-current th-group-divider">Current FD (Existing Deposit Details)</th>
         <th colspan="${processedColsCount}" class="th-group-new">Processed New FD (Splitting Logic &amp; Payout)</th>
         <th rowspan="2" style="width: 45px;"></th>
       </tr>
@@ -6012,6 +6037,7 @@ function renderManualTable() {
         <th class="th-sub-current" style="min-width: 225px; width: 235px;" data-i18n="thBank">Bank Name<span class="th-subhint">(where you currently hold your FD)</span></th>
         <th class="th-sub-current" style="min-width: 185px; width: 195px;" data-i18n="thAmount">Amount (₹)<span class="th-subhint">(how much FD you are holding)</span></th>
         <th class="th-sub-current" style="min-width: 145px; width: 155px;" data-i18n="thInt">Int %<span class="th-subhint">(annual FD rate %)</span></th>
+        <th class="th-sub-current" style="min-width: 195px; width: 205px;">Interest Frequency <span class="req">*</span></th>
         <th class="th-sub-current" style="min-width: 145px; width: 150px;" data-i18n="thStart">FD Start Date</th>
         <th class="th-sub-current th-group-divider" style="min-width: 145px; width: 150px;" data-i18n="thMat">FD Maturity Date</th>
         ${holderHeaders}
@@ -6021,7 +6047,7 @@ function renderManualTable() {
   }
 
   tbody.innerHTML = "";
-  const totalCols = 8 + holderColsCount;
+  const totalCols = 9 + holderColsCount;
 
   if (!state.portfolio || state.portfolio.length === 0) {
     const emptyTr = document.createElement("tr");
@@ -6133,6 +6159,14 @@ function renderManualTable() {
             onkeydown="handleManualCellKeydown(event, ${index}, 'interestRate', this)">
           <span class="percent-symbol-suffix">%</span>
         </div>
+      </td>
+      <td class="td-current-fd">
+        <select class="form-select-table manual-cell-input"
+          data-field="existingInterestFrequency"
+          onchange="clearManualTabError(this); updateRowField(${index}, 'existingInterestFrequency', this.value)"
+          onkeydown="handleManualCellKeydown(event, ${index}, 'existingInterestFrequency', this)">
+          ${getPayoutFrequencyOptions(item.existingInterestFrequency)}
+        </select>
       </td>
       <td class="td-current-fd">
         <input type="text" inputmode="numeric" maxlength="10"
@@ -6439,6 +6473,7 @@ function validateAllRequired(skipAutoSync = false) {
           if (!item.companyName || item.companyName.trim() === "") missing.push("Bank Name");
           if (!item.amount || parseFloat(item.amount) <= 0) missing.push("Amount (₹)");
           if (item.interestRate === undefined || item.interestRate === null || item.interestRate === "" || parseFloat(item.interestRate) <= 0) missing.push("Int %");
+          if (!normalizePayoutFrequency(item.existingInterestFrequency)) missing.push("Interest Frequency");
           if (!item.startDate) missing.push("Start Date (DD/MM/YYYY)");
           if (!item.maturityDate) missing.push("Maturity Date (DD/MM/YYYY)");
 
