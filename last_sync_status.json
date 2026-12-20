@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-20T11:06:08.243Z",
+  "timestamp": "2026-12-20T15:41:29.285Z",
   "totalPoolBanks": 44,
   "verifiedPoolCount": 44,
   "selectedCount": 30,
@@ -11,10 +11,12 @@
   },
   "all30Successful": true,
   "enteredTop30": [
-    "UCO Bank"
+    "Bandhan Bank",
+    "State Bank of India"
   ],
   "exitedTop30": [
-    "State Bank of India"
+    "Karnataka Bank",
+    "UCO Bank"
   ],
   "rbiRegistry": {
     "synced": true,
