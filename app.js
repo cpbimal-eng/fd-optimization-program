@@ -4675,20 +4675,70 @@ function getSplitLabel(splitVal) {
   return keyMap[splitVal] ? t(keyMap[splitVal]) : `${splitVal} banks`;
 }
 
+function isValidHolderName(rawName) {
+  const clean = String(rawName || "").trim();
+  if (!clean) return false;
+  return /^(?=(?:.*[A-Za-z]){2,})[A-Za-z ]+$/.test(clean);
+}
+
+function getHolderNameValidationError(holderIdx, rawName) {
+  const raw = String(rawName || "");
+  const clean = raw.trim();
+  if (!clean) {
+    if (raw.length > 0) {
+      return `Holder ${holderIdx + 1} Name cannot contain only spaces. Enter at least 2 letters (letters and spaces only).`;
+    }
+    return holderIdx === 0
+      ? "Holder 1 Name is required (at least 2 letters; letters and spaces only)."
+      : "";
+  }
+  if (!/^[A-Za-z ]+$/.test(clean)) {
+    return `Holder ${holderIdx + 1} Name can contain only letters and spaces (no numbers or special characters).`;
+  }
+  const letterCount = clean.replace(/ /g, "").length;
+  if (letterCount < 2) {
+    return `Holder ${holderIdx + 1} Name must contain at least 2 alphabetic characters.`;
+  }
+  return "";
+}
+
+function buildExcelHolderValidFormula(sheet1Ref) {
+  // Pure Excel formula (no regex/INDIRECT/array funcs):
+  // TRUE iff TRIM(ref) contains ONLY A-Z / a-z / space AND has >= 2 letters.
+  const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ ".split("");
+  let stripped = `UPPER(TRIM(${sheet1Ref}))`;
+  for (let i = 0; i < letters.length; i++) {
+    stripped = `SUBSTITUTE(${stripped},"${letters[i]}","")`;
+  }
+  return `AND(LEN(SUBSTITUTE(TRIM(${sheet1Ref})," ",""))>=2,LEN(${stripped})=0)`;
+}
+
 function evaluateSequentialHolders(rawNames, maxAllowed = 5) {
   const limit = Math.max(1, Math.min(5, parseInt(maxAllowed, 10) || 1));
-  const slice = (Array.isArray(rawNames) ? rawNames : []).slice(0, limit).map(v => String(v || "").trim());
+  const rawSlice = (Array.isArray(rawNames) ? rawNames : []).slice(0, limit).map(v => String(v || ""));
   const actualNames = [];
   let firstBlankIdx = -1;
   let seqError = "";
 
-  for (let i = 0; i < slice.length; i++) {
-    const val = slice[i];
+  for (let i = 0; i < rawSlice.length; i++) {
+    const raw = rawSlice[i];
+    const val = raw.trim();
     if (!val) {
+      if (raw.length > 0) {
+        seqError = `Holder ${i + 1} Name cannot contain only spaces. Enter at least 2 letters (letters and spaces only).`;
+        if (firstBlankIdx === -1) firstBlankIdx = i;
+        break;
+      }
       if (firstBlankIdx === -1) firstBlankIdx = i;
     } else {
       if (firstBlankIdx !== -1) {
-        seqError = `Holder ${firstBlankIdx + 1} Name must be entered before Holder ${i + 1} Name. You cannot skip a holder field.`;
+        seqError = `Holder ${firstBlankIdx + 1} Name must be entered and valid before Holder ${i + 1} Name. You cannot skip a holder field.`;
+        break;
+      }
+      const nameErr = getHolderNameValidationError(i, raw);
+      if (nameErr) {
+        seqError = nameErr;
+        if (firstBlankIdx === -1) firstBlankIdx = i;
         break;
       }
       actualNames.push(val);
@@ -4945,15 +4995,25 @@ async function finalizeExcelTemplateXml(xlsxBuffer, bankCount, holderColsCount =
     `</dataValidation>`
   ];
 
-  for (let h = 1; h < clampedHolders; h++) {
+  for (let h = 0; h < clampedHolders; h++) {
     const curCol = allNewFdColLetters[h];
     const prereqs = [];
-    for (let p = 0; p < h; p++) {
-      prereqs.push(`LEN(TRIM(${allNewFdColLetters[p]}3))&gt;0`);
+    for (let p = 0; p <= h; p++) {
+      prereqs.push(`Bank_Names!${allNewFdColLetters[p]}3`);
     }
     const seqFormula = prereqs.length === 1 ? prereqs[0] : `AND(${prereqs.join(",")})`;
+    const title = h === 0
+      ? "Holder 1 Name (Required)"
+      : `Holder ${h + 1} Name (Sequential)`;
+    const prompt = h === 0
+      ? "Enter at least 2 letters (A-Z, a-z, and spaces only; no numbers or symbols)."
+      : `Enter a valid Holder ${h} Name first. Use at least 2 letters (letters and spaces only; no numbers or symbols).`;
+    const errTitle = h === 0 ? "Invalid Holder 1 Name" : `Invalid Holder ${h + 1} Name`;
+    const errMsg = h === 0
+      ? "Holder 1 Name must contain at least 2 letters (letters and spaces only; no numbers or special characters)."
+      : `Enter a valid Holder ${h} Name first, and use at least 2 letters (letters and spaces only; no numbers or special characters).`;
     validations.push(
-      `<dataValidation type="custom" allowBlank="1" showInputMessage="1" promptTitle="Holder ${h + 1} Name (Sequential)" prompt="Enter Holder ${h} Name before entering Holder ${h + 1} Name." showErrorMessage="1" errorStyle="stop" errorTitle="Holder ${h} Name Required" error="Please enter Holder ${h} Name before entering Holder ${h + 1} Name." sqref="${curCol}3:${curCol}62">` +
+      `<dataValidation type="custom" allowBlank="1" showInputMessage="1" promptTitle="${title}" prompt="${prompt}" showErrorMessage="1" errorStyle="stop" errorTitle="${errTitle}" error="${errMsg}" sqref="${curCol}3:${curCol}62">` +
         `<formula1>${seqFormula}</formula1>` +
       `</dataValidation>`
     );
@@ -5185,10 +5245,10 @@ async function downloadExcelTemplate() {
         ["Interest Frequency", "[Current FD] Monthly, Quarterly, Half-yearly, Annually, or End of the tenure", "End of the tenure"],
         ["Start Date (DD/MM/YYYY)", "[Current FD] DD/MM/YYYY format (<= Today)", new Date(Date.UTC(2025, 0, 15))],
         ["MATURITY DATE (DD/MM/YYYY)", "[Current FD] DD/MM/YYYY format (> Start Date)", new Date(Date.UTC(2028, 0, 15))],
-        ["Holder 1 Name", "[Processed New FD — Splitting] Primary / 1st Account Holder (required)", "Rajesh Kumar"]
+        ["Holder 1 Name", "[Processed New FD — Splitting] Primary / 1st Account Holder (required; min 2 letters, letters & spaces only; no numbers/symbols)", "Rajesh Kumar"]
       ];
       for (let h = 2; h <= holderColsCount; h++) {
-        guideRows.push([`Holder ${h} Name`, `[Processed New FD — Splitting] Joint Holder ${h} (enter Holder ${h - 1} Name first)`, ""]);
+        guideRows.push([`Holder ${h} Name`, `[Processed New FD — Splitting] Joint Holder ${h} (valid Holder ${h - 1} Name required first; min 2 letters, letters & spaces only)`, ""]);
       }
       guideRows.push([
         "Interest Payout Frequency",
@@ -5210,6 +5270,24 @@ async function downloadExcelTemplate() {
           bankCell.font = { bold: true, color: { argb: "FF1E3A8A" } };
           bankCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFEFF6FF" } };
         }
+      }
+
+      // Hidden boolean helper columns (G:K, rows 3..62) so Excel <dataValidation> formulas stay well under 255 chars
+      const holderColLetters = ["G", "H", "I", "J", "K"];
+      wsRef.getRow(1).getCell(7).value = "Helper_Holder1_Valid";
+      wsRef.getRow(1).getCell(8).value = "Helper_Holder2_Valid";
+      wsRef.getRow(1).getCell(9).value = "Helper_Holder3_Valid";
+      wsRef.getRow(1).getCell(10).value = "Helper_Holder4_Valid";
+      wsRef.getRow(1).getCell(11).value = "Helper_Holder5_Valid";
+      for (let r = 3; r <= 62; r++) {
+        const helperRow = wsRef.getRow(r);
+        for (let h = 0; h < holderColsCount; h++) {
+          const refAddr = `FD_Portfolio!${holderColLetters[h]}${r}`;
+          helperRow.getCell(7 + h).value = { formula: buildExcelHolderValidFormula(refAddr) };
+        }
+      }
+      for (let h = 0; h < holderColsCount; h++) {
+        wsRef.getColumn(7 + h).hidden = true;
       }
 
       const rawBuffer = await wb.xlsx.writeBuffer();
@@ -5832,9 +5910,21 @@ function validateManualFieldValue(idx, fieldKey, rawVal, item = state.portfolio[
     if (startIso && new Date(iso) <= new Date(startIso)) {
       return `⚠️ Row #${rowNum}: Maturity Date must be strictly after Start Date before moving on.`;
     }
-  } else if (fieldKey === "holder_0") {
-    if (!valStr) {
-      return `⚠️ Row #${rowNum}: Enter Holder 1 Name before moving on.`;
+  } else if (fieldKey && fieldKey.startsWith("holder_")) {
+    const hIdx = parseInt(fieldKey.split("_")[1], 10);
+    if (!Number.isNaN(hIdx)) {
+      const holders = item && Array.isArray(item.holders) ? item.holders : [];
+      if (hIdx > 0 && valStr !== "") {
+        for (let p = 0; p < hIdx; p++) {
+          if (!isValidHolderName(holders[p])) {
+            return `⚠️ Row #${rowNum}: Enter a valid Holder ${p + 1} Name (min 2 letters; letters and spaces only) before Holder ${hIdx + 1} Name.`;
+          }
+        }
+      }
+      const nameErr = getHolderNameValidationError(hIdx, rawVal);
+      if (nameErr && (hIdx === 0 || rawVal !== "")) {
+        return `⚠️ Row #${rowNum}: ${nameErr}`;
+      }
     }
   } else if (fieldKey === "payoutFrequency") {
     if (!normalizePayoutFrequency(valStr)) {
@@ -5894,39 +5984,110 @@ window.handleManualCellKeydown = function(ev, idx, fieldKey, el) {
   clearManualTabError(el);
 };
 
+function getRowAllHoldersValid(holders) {
+  if (!Array.isArray(holders) || holders.length === 0) return false;
+  for (let i = 0; i < holders.length; i++) {
+    if (!isValidHolderName(holders[i])) return false;
+  }
+  return true;
+}
+
 window.handleRowHolderInput = function(idx, holderIdx, el) {
   const item = state.portfolio[idx];
   if (!item) return;
-  if (!Array.isArray(item.holders)) item.holders = [];
+  if (!Array.isArray(item.holders)) item.holders = [""];
   const val = String(el.value || "");
 
-  if (holderIdx > 0 && String(item.holders[holderIdx - 1] || "").trim() === "" && val.trim() !== "") {
-    el.value = "";
-    item.holders[holderIdx] = "";
-    showManualTabError(`⚠️ Row #${idx + 1}: Enter Holder ${holderIdx} Name before Holder ${holderIdx + 1} Name.`, el);
-    return;
+  if (holderIdx > 0 && val.trim() !== "") {
+    for (let p = 0; p < holderIdx; p++) {
+      if (!isValidHolderName(item.holders[p])) {
+        el.value = "";
+        item.holders[holderIdx] = "";
+        showManualTabError(`⚠️ Row #${idx + 1}: Enter a valid Holder ${p + 1} Name (min 2 letters; letters and spaces only) before Holder ${holderIdx + 1} Name.`, el);
+        return;
+      }
+    }
   }
 
   item.holders[holderIdx] = val;
   if (holderIdx === 0) item.depositFirstName = val.trim();
-  clearManualTabError(el);
 
-  // Sync sequential lock states in-place on the current row without destroying focus
+  const errMsg = getHolderNameValidationError(holderIdx, val);
+  if (errMsg && (val.length > 0 || holderIdx === 0)) {
+    if (val.length > 0) {
+      showManualTabError(`⚠️ Row #${idx + 1}: ${errMsg}`, el);
+    } else {
+      clearManualTabError(el);
+    }
+  } else {
+    clearManualTabError(el);
+  }
+
+  // Sync sequential lock states & "+ Add Holder" button in-place without losing focus
   const tr = el.closest("tr");
-  const holderCount = getManualHolderColCount();
   if (tr) {
+    const holderCount = item.holders.length;
     for (let h = 1; h < holderCount; h++) {
       const nextInp = tr.querySelector(`input[data-holder-idx="${h}"]`);
       if (!nextInp) continue;
-      const prevFilled = String(item.holders[h - 1] || "").trim() !== "";
+      let prevAllValid = true;
+      for (let p = 0; p < h; p++) {
+        if (!isValidHolderName(item.holders[p])) {
+          prevAllValid = false;
+          break;
+        }
+      }
       const nextVal = String(item.holders[h] || "");
-      const locked = !prevFilled && nextVal.trim() === "";
+      const locked = !prevAllValid && nextVal.trim() === "";
       nextInp.disabled = locked;
       nextInp.classList.toggle("holder-locked-input", locked);
-      nextInp.placeholder = locked ? `Fill Holder ${h} first` : `Holder ${h + 1} (optional)`;
+      nextInp.placeholder = locked ? `Valid Holder ${h} first (min 2 letters)` : `Holder ${h + 1} name (min 2 letters)`;
+    }
+    const addBtn = tr.querySelector(".btn-add-holder");
+    if (addBtn) {
+      const canAdd = holderCount < 5 && getRowAllHoldersValid(item.holders);
+      addBtn.disabled = !canAdd;
+      addBtn.title = canAdd
+        ? `Add Holder ${holderCount + 1}`
+        : `Enter a valid Holder ${holderCount} Name first (min 2 letters; letters and spaces only)`;
     }
   }
 
+  updateStrategyHints();
+  updatePortfolioStats();
+  validateAllRequired();
+};
+
+window.handleAddRowHolder = function(idx) {
+  const item = state.portfolio[idx];
+  if (!item) return;
+  if (!Array.isArray(item.holders) || item.holders.length === 0) {
+    item.holders = item.depositFirstName ? [String(item.depositFirstName).trim()] : [""];
+  }
+  if (item.holders.length >= 5) return;
+  const lastIdx = item.holders.length - 1;
+  if (!getRowAllHoldersValid(item.holders)) {
+    const tr = document.querySelector(`#manualTableBody tr[data-row-idx="${idx}"]`);
+    const lastInp = tr ? tr.querySelector(`input[data-holder-idx="${lastIdx}"]`) : null;
+    const err = getHolderNameValidationError(lastIdx, item.holders[lastIdx]) || `Enter a valid Holder ${lastIdx + 1} Name (min 2 letters; letters and spaces only) first.`;
+    showManualTabError(`⚠️ Row #${idx + 1}: ${err}`, lastInp);
+    if (lastInp) lastInp.focus();
+    return;
+  }
+  item.holders.push("");
+  renderManualTable();
+  const newTr = document.querySelector(`#manualTableBody tr[data-row-idx="${idx}"]`);
+  const newInp = newTr ? newTr.querySelector(`input[data-holder-idx="${item.holders.length - 1}"]`) : null;
+  if (newInp) newInp.focus();
+};
+
+window.handleRemoveRowHolder = function(idx, holderIdx) {
+  const item = state.portfolio[idx];
+  if (!item || !Array.isArray(item.holders) || holderIdx <= 0) return;
+  item.holders.splice(holderIdx, 1);
+  if (item.holders.length === 0) item.holders = [""];
+  item.depositFirstName = String(item.holders[0] || "").trim();
+  renderManualTable();
   updateStrategyHints();
   updatePortfolioStats();
   validateAllRequired();
@@ -5937,18 +6098,12 @@ function renderManualTable() {
   const tbody = document.getElementById("manualTableBody");
   if (!tbody) return;
 
-  const holderColsCount = getManualHolderColCount();
-  const processedColsCount = holderColsCount + 1; // Holder 1..N + Interest Payout Frequency
   if (thead) {
-    let holderHeaders = "";
-    for (let h = 1; h <= holderColsCount; h++) {
-      holderHeaders += `<th class="holder-col-th th-sub-new" style="min-width: 165px; width: 175px;">Holder ${h} Name ${h === 1 ? '<span class="req">*</span>' : '<span class="th-subhint">(optional if fewer)</span>'}</th>`;
-    }
     thead.innerHTML = `
       <tr>
         <th rowspan="2" style="width: 40px;">#</th>
         <th colspan="6" class="th-group-current th-group-divider">Current FD (Existing Deposit Details)</th>
-        <th colspan="${processedColsCount}" class="th-group-new">Processed New FD (Splitting Logic &amp; Payout)</th>
+        <th colspan="2" class="th-group-new">Processed New FD (Splitting Logic &amp; Payout)</th>
         <th rowspan="2" style="width: 45px;"></th>
       </tr>
       <tr>
@@ -5958,14 +6113,14 @@ function renderManualTable() {
         <th class="th-sub-current" style="min-width: 195px; width: 205px;">Interest Frequency <span class="req">*</span></th>
         <th class="th-sub-current" style="min-width: 145px; width: 150px;" data-i18n="thStart">FD Start Date</th>
         <th class="th-sub-current th-group-divider" style="min-width: 145px; width: 150px;" data-i18n="thMat">FD Maturity Date</th>
-        ${holderHeaders}
+        <th class="holder-col-th th-sub-new" style="min-width: 245px; width: 265px;">Holder Names (1–5) <span class="req">*</span><span class="th-subhint">(min 2 letters; click + Add Holder)</span></th>
         <th class="th-sub-new" style="min-width: 195px; width: 205px;">Interest Payout Frequency <span class="req">*</span></th>
       </tr>
     `;
   }
 
   tbody.innerHTML = "";
-  const totalCols = 9 + holderColsCount;
+  const totalCols = 10;
 
   if (!state.portfolio || state.portfolio.length === 0) {
     const emptyTr = document.createElement("tr");
@@ -6005,21 +6160,32 @@ function renderManualTable() {
     else if (hasDateMismatch) matErrHtml = `<div class="date-error-msg">⚠️ Must be after Start Date</div>`;
     else if (hasPastOrTodayMaturity) matErrHtml = `<div class="date-error-msg">⚠️ FD is already matured (must be &gt; Today)</div>`;
 
-    if (!Array.isArray(item.holders)) {
-      item.holders = item.depositFirstName ? [String(item.depositFirstName).trim()] : [];
+    if (!Array.isArray(item.holders) || item.holders.length === 0) {
+      item.holders = item.depositFirstName ? [String(item.depositFirstName).trim()] : [""];
     }
-    let holderCellsHtml = "";
-    for (let h = 0; h < holderColsCount; h++) {
+    if (item.holders.length > 5) item.holders = item.holders.slice(0, 5);
+    let holderStackItemsHtml = "";
+    for (let h = 0; h < item.holders.length; h++) {
       const hVal = String(item.holders[h] || "");
-      const prevFilled = h === 0 || String(item.holders[h - 1] || "").trim() !== "";
-      const isLocked = h > 0 && !prevFilled && hVal.trim() === "";
+      let prevAllValid = true;
+      for (let p = 0; p < h; p++) {
+        if (!isValidHolderName(item.holders[p])) {
+          prevAllValid = false;
+          break;
+        }
+      }
+      const isLocked = h > 0 && !prevAllValid && hVal.trim() === "";
       const placeholder = h === 0
-        ? "Holder 1 full name"
-        : (isLocked ? `Fill Holder ${h} first` : `Holder ${h + 1} (optional)`);
-      holderCellsHtml += `
-        <td class="td-new-fd">
+        ? "Holder 1 full name (min 2 letters)"
+        : (isLocked ? `Valid Holder ${h} first (min 2 letters)` : `Holder ${h + 1} name (min 2 letters)`);
+      const removeBtnHtml = h > 0
+        ? `<button type="button" class="holder-stack-remove" title="Remove Holder ${h + 1}" onclick="handleRemoveRowHolder(${index}, ${h})">×</button>`
+        : "";
+      holderStackItemsHtml += `
+        <div class="holder-stack-item">
+          <span class="holder-stack-badge">H${h + 1}</span>
           <input type="text"
-            class="data-table-input manual-cell-input ${isLocked ? "holder-locked-input" : ""}"
+            class="data-table-input manual-cell-input holder-stack-input ${isLocked ? "holder-locked-input" : ""}"
             data-field="holder_${h}"
             data-holder-idx="${h}"
             placeholder="${placeholder}"
@@ -6027,9 +6193,22 @@ function renderManualTable() {
             ${isLocked ? "disabled" : ""}
             oninput="handleRowHolderInput(${index}, ${h}, this)"
             onkeydown="handleManualCellKeydown(event, ${index}, 'holder_${h}', this)">
-        </td>
+          ${removeBtnHtml}
+        </div>
       `;
     }
+    const canAddNextHolder = item.holders.length < 5 && getRowAllHoldersValid(item.holders);
+    const addHolderBtnHtml = item.holders.length < 5
+      ? `<button type="button" class="btn-add-holder" ${canAddNextHolder ? "" : "disabled"} title="${canAddNextHolder ? `Add Holder ${item.holders.length + 1}` : `Enter a valid Holder ${item.holders.length} Name first (min 2 letters; letters and spaces only)`}" onclick="handleAddRowHolder(${index})">+ Add Holder</button>`
+      : `<div style="font-size:10.5px; color:#64748B; font-weight:600;">Max 5 holders reached</div>`;
+    const holderCellsHtml = `
+      <td class="td-new-fd">
+        <div class="holder-stack-list">
+          ${holderStackItemsHtml}
+          ${addHolderBtnHtml}
+        </div>
+      </td>
+    `;
 
     const bankDisplayText = item.companyName ? item.companyName : "-- Select Bank --";
     tr.innerHTML = `

@@ -3360,6 +3360,81 @@ table.rep-crisil-table td.crisil-col-rating {
   cursor: not-allowed !important;
 }
 
+.holder-stack-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 225px;
+}
+
+.holder-stack-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.holder-stack-badge {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #334155;
+  background: #E2E8F0;
+  border-radius: 4px;
+  padding: 2px 5px;
+  min-width: 22px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.holder-stack-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.holder-stack-remove {
+  width: 22px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid #FCA5A5;
+  background: #FEF2F2;
+  color: #B91C1C;
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.holder-stack-remove:hover {
+  background: #FEE2E2;
+}
+
+.btn-add-holder {
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 3px 9px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #0F766E;
+  background: #F0FDFA;
+  border: 1px solid #5EEAD4;
+  border-radius: 5px;
+  cursor: pointer;
+  transition: background 0.15s ease, opacity 0.15s ease;
+}
+
+.btn-add-holder:hover:not(:disabled) {
+  background: #CCFBF1;
+}
+
+.btn-add-holder:disabled {
+  color: #64748B;
+  background: #F1F5F9;
+  border-color: #CBD5E1;
+  cursor: not-allowed;
+  opacity: 0.75;
+}
+
 /* Report: Safety Mode Trade-Off Strip & DICGC Deposit Insurance Guide */
 .rep-safety-diff-box {
   margin-top: 6pt;
