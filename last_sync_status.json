@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-20T15:41:29.285Z",
+  "timestamp": "2026-12-20T17:12:17.037Z",
   "totalPoolBanks": 44,
   "verifiedPoolCount": 44,
   "selectedCount": 30,
@@ -11,12 +11,10 @@
   },
   "all30Successful": true,
   "enteredTop30": [
-    "Bandhan Bank",
-    "State Bank of India"
+    "Karnataka Bank"
   ],
   "exitedTop30": [
-    "Karnataka Bank",
-    "UCO Bank"
+    "Bandhan Bank"
   ],
   "rbiRegistry": {
     "synced": true,
@@ -25,10 +23,10 @@
     "note": "44 active RBI banks verified"
   },
   "breakdown": {
-    "directCount": 0,
-    "playwrightCount": 0,
+    "directCount": 29,
+    "playwrightCount": 4,
     "searchCount": 0,
-    "aggregatorCount": 10
+    "aggregatorCount": 11
   },
   "updatedCount": 0,
   "failedBanks": [],
