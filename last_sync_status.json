@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-20T17:12:17.037Z",
+  "timestamp": "2026-12-20T23:29:26.044Z",
   "totalPoolBanks": 44,
   "verifiedPoolCount": 44,
   "selectedCount": 30,
@@ -10,12 +10,8 @@
     "Public Sector Bank": 10
   },
   "all30Successful": true,
-  "enteredTop30": [
-    "Karnataka Bank"
-  ],
-  "exitedTop30": [
-    "Bandhan Bank"
-  ],
+  "enteredTop30": [],
+  "exitedTop30": [],
   "rbiRegistry": {
     "synced": true,
     "addedBanks": [],
@@ -23,10 +19,10 @@
     "note": "44 active RBI banks verified"
   },
   "breakdown": {
-    "directCount": 29,
-    "playwrightCount": 4,
+    "directCount": 28,
+    "playwrightCount": 6,
     "searchCount": 0,
-    "aggregatorCount": 11
+    "aggregatorCount": 10
   },
   "updatedCount": 0,
   "failedBanks": [],
