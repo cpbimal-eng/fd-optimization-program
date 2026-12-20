@@ -35,9 +35,7 @@ const state = {
   fdType: "",
   dob: "",
   customerName: "",
-  accountMode: "", // "" | "single" | "joint"
-  jointHolderCount: 2, // 2..5 max allowed holders when Joint Account is selected (defaults to 2)
-  jointHolderNames: ["", "", "", "", ""], // Holder 1..5 actual names
+  jointHolderNames: ["", "", "", "", ""], // Holder 1..5 actual names (holder count inferred dynamically per FD)
   bankSplitLimit: "auto", // "auto" | "1" | "2" | "3" | "4" | "5"
   bankSelectionMode: "unlimited", // "unlimited" (All Banks) | "selected"
   bankFilterMode: "include", // "include" (only checked) | "exclude" (only unchecked)
@@ -4013,8 +4011,6 @@ function initApp() {
   const dobEl = document.getElementById("customerDob");
   if (dobEl) dobEl.setAttribute("max", getTodayLocalIso());
   state.bankSplitLimit = "auto";
-  const jointCountEl = document.getElementById("jointHolderCountSelect");
-  if (jointCountEl) jointCountEl.value = String(state.jointHolderCount || 2);
   initEventListeners();
   applyLanguage(state.language);
   updateDobMetrics();
@@ -4055,9 +4051,6 @@ if (document.readyState === "loading") {
 function initEventListeners() {
   const fdCategorySelect = document.getElementById("fdCategorySelect");
   const customerDob = document.getElementById("customerDob");
-  const radioAccountSingle = document.getElementById("radioAccountSingle");
-  const radioAccountJoint = document.getElementById("radioAccountJoint");
-  const jointHolderCountSelect = document.getElementById("jointHolderCountSelect");
   const radioRiskSafe = document.getElementById("radioRiskSafe");
   const radioRiskPartial = document.getElementById("radioRiskPartial");
 
@@ -4242,8 +4235,6 @@ function initEventListeners() {
         state.fdType = "";
         state.dob = "";
         state.customerName = "";
-        state.accountMode = "";
-        state.jointHolderCount = 2;
         state.jointHolderNames = ["", "", "", "", ""];
         state.bankSplitLimit = "auto";
         state.bankSelectionMode = "unlimited";
@@ -4259,12 +4250,6 @@ function initEventListeners() {
 
         if (fdCategorySelect) fdCategorySelect.value = "";
         if (customerDob) customerDob.value = "";
-        if (radioAccountSingle) radioAccountSingle.checked = false;
-        if (radioAccountJoint) radioAccountJoint.checked = false;
-        if (jointHolderCountSelect) jointHolderCountSelect.value = "2";
-        document.getElementById("labelAccountSingle")?.classList.remove("active");
-        document.getElementById("labelAccountJoint")?.classList.remove("active");
-        syncAccountHolderUi();
         if (radioRiskSafe) radioRiskSafe.checked = true;
         if (radioRiskPartial) radioRiskPartial.checked = false;
         document.getElementById("labelRiskSafe")?.classList.add("active");
@@ -4320,47 +4305,6 @@ function initEventListeners() {
       updateDynamicPrompt();
       validateAgeCategory();
       validateAllRequired();
-    });
-  }
-
-  // Account Mode Radio Buttons (Single vs Joint) & Joint Holder Count Dropdown
-  const handleAccountModeChange = (mode) => {
-    state.accountMode = mode;
-    state.bankSplitLimit = "auto";
-    const lblSingle = document.getElementById("labelAccountSingle");
-    const lblJoint = document.getElementById("labelAccountJoint");
-    if (lblSingle) lblSingle.classList.toggle("active", mode === "single");
-    if (lblJoint) lblJoint.classList.toggle("active", mode === "joint");
-    if (mode === "joint" && (!state.jointHolderCount || state.jointHolderCount < 2 || state.jointHolderCount > 5)) {
-      state.jointHolderCount = 2;
-      if (jointHolderCountSelect) jointHolderCountSelect.value = "2";
-    }
-    syncAccountHolderUi();
-    if (state.inputMode === "manual") renderManualTable();
-    updateStrategyHints();
-    updateDynamicPrompt();
-    validateAllRequired();
-  };
-
-  if (jointHolderCountSelect) {
-    jointHolderCountSelect.addEventListener("change", (e) => {
-      const parsedCount = parseInt(e.target.value, 10);
-      state.jointHolderCount = (!isNaN(parsedCount) && parsedCount >= 2 && parsedCount <= 5) ? parsedCount : 2;
-      if (state.inputMode === "manual") renderManualTable();
-      updateStrategyHints();
-      updateDynamicPrompt();
-      validateAllRequired();
-    });
-  }
-
-  if (radioAccountSingle) {
-    radioAccountSingle.addEventListener("change", () => {
-      if (radioAccountSingle.checked) handleAccountModeChange("single");
-    });
-  }
-  if (radioAccountJoint) {
-    radioAccountJoint.addEventListener("change", () => {
-      if (radioAccountJoint.checked) handleAccountModeChange("joint");
     });
   }
 
@@ -4754,26 +4698,22 @@ function evaluateSequentialHolders(rawNames, maxAllowed = 5) {
 }
 
 function resolveEffectiveHolders(item = null) {
-  const isJoint = state.accountMode === "joint";
-  const maxAllowed = isJoint ? (parseInt(state.jointHolderCount, 10) || 2) : 1;
+  const maxAllowed = 5;
   let candidateList = [];
 
   if (item && Array.isArray(item.holders) && item.holders.some(h => String(h || "").trim() !== "")) {
     candidateList = item.holders;
   } else if (item && item.depositFirstName && String(item.depositFirstName).trim() !== "") {
-    candidateList = isJoint
-      ? String(item.depositFirstName).split(/[,&+/]/).map(s => s.trim())
-      : [String(item.depositFirstName).trim()];
-  } else if (isJoint) {
+    candidateList = String(item.depositFirstName).split(/[,&+/]/).map(s => s.trim());
+  } else if (Array.isArray(state.jointHolderNames) && state.jointHolderNames.some(h => String(h || "").trim() !== "")) {
     candidateList = state.jointHolderNames;
   } else if (state.customerName && state.customerName.trim() !== "") {
     candidateList = [state.customerName.trim()];
   }
 
   const { actualNames, seqError } = evaluateSequentialHolders(candidateList, maxAllowed);
-  const actualCount = isJoint
-    ? Math.max(1, Math.min(maxAllowed, actualNames.length || 1))
-    : 1;
+  const actualCount = Math.max(1, Math.min(maxAllowed, actualNames.length || 1));
+  const isJoint = actualCount > 1;
   const genericHolders = [];
   const actualDisplayNames = [];
   for (let i = 0; i < actualCount; i++) {
@@ -4783,6 +4723,7 @@ function resolveEffectiveHolders(item = null) {
   return {
     actualNames,
     actualCount,
+    isJoint,
     genericHolders,
     actualDisplayNames,
     hasExplicitNames: actualNames.length > 0,
@@ -4791,8 +4732,7 @@ function resolveEffectiveHolders(item = null) {
 }
 
 function getPortfolioActualHoldersSummary() {
-  const isJoint = state.accountMode === "joint";
-  const maxAllowed = isJoint ? (parseInt(state.jointHolderCount, 10) || 2) : 1;
+  const maxAllowed = 5;
   let longest = [];
   for (const item of (state.portfolio || [])) {
     const rowRes = resolveEffectiveHolders(item);
@@ -4804,32 +4744,17 @@ function getPortfolioActualHoldersSummary() {
 }
 
 function syncAccountHolderUi() {
-  const isJoint = state.accountMode === "joint";
-  const jointPanel = document.getElementById("jointHolderConfigPanel");
-  const countSelect = document.getElementById("jointHolderCountSelect");
-
-  if (jointPanel) {
-    jointPanel.style.display = isJoint ? "block" : "none";
-  }
-  if (countSelect) {
-    countSelect.value = String(state.jointHolderCount || 2);
-  }
+  // Dynamic holder-name detection replaced Account Mode UI
 }
 
 function updateStrategyHints() {
   const hintEl = document.getElementById("splitStrategyHint");
   if (!hintEl) return;
-  if (!state.accountMode) {
-    hintEl.textContent = "Select Account Mode above.";
-    return;
-  }
-  const isJoint = state.accountMode === "joint";
-  const activeCount = isJoint
-    ? Math.max(1, getPortfolioActualHoldersSummary().length || (parseInt(state.jointHolderCount, 10) || 2))
-    : 1;
+  const activeCount = Math.max(1, getPortfolioActualHoldersSummary().length || 1);
+  const isJoint = activeCount > 1;
   const perBankLakhs = activeCount * 5;
   const baseHint = isJoint
-    ? `Joint mode (up to ${activeCount} holder${activeCount > 1 ? "s" : ""}): up to ₹${perBankLakhs}L DICGC-insured per bank (₹5L × ${activeCount}).`
+    ? `Detected ${activeCount} holders: up to ₹${perBankLakhs}L DICGC-insured per bank (₹5L × ${activeCount}).`
     : t("hintAutoSingle");
   hintEl.textContent = state.riskMode === "partial_risk"
     ? `${baseHint} Partial Risk enabled: strong SFBs up to ₹${perBankLakhs + 2.5}L, Private up to ₹${perBankLakhs + 4}L, PSU uncapped (weak/lower-rated banks kept at ₹${perBankLakhs}L insured cap).`
@@ -4948,8 +4873,9 @@ function updateDynamicPrompt() {
       ? `Selected Banks — Excluded Banks Mode (${getSelectedBankSet().size} excluded; ${activeBanks.length} remaining bank${activeBanks.length === 1 ? "" : "s"} included in FD splitting & concentration)`
       : `Selected Banks — Included Banks Mode (${activeBanks.length} bank${activeBanks.length === 1 ? "" : "s"} selected; unselected banks excluded from FD splitting & concentration)`)
     : "All Banks (All eligible RBI-scheduled banks included in FD splitting & concentration)";
+  const detectedHolderCount = Math.max(1, getPortfolioActualHoldersSummary().length || 1);
   promptBox.textContent = `# RBI Optimization Rules (${state.fdType ? state.fdType.toUpperCase() : "SELECT CATEGORY"})
-Account Mode: ${state.accountMode === "joint" ? `Joint Account (up to ${state.jointHolderCount || 2} holders)` : (state.accountMode === "single" ? "Single Account Only" : "Not selected")}
+Account Holders: Automatically detected per FD from entered holder names (1 to 5 holders; currently up to ${detectedHolderCount} detected)
 Bank Selection Mode: ${bankScopeLine}
 Bank Ranking: Eligible banks prioritized strictly by highest FD interest rate (performance), with Financial Strength (CRISIL Rating, CAR %, GNPA %) as tie-breaker.
 
@@ -5056,9 +4982,7 @@ async function downloadExcelTemplate() {
     group.banks.forEach(b => categorizedDropdownEntries.push(b));
   });
   const bankNames = categorizedAllGroups.flatMap(g => g.banks);
-  const holderColsCount = state.accountMode === "joint"
-    ? Math.max(2, Math.min(5, parseInt(state.jointHolderCount, 10) || 2))
-    : 1;
+  const holderColsCount = 5;
 
   const headers = [
     "COMPANY NAME",
@@ -5611,16 +5535,12 @@ function handleFileUpload(file, fileHandle = null) {
           } else {
             const legacyStr = String(getCol(cLegacyHolder) || "").trim();
             if (legacyStr) {
-              rowHoldersRaw = state.accountMode === "joint"
-                ? legacyStr.split(/[,&+/]/).map(s => s.trim()).filter(Boolean)
-                : [legacyStr];
+              rowHoldersRaw = legacyStr.split(/[,&+/]/).map(s => s.trim()).filter(Boolean).slice(0, 5);
             }
           }
 
           const cleanRowHolders = rowHoldersRaw.filter(Boolean);
-          const fallbackName = state.accountMode === "joint"
-            ? (state.jointHolderNames[0] || "").trim()
-            : (state.customerName || "").trim();
+          const fallbackName = ((state.jointHolderNames && state.jointHolderNames[0]) || state.customerName || "").trim();
           const rawHolder = cleanRowHolders[0] || fallbackName;
 
           const isMatured = Boolean(rawMat && rawMat <= todayIso);
@@ -5839,9 +5759,7 @@ function parseDdmmyyyyToIso(val) {
 }
 
 function getManualHolderColCount() {
-  return state.accountMode === "joint"
-    ? Math.max(2, Math.min(5, parseInt(state.jointHolderCount, 10) || 2))
-    : 1;
+  return 5;
 }
 
 function showManualTabError(msg, el = null) {
@@ -6381,10 +6299,6 @@ function getStep1ValidationErrors() {
     errors.push(t("errSelectCategory"));
   }
 
-  if (!state.accountMode) {
-    errors.push(t("errSelectAccountMode"));
-  }
-
   return errors;
 }
 
@@ -6649,7 +6563,7 @@ function getDynamicDicgcSplit(
   amount,
   rankedBanks,
   holdersInput,
-  accountMode = state.accountMode,
+  _legacyAccountMode = null,
   bankSplitLimit = state.bankSplitLimit,
   dicgcUsed = null,
   commitAllocation = false,
@@ -6663,8 +6577,8 @@ function getDynamicDicgcSplit(
   const payoutFreq = normalizePayoutFrequency(payoutOptions && payoutOptions.payoutFrequency) || "End of the tenure";
   const horizonDays = (payoutOptions && payoutOptions.horizonDays) || 365;
 
-  const isJointMode = accountMode === "joint";
-  const slotCount = isJointMode ? resolved.actualCount : 1;
+  const isJointMode = resolved.actualCount > 1;
+  const slotCount = resolved.actualCount;
   const genericSlots = resolved.genericHolders.slice(0, slotCount); // ["Holder 1", "Holder 2", ...]
   const actualNames = resolved.actualDisplayNames.slice(0, slotCount);
   const usedTracker = dicgcUsed || {};
@@ -7082,12 +6996,12 @@ async function refreshLivePrematureRatesForPortfolio(options = {}) {
   return inFlightLivePrematurePromise;
 }
 
-function seedExistingDepositDicgcExposure(bankName, amount, rawHolderInfo, accountMode, dicgcUsed) {
+function seedExistingDepositDicgcExposure(bankName, amount, rawHolderInfo, _legacyAccountMode, dicgcUsed) {
   const amt = Number(amount) || 0;
   if (amt <= 0 || !bankName) return;
   const rec = findRbiBankRecord(stripJointSuffix(bankName));
   const canonBankName = (rec && rec.name) ? rec.name : stripJointSuffix(bankName);
-  const isJoint = accountMode === "joint";
+  const isJoint = Boolean(rawHolderInfo && rawHolderInfo.actualCount > 1);
   const slots = isJoint
     ? (rawHolderInfo && Array.isArray(rawHolderInfo.genericHolders) ? rawHolderInfo.genericHolders.slice(0, Math.max(1, rawHolderInfo.actualCount || 1)) : ["Holder 1"])
     : ["Holder 1"];
@@ -7150,13 +7064,13 @@ function runOptimization() {
         currentRate: item.interestRate,
         isScss: true
       });
-      seedExistingDepositDicgcExposure(item.companyName, item.amount, rawHolderInfo, state.accountMode, dicgcUsed);
+      seedExistingDepositDicgcExposure(item.companyName, item.amount, rawHolderInfo, null, dicgcUsed);
       return;
     }
 
     if (item.maturityStatus && item.maturityStatus.toLowerCase().includes("locker")) {
       sec4Retain.push({ ...item, reason: "Mandatory bank locker security deposit - excluded from breaking" });
-      seedExistingDepositDicgcExposure(item.companyName, item.amount, rawHolderInfo, state.accountMode, dicgcUsed);
+      seedExistingDepositDicgcExposure(item.companyName, item.amount, rawHolderInfo, null, dicgcUsed);
       return;
     }
 
@@ -7165,7 +7079,7 @@ function runOptimization() {
 
     if (!matDate) {
       sec4Retain.push({ ...item, reason: "Missing maturity date" });
-      seedExistingDepositDicgcExposure(item.companyName, item.amount, rawHolderInfo, state.accountMode, dicgcUsed);
+      seedExistingDepositDicgcExposure(item.companyName, item.amount, rawHolderInfo, null, dicgcUsed);
       return;
     }
 
@@ -7178,7 +7092,7 @@ function runOptimization() {
 
     if (!startDate) {
       sec4Retain.push({ ...item, reason: "Missing start date" });
-      seedExistingDepositDicgcExposure(item.companyName, item.amount, rawHolderInfo, state.accountMode, dicgcUsed);
+      seedExistingDepositDicgcExposure(item.companyName, item.amount, rawHolderInfo, null, dicgcUsed);
       return;
     }
 
@@ -7194,7 +7108,7 @@ function runOptimization() {
         remainingDays,
         reason: `Matures naturally in ${remainingDays} days; hold to maturity with 0% penalty`
       });
-      seedExistingDepositDicgcExposure(item.companyName, item.amount, rawHolderInfo, state.accountMode, dicgcUsed);
+      seedExistingDepositDicgcExposure(item.companyName, item.amount, rawHolderInfo, null, dicgcUsed);
       return;
     }
 
@@ -7248,7 +7162,7 @@ function runOptimization() {
       item.amount,
       breakTargetBanks,
       rawHolderInfo,
-      state.accountMode,
+      null,
       state.bankSplitLimit,
       dicgcUsed,
       false,
@@ -7278,7 +7192,7 @@ function runOptimization() {
           ? `Break loss (-${formatInr(Math.abs(prelimGain))}) exceeds yield benefit (${elapsedDays}d applicable ${cardPct}% − ${(penaltyRate * 100).toFixed(1)}% pen = ${breakPct}% break rate; cost ${formatInr(totalBreakCost)})`
           : `Net gain (+${formatInr(prelimGain)}) below ₹1,500 hurdle after ${elapsedDays}d applicable ${cardPct}% rate & break cost ${formatInr(totalBreakCost)}`
       });
-      seedExistingDepositDicgcExposure(item.companyName, item.amount, rawHolderInfo, state.accountMode, dicgcUsed);
+      seedExistingDepositDicgcExposure(item.companyName, item.amount, rawHolderInfo, null, dicgcUsed);
       return;
     }
 
@@ -7310,7 +7224,7 @@ function runOptimization() {
       item.amount,
       rankedBanks,
       rawHolderInfo,
-      state.accountMode,
+      null,
       state.bankSplitLimit,
       dicgcUsed,
       true,
@@ -7381,7 +7295,7 @@ function runOptimization() {
       item.amount,
       breakTargetBanks,
       rawHolderInfo,
-      state.accountMode,
+      null,
       state.bankSplitLimit,
       dicgcUsed,
       false,
@@ -7397,7 +7311,7 @@ function runOptimization() {
         item.amount,
         breakTargetBanks,
         rawHolderInfo,
-        state.accountMode,
+        null,
         state.bankSplitLimit,
         dicgcUsed,
         true,
@@ -7467,7 +7381,7 @@ function runOptimization() {
           ? `Break loss (-${formatInr(Math.abs(netGain))}) exceeds yield benefit (${elapsedDays}d applicable ${cardPct}% − ${(penaltyRate * 100).toFixed(1)}% pen = ${breakPct}% break rate; cost ${formatInr(totalBreakCost)})`
           : `Net gain (+${formatInr(netGain)}) below ₹1,500 hurdle after ${elapsedDays}d applicable ${cardPct}% rate & break cost ${formatInr(totalBreakCost)}`
       });
-      seedExistingDepositDicgcExposure(item.companyName, item.amount, rawHolderInfo, state.accountMode, dicgcUsed);
+      seedExistingDepositDicgcExposure(item.companyName, item.amount, rawHolderInfo, null, dicgcUsed);
     }
   });
 
@@ -7527,9 +7441,10 @@ function updateAnalysisSummaryCards() {
   const resSub = document.getElementById("resultsStrategySubtitle");
   if (resSub) {
     const actualJointNames = getPortfolioActualHoldersSummary();
-    const modeLabel = state.accountMode === "joint"
-      ? `${t("optJointTitle")} (${Math.max(1, actualJointNames.length || 1)} Holder${(actualJointNames.length || 1) > 1 ? "s" : ""})`
-      : t("optSingleTitle");
+    const holderCnt = Math.max(1, actualJointNames.length || 1);
+    const modeLabel = holderCnt > 1
+      ? `${holderCnt} Account Holders`
+      : "1 Account Holder";
     const riskLabel = state.riskMode === "partial_risk" ? t("optRiskPartialTitle") : t("optRiskSafeTitle");
     const bankScopeLabel = state.bankSelectionMode === "selected"
       ? (state.bankFilterMode === "exclude"
@@ -8025,15 +7940,13 @@ function renderChecklistReport() {
     `;
   };
 
-  // Account holding & actual names summary (never expose generic Holder 1..5 labels in report)
+  // Account holding & actual names summary (detected dynamically from valid holder names entered per FD)
   const actualAccountNames = getPortfolioActualHoldersSummary();
-  const isJointAccount = state.accountMode === "joint";
-  const processedHoldersCount = isJointAccount ? actualAccountNames.length : 1;
+  const isJointAccount = actualAccountNames.length > 1;
+  const processedHoldersCount = Math.max(1, actualAccountNames.length || 1);
   const accountSummaryText = isJointAccount
-    ? (actualAccountNames.length > 0
-      ? `Joint Account — ${processedHoldersCount} Joint Holder Name(s) Processed (${actualAccountNames.join(", ")})`
-      : "Joint Account — Active Joint Holders")
-    : `Single Account — ${actualAccountNames[0] || "Account Holder"}`;
+    ? `${processedHoldersCount} Holder Names Processed (${actualAccountNames.join(", ")})`
+    : `1 Holder — ${actualAccountNames[0] || "Account Holder"}`;
 
   const riskModeSummaryText = state.riskMode === "partial_risk"
     ? "Partial Risk (Higher Returns)"
@@ -8452,10 +8365,11 @@ async function shareReport() {
   try {
     const localizedCat = getCategoryLabel(state.fdType);
     const reportTitle = fmt("repTitle", { category: localizedCat });
-    const modeLabel = state.accountMode === "joint" ? t("optJointTitle") : t("optSingleTitle");
+    const actualHoldersForShare = getPortfolioActualHoldersSummary();
+    const holderCountForShare = Math.max(1, actualHoldersForShare.length || 1);
     const summaryText = [
       reportTitle,
-      `Account Mode: ${modeLabel} | Safety Preference: ${state.riskMode === "partial_risk" ? "Partial Risk (Higher Returns)" : "100% DICGC Safe"}`,
+      `Holders: ${holderCountForShare} (${actualHoldersForShare.join(", ") || "Primary Holder"}) | Safety Preference: ${state.riskMode === "partial_risk" ? "Partial Risk (Higher Returns)" : "100% DICGC Safe"}`,
       fmt("emailNetGain", { gain: formatInr(res.totalNetGain) }),
       fmt("emailTotalCap", { amt: formatInr(res.totalReallocatedPrincipal) }),
       "",

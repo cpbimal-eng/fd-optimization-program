@@ -6,7 +6,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
-  <meta name="app-build" content="202612201106">
+  <meta name="app-build" content="202612201950">
   <title>FD Optimization Program - RBI &amp; DICGC Compliant</title>
   <script>
     (function () {
@@ -129,12 +129,12 @@
     <div id="globalProgressDetail" class="progress-sub-detail">Evaluating best RBI banks...</div>
   </div>
 
-  <!-- STEP 1: INVESTOR DETAILS, ACCOUNT MODE & BANK SPLIT -->
+  <!-- STEP 1: INVESTOR DETAILS -->
   <section class="card m3-card" id="step1Section">
     <div class="card-header">
       <div>
-        <div class="card-title" data-i18n="sec1Title">1. Investor Profile &amp; Account Preferences</div>
-        <div class="card-subtitle" data-i18n="sec1Subtitle">Set your FD category, Single or Joint holding mode, and how many banks to split across</div>
+        <div class="card-title" data-i18n="sec1Title">1. Investor Profile</div>
+        <div class="card-subtitle" data-i18n="sec1Subtitle">Select your FD category — account holders (1 to 5 per FD) are detected automatically from the holder names you enter</div>
       </div>
     </div>
 
@@ -151,48 +151,6 @@
         </select>
       </div>
 
-    </div>
-
-    <!-- ACCOUNT MODE & JOINT HOLDER COUNT -->
-    <div class="m3-strategy-panel">
-      <div class="strategy-grid single-col-strategy">
-        <!-- RADIO BUTTONS: SINGLE OR JOINT MODE -->
-        <div class="form-group">
-          <span class="form-label"><span data-i18n="lblAccountMode">Account Mode</span> <span class="req">*</span></span>
-          <div class="m3-radio-segment" role="radiogroup" aria-label="Account Mode">
-            <label class="m3-radio-card" id="labelAccountSingle">
-              <input type="radio" name="accountMode" id="radioAccountSingle" value="single">
-              <div class="m3-radio-content">
-                <div class="m3-radio-title" data-i18n="optSingleTitle">👤 Single Account</div>
-                <div class="m3-radio-desc" data-i18n="optSingleDesc">₹5L DICGC limit per bank</div>
-              </div>
-            </label>
-            <label class="m3-radio-card" id="labelAccountJoint">
-              <input type="radio" name="accountMode" id="radioAccountJoint" value="joint">
-              <div class="m3-radio-content">
-                <div class="m3-radio-title" data-i18n="optJointTitle">👥 Joint Account</div>
-                <div class="m3-radio-desc" data-i18n="optJointDesc">Up to ₹5L per active holder per bank (2–5 holders)</div>
-              </div>
-            </label>
-          </div>
-        </div>
-      </div>
-
-      <!-- JOINT ACCOUNT HOLDER COUNT (VISIBLE ONLY IN JOINT MODE) -->
-      <div id="jointHolderConfigPanel" class="joint-holders-panel" style="display: none;">
-        <div class="joint-holders-top-row">
-          <div class="form-group" style="min-width: 250px; max-width: 380px;">
-            <label class="form-label" for="jointHolderCountSelect"><span data-i18n="lblJointCount">How many joint holders?</span> <span class="req">*</span></label>
-            <select id="jointHolderCountSelect" class="form-select m3-select-elevated">
-              <option value="2" selected>2 Account Holders (Default)</option>
-              <option value="3">3 Account Holders</option>
-              <option value="4">4 Account Holders</option>
-              <option value="5">5 Account Holders (Max)</option>
-            </select>
-            <small class="card-subtitle">Choose 2–5 maximum holders. Blank holder fields are ignored; actual holder names are entered per FD in Excel or in Step 2 below.</small>
-          </div>
-        </div>
-      </div>
     </div>
   </section>
 
@@ -764,7 +722,7 @@
 <!-- SCRIPTS -->
 <script src="banks_data.js?v=202612201106"></script>
 <script src="tenure_slab_utils.js?v=20261219-69"></script>
-<script src="app.js?v=20261219-70"></script>
+<script src="app.js?v=20261220-71"></script>
 
 </body>
 </html>
