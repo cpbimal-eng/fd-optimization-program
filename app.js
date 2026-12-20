@@ -6811,19 +6811,45 @@ function getDynamicDicgcSplit(
     }
   };
 
+  const buildJointHolderOrderings = (names) => {
+    if (!Array.isArray(names) || names.length <= 1) return [names ? names.slice() : []];
+    const first = names[0];
+    const rest = names.slice(1);
+    const perms = [];
+    const permute = (arr, prefix) => {
+      if (arr.length === 0) {
+        perms.push([first, ...prefix]);
+        return;
+      }
+      for (let i = 0; i < arr.length; i++) {
+        const next = arr.slice(0, i).concat(arr.slice(i + 1));
+        permute(next, prefix.concat([arr[i]]));
+      }
+    };
+    permute(rest, []);
+    return perms;
+  };
+
+  const jointOrderings = buildJointHolderOrderings(actualNames);
+  const getOrderedHoldersForSlot = (slotIdx) => {
+    if (!isJointMode || slotCount <= 1) return actualNames.slice(0, 1);
+    const ord = jointOrderings[slotIdx % jointOrderings.length];
+    return Array.isArray(ord) && ord.length === slotCount ? ord : actualNames.slice(0, slotCount);
+  };
+
+  const formatOrderedHoldersText = (slotIdx) => {
+    const ordered = getOrderedHoldersForSlot(slotIdx).filter(Boolean);
+    if (ordered.length <= 1) return ordered[0] || "";
+    if (ordered.length === 2) return `${ordered[0]} & ${ordered[1]}`;
+    return `${ordered.slice(0, -1).join(", ")} & ${ordered[ordered.length - 1]}`;
+  };
+
   const formatSlotBankLabel = (bankName, slotIdx) => {
-    const actualName = actualNames[slotIdx] || "";
     if (!isJointMode || slotCount === 1) {
       return bankName;
     }
-    if (slotIdx === 0) {
-      return resolved.hasExplicitNames ? `${bankName} (${actualName})` : bankName;
-    }
-    const primaryName = actualNames[0] || "";
-    if (resolved.hasExplicitNames && primaryName && actualName) {
-      return `${bankName} (Joint: ${primaryName} & ${actualName})`;
-    }
-    return `${bankName} (Joint${actualName ? `: ${actualName}` : ""})`;
+    const orderedLabel = formatOrderedHoldersText(slotIdx);
+    return orderedLabel ? `${bankName} (Joint: ${orderedLabel})` : `${bankName} (Joint)`;
   };
 
   const allocations = [];
@@ -6831,7 +6857,7 @@ function getDynamicDicgcSplit(
     if (addAmount <= 0) return;
     const bankLabel = formatSlotBankLabel(baseBank, slotIdx);
     const genericKey = genericSlots[slotIdx];
-    const actualName = actualNames[slotIdx] || "";
+    const orderedNamesText = formatOrderedHoldersText(slotIdx);
     const { effectiveAnnualRate } = getEffectiveFrequencyMultiplierAndRate(rate, payoutFreq, horizonDays);
     const existing = allocations.find(a => a.baseBank === baseBank && a.holderGenericKey === genericKey);
     if (existing) {
@@ -6845,9 +6871,9 @@ function getDynamicDicgcSplit(
         payoutFrequency: payoutFreq,
         tenure,
         amount: addAmount,
-        holderName: actualName,
+        holderName: orderedNamesText,
         holderGenericKey: genericKey,
-        capacity: actualName ? `${actualName}${slotIdx > 0 ? " Joint" : ""}` : genericKey
+        capacity: orderedNamesText ? `${orderedNamesText}${isJointMode ? " (Joint)" : ""}` : genericKey
       });
     }
   };
