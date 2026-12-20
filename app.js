@@ -4967,9 +4967,10 @@ async function finalizeExcelTemplateXml(xlsxBuffer, bankCount, holderColsCount =
     .replace(/verticalDpi="4294967295"/g, 'verticalDpi="300"');
 
   const lastBankRow = 1 + bankCount;
-  const allNewFdColLetters = ["G", "H", "I", "J", "K", "L"];
+  const freqColLetter = "G";
+  const holderColLetters = ["H", "I", "J", "K", "L"];
+  const helperColLetters = ["G", "H", "I", "J", "K"];
   const clampedHolders = Math.max(1, Math.min(5, holderColsCount));
-  const freqColLetter = allNewFdColLetters[clampedHolders];
   const validations = [
     `<dataValidation type="list" allowBlank="1" showInputMessage="1" promptTitle="Select Current RBI Bank" prompt="Choose your existing FD bank from the categorized list of all RBI banks." showErrorMessage="1" errorStyle="stop" errorTitle="Invalid Bank Name" error="Please select a valid bank from the dropdown list." sqref="A3:A62">` +
       `<formula1>Bank_Names!$E$2:$E$${lastBankRow}</formula1>` +
@@ -4996,10 +4997,10 @@ async function finalizeExcelTemplateXml(xlsxBuffer, bankCount, holderColsCount =
   ];
 
   for (let h = 0; h < clampedHolders; h++) {
-    const curCol = allNewFdColLetters[h];
+    const curCol = holderColLetters[h];
     const prereqs = [];
     for (let p = 0; p <= h; p++) {
-      prereqs.push(`Bank_Names!${allNewFdColLetters[p]}3`);
+      prereqs.push(`Bank_Names!${helperColLetters[p]}3`);
     }
     const seqFormula = prereqs.length === 1 ? prereqs[0] : `AND(${prereqs.join(",")})`;
     const title = h === 0
@@ -5052,10 +5053,10 @@ async function downloadExcelTemplate() {
     "Start Date (DD/MM/YYYY)",
     "MATURITY DATE (DD/MM/YYYY)"
   ];
+  headers.push("Interest Payout Frequency");
   for (let h = 1; h <= holderColsCount; h++) {
     headers.push(`Holder ${h} Name`);
   }
-  headers.push("Interest Payout Frequency");
 
   const downloadBlob = (bytes, filename) => {
     const blob = new Blob([bytes], {
@@ -5090,10 +5091,10 @@ async function downloadExcelTemplate() {
         { width: 24, numFmt: "dd/mm/yyyy" },
         { width: 26, numFmt: "dd/mm/yyyy" }
       ];
+      colSpecs.push({ width: 26, numFmt: "@" });
       for (let h = 1; h <= holderColsCount; h++) {
         colSpecs.push({ width: 23, numFmt: "@" });
       }
-      colSpecs.push({ width: 26, numFmt: "@" });
       wsPortfolio.columns = colSpecs;
 
       // Row 1: Two Color-Coded Section Banners (Current FD vs Processed New FD)
@@ -5203,19 +5204,19 @@ async function downloadExcelTemplate() {
         cMat.fill = currentFill;
         cMat.alignment = { horizontal: "center", vertical: "middle" };
 
+        const cFreq = row.getCell(7);
+        cFreq.numFmt = "@";
+        cFreq.border = currentCellBorder;
+        cFreq.fill = newFdFill;
+        cFreq.alignment = { vertical: "middle" };
+
         for (let h = 0; h < holderColsCount; h++) {
-          const cHolder = row.getCell(7 + h);
+          const cHolder = row.getCell(8 + h);
           cHolder.numFmt = "@";
           cHolder.border = currentCellBorder;
           cHolder.fill = newFdFill;
           cHolder.alignment = { vertical: "middle" };
         }
-
-        const cFreq = row.getCell(7 + holderColsCount);
-        cFreq.numFmt = "@";
-        cFreq.border = currentCellBorder;
-        cFreq.fill = newFdFill;
-        cFreq.alignment = { vertical: "middle" };
       }
 
       // Sheet 2: Bank_Names (Instructions & All Categorized RBI-Scheduled Banks lookup table)
@@ -5245,16 +5246,12 @@ async function downloadExcelTemplate() {
         ["Interest Frequency", "[Current FD] Monthly, Quarterly, Half-yearly, Annually, or End of the tenure", "End of the tenure"],
         ["Start Date (DD/MM/YYYY)", "[Current FD] DD/MM/YYYY format (<= Today)", new Date(Date.UTC(2025, 0, 15))],
         ["MATURITY DATE (DD/MM/YYYY)", "[Current FD] DD/MM/YYYY format (> Start Date)", new Date(Date.UTC(2028, 0, 15))],
+        ["Interest Payout Frequency", "[Processed New FD] Monthly, Quarterly, Half-yearly, Annually, or End of the tenure", "End of the tenure"],
         ["Holder 1 Name", "[Processed New FD — Splitting] Primary / 1st Account Holder (required; min 2 letters, letters & spaces only; no numbers/symbols)", "Rajesh Kumar"]
       ];
       for (let h = 2; h <= holderColsCount; h++) {
         guideRows.push([`Holder ${h} Name`, `[Processed New FD — Splitting] Joint Holder ${h} (valid Holder ${h - 1} Name required first; min 2 letters, letters & spaces only)`, ""]);
       }
-      guideRows.push([
-        "Interest Payout Frequency",
-        "[Processed New FD] Monthly, Quarterly, Half-yearly, Annually, or End of the tenure",
-        "End of the tenure"
-      ]);
 
       const maxRefLen = Math.max(guideRows.length, categorizedDropdownEntries.length);
       for (let i = 0; i < maxRefLen; i++) {
@@ -5272,8 +5269,8 @@ async function downloadExcelTemplate() {
         }
       }
 
-      // Hidden boolean helper columns (G:K, rows 3..62) so Excel <dataValidation> formulas stay well under 255 chars
-      const holderColLetters = ["G", "H", "I", "J", "K"];
+      // Hidden boolean helper columns (Bank_Names!G:K, rows 3..62) referencing FD_Portfolio!H:L so Excel <dataValidation> formulas stay well under 255 chars
+      const holderColLetters = ["H", "I", "J", "K", "L"];
       wsRef.getRow(1).getCell(7).value = "Helper_Holder1_Valid";
       wsRef.getRow(1).getCell(8).value = "Helper_Holder2_Valid";
       wsRef.getRow(1).getCell(9).value = "Helper_Holder3_Valid";
