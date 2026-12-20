@@ -132,7 +132,7 @@ const TRANSLATIONS = {
     thPayoutFreq: "Interest Payout Frequency",
     bankSplitTitle: "🏦 FD Split – Bank Selection",
     bankSplitSub: "Choose whether FD splitting and bank concentration consider all eligible banks or only banks you select.",
-    bankSplitAllTitle: "🌐 All Banks",
+    bankSplitAllTitle: "🌐 All",
     bankSplitSelectedTitle: "☑️ Selected Banks",
     lblReportView: "Report View:",
     btnSimpleReport: "Show Simple Report",
