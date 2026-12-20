@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-20T08:18:41.585Z",
+  "timestamp": "2026-12-20T11:06:08.243Z",
   "totalPoolBanks": 44,
   "verifiedPoolCount": 44,
   "selectedCount": 30,
@@ -11,10 +11,10 @@
   },
   "all30Successful": true,
   "enteredTop30": [
-    "State Bank of India"
+    "UCO Bank"
   ],
   "exitedTop30": [
-    "UCO Bank"
+    "State Bank of India"
   ],
   "rbiRegistry": {
     "synced": true,
@@ -23,12 +23,12 @@
     "note": "44 active RBI banks verified"
   },
   "breakdown": {
-    "directCount": 1,
+    "directCount": 0,
     "playwrightCount": 0,
     "searchCount": 0,
     "aggregatorCount": 10
   },
-  "updatedCount": 1,
+  "updatedCount": 0,
   "failedBanks": [],
   "emailResult": {
     "status": "Skipped",
