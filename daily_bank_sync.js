@@ -754,17 +754,23 @@ function reconcileBankPeakFromSlabs(bank, summary = null, options = {}) {
 }
 
 function verifyDirectDeterministic(bank, rateText, nowIso, summary, methodPrefix, rawHtml = "") {
-  // Do not overwrite newer verified PDF rate revisions (e.g. w.e.f. 19 Dec 2026) with an older HTML snapshot (e.g. 25 Nov 2026)
-  if (/25th?\s+nov(?:ember)?,?\s*2026/i.test(String(rateText || "")) && /19\s*dec(?:ember)?\s*2026/i.test(String(bank.notes || ""))) {
-    bank.last_verified = nowIso;
-    summary.method = methodPrefix ? `${methodPrefix} (PDF Revision Retained)` : summary.method;
-    summary.needsFallback = false;
-    summary.needsDirectAi = false;
-    delete summary.aiError;
-    return true;
-  }
+  const hasVerifiedPdfNote = /verified\s+w\.e\.f\..*\bpdf\b/i.test(String(bank.notes || ""));
   const rawSlabs = extractTenureSlabsFromHtmlOrText(rawHtml || rateText, bank);
   const slabs = sanitizeTenureSlabs(rawSlabs);
+  // Do not let an incomplete HTML webpage overwrite a newer verified official PDF revision (e.g. Equitas 36m1d Maxima FD 8.75% / 8.25%)
+  if (hasVerifiedPdfNote && isValidRate(bank.senior_rate)) {
+    const htmlPeak = pickPeakSlabs(slabs).peakSeniorSlab;
+    const htmlMaxSenior = htmlPeak && typeof htmlPeak.seniorRate === "number" ? htmlPeak.seniorRate : 0;
+    const pdfOlderHtmlDate = /25th?\s+nov(?:ember)?,?\s*2026/i.test(String(rateText || "")) && /19\s*dec(?:ember)?\s*2026/i.test(String(bank.notes || ""));
+    if (pdfOlderHtmlDate || (slabs.length > 0 && htmlMaxSenior < bank.senior_rate - 0.0001)) {
+      bank.last_verified = nowIso;
+      summary.method = methodPrefix ? `${methodPrefix} (PDF Revision Retained)` : summary.method;
+      summary.needsFallback = false;
+      summary.needsDirectAi = false;
+      delete summary.aiError;
+      return true;
+    }
+  }
   if (slabs.length >= 3) {
     bank.tenure_slabs = slabs;
     bank._slabsVerifiedThisRun = true;
