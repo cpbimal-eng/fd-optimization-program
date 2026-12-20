@@ -3524,7 +3524,7 @@ function renderBankRatesDirectoryTable() {
         ? `Taken from Aggregator: ${providerName} (Updated ${aggDateLabel})`
         : `Taken from Aggregator: ${providerName}`
     );
-    return `<span class="br-rate-aggregator" title="${title}">${escapeHtml(pct)}</span>`;
+    return `<span title="${title}">${escapeHtml(pct)}</span>`;
   };
 
   if (filtered.length === 0) {
