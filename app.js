@@ -103,7 +103,7 @@ const TRANSLATIONS = {
     btnCheckToStart: "🔒 Check Box Above to Start",
     btnStartOptimizing: "✓ Start Optimizing My FDs",
     sec1Title: "1. Investor Profile & Account Preferences",
-    sec1Subtitle: "Set your FD category, Single or Joint holding mode, and how many banks to split across",
+    sec1Subtitle: "Set your FD category and how many banks to split across",
     lblCategory: "FD Category",
     catSelectPlaceholder: "-- Select FD Category --",
     gateCompleteSec1Title: "🔒 Complete Section 1 correctly before proceeding to Section 2:",
