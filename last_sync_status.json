@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-22T02:07:15.022Z",
+  "timestamp": "2026-12-22T09:04:05.811Z",
   "totalPoolBanks": 44,
   "verifiedPoolCount": 44,
   "selectedCount": 30,
@@ -11,12 +11,10 @@
   },
   "all30Successful": true,
   "enteredTop30": [
-    "South Indian Bank",
-    "Bank of Baroda"
+    "State Bank of India"
   ],
   "exitedTop30": [
-    "Karnataka Bank",
-    "State Bank of India"
+    "Punjab & Sind Bank"
   ],
   "rbiRegistry": {
     "synced": true,
@@ -25,12 +23,12 @@
     "note": "44 active RBI banks verified"
   },
   "breakdown": {
-    "directCount": 28,
-    "playwrightCount": 4,
+    "directCount": 1,
+    "playwrightCount": 0,
     "searchCount": 0,
-    "aggregatorCount": 12
+    "aggregatorCount": 11
   },
-  "updatedCount": 1,
+  "updatedCount": 0,
   "failedBanks": [],
   "emailResult": {
     "status": "Skipped",
