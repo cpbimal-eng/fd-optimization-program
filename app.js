@@ -7409,9 +7409,8 @@ function runOptimization() {
     }
     const statusQuoRemainingInterest = item.amount * contractedRateDec * (remainingDays / 365);
 
-    // Never recommend breaking an active FD at Bank X just to move back into Bank X when another eligible bank exists
-    const nonSameBankTargets = rankedBanks.filter(b => !isSameCanonicalBank(b.bank, item.companyName));
-    const breakTargetBanks = nonSameBankTargets.length > 0 ? nonSameBankTargets : rankedBanks;
+    // Allow the existing holding bank in FD splitting when it is eligible / selected (DICGC caps still apply)
+    const breakTargetBanks = rankedBanks;
 
     const prelimPlan = getDynamicDicgcSplit(
       item.amount,
