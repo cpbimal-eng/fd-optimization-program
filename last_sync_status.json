@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-23T00:27:02.083Z",
+  "timestamp": "2026-12-23T06:50:58.049Z",
   "totalPoolBanks": 44,
   "verifiedPoolCount": 44,
   "selectedCount": 30,
@@ -11,10 +11,37 @@
   },
   "all30Successful": true,
   "enteredTop30": [
-    "State Bank of India"
+    "Central Bank of India"
   ],
   "exitedTop30": [
-    "UCO Bank"
+    "State Bank of India"
+  ],
+  "flaggedForReview": [
+    {
+      "name": "Equitas Small Finance Bank",
+      "category": "Small Finance Bank",
+      "reason": "Blocked downgrade of verified PDF peak (8.75% -> 8.40%)"
+    },
+    {
+      "name": "IndusInd Bank",
+      "category": "Private Sector Bank",
+      "reason": "Blocked partial slab overwrite (48 complete -> 32 incomplete slabs)"
+    },
+    {
+      "name": "ICICI Bank",
+      "category": "Private Sector Bank",
+      "reason": "Quarantined senior_rate drop >= 0.15% (7.50% -> 6.50%)"
+    },
+    {
+      "name": "Nainital Bank",
+      "category": "Private Sector Bank",
+      "reason": "Blocked partial slab overwrite (15 complete -> 9 incomplete slabs)"
+    },
+    {
+      "name": "North East Small Finance Bank",
+      "category": "Small Finance Bank",
+      "reason": "Quarantined senior_rate drop >= 0.15% (7.75% -> 7.25%)"
+    }
   ],
   "rbiRegistry": {
     "synced": true,
@@ -28,7 +55,7 @@
     "searchCount": 0,
     "aggregatorCount": 14
   },
-  "updatedCount": 0,
+  "updatedCount": 6,
   "failedBanks": [],
   "emailResult": {
     "status": "Skipped",
