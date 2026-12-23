@@ -57,7 +57,7 @@ const state = {
 const TRANSLATIONS = {
   en: {
     appTitle: "FD Optimization Program",
-    appSubtitle: "Smart Fixed Deposit Optimizer across Top 30 RBI-Scheduled Banks",
+    appSubtitle: "Smart Fixed Deposit Optimizer across All 44 RBI-Scheduled Banks",
     modalSubtitle: "Simple, Safe Fixed Deposit Planning",
     lblSelectLang: "🌐 Language",
     btnDisclaimer: "⚖️ Disclaimer",
@@ -257,8 +257,8 @@ const TRANSLATIONS = {
     note3Label: "3. Retained Holdings ({count}):",
     note3Desc: "Retained until natural maturity — premature closure either causes exit penalty loss or falls below the ₹1,500 net benefit hurdle. Locker security deposits and Floating Rate Savings Bonds are strictly preserved.",
     note4Label: "4. DICGC ₹5 Lakh Limit:",
-    note4Desc: "All target reallocations strictly cap principal ≤ ₹5,00,000 per unique ownership capacity (Single vs Joint) across the Top 30 RBI-scheduled banks (10 Public, 10 Private, 10 Small Finance), eliminating uninsured exposure.",
-    repFooterSource: "FD Optimization Program — {category} Action Checklist | Source: RBI Top-30 Bank Directory",
+    note4Desc: "All target reallocations strictly cap principal ≤ ₹5,00,000 per unique ownership capacity (Single vs Joint) across all 44 RBI-scheduled banks (12 Public, 21 Private, 11 Small Finance), eliminating uninsured exposure.",
+    repFooterSource: "FD Optimization Program — {category} Action Checklist | Source: RBI 44-Bank Directory",
     repPageOf: "Page {current} of {total}",
     justMatured: "Matured on {matDate} ({days} days overdue), so 0% premature penalty applies (currently earning ~3.0% savings rate). Reinvesting {amt} into top RBI banks yields +{gain} net extra gain over savings interest, with {safety}.",
     justSafetyFull: "100% DICGC protection within ₹5 Lakh limits",
@@ -275,7 +275,7 @@ const TRANSLATIONS = {
   },
   hi: {
     appTitle: "एफडी ऑप्टिमाइज़ेशन प्रोग्राम",
-    appSubtitle: "शीर्ष 30 आरबीआई बैंकों में स्मार्ट फिक्स्ड डिपॉज़िट ऑप्टिमाइज़र",
+    appSubtitle: "शीर्ष 44 आरबीआई बैंकों में स्मार्ट फिक्स्ड डिपॉज़िट ऑप्टिमाइज़र",
     modalSubtitle: "सरल और सुरक्षित फिक्स्ड डिपॉज़िट योजना",
     lblSelectLang: "🌐 भाषा चुनें",
     btnDisclaimer: "⚖️ अस्वीकरण",
@@ -474,8 +474,8 @@ const TRANSLATIONS = {
     note3Label: "3. सुरक्षित रखी गई एफडी ({count}):",
     note3Desc: "परिपक्वता तक रखी गईं — समयपूर्व निकासी से जुर्माना हानि होती या शुद्ध लाभ ₹1,500 से कम था। लॉकर जमा और बॉन्ड सुरक्षित रखे गए हैं।",
     note4Label: "4. डीआईसीजीसी ₹5 लाख सीमा:",
-    note4Desc: "शीर्ष 30 आरबीआई बैंकों में प्रति खाता स्वामित्व मूलधन ≤ ₹5,00,000 तक सीमित रखा गया है।",
-    repFooterSource: "एफडी ऑप्टिमाइज़ेशन प्रोग्राम — {category} चेकलिस्ट | स्रोत: आरबीआई शीर्ष-30 बैंक निर्देशिका",
+    note4Desc: "शीर्ष 44 आरबीआई बैंकों में प्रति खाता स्वामित्व मूलधन ≤ ₹5,00,000 तक सीमित रखा गया है।",
+    repFooterSource: "एफडी ऑप्टिमाइज़ेशन प्रोग्राम — {category} चेकलिस्ट | स्रोत: आरबीआई शीर्ष-44 बैंक निर्देशिका",
     repPageOf: "पृष्ठ {current} / {total}",
     justMatured: "{matDate} को परिपक्व ({days} दिन अधिक), अतः 0% जुर्माना (अभी ~3.0% बचत ब्याज)। शीर्ष आरबीआई बैंकों में {amt} पुनर्निवेश करने से +{gain} अतिरिक्त शुद्ध लाभ और {safety} मिलती है।",
     justSafetyFull: "₹5 लाख सीमा के भीतर 100% डीआईसीजीसी सुरक्षा",
@@ -492,7 +492,7 @@ const TRANSLATIONS = {
   },
   ml: {
     appTitle: "എഫ്‌ഡി ഒപ്റ്റിമൈസേഷൻ പ്രോഗ്രാം",
-    appSubtitle: "മികച്ച 30 ആർബിഐ ബാങ്കുകളിലുടനീളം മികച്ച ഫിക്സഡ് ഡെപ്പോസിറ്റ് പ്ലാനർ",
+    appSubtitle: "മികച്ച 44 ആർബിഐ ബാങ്കുകളിലുടനീളം മികച്ച ഫിക്സഡ് ഡെപ്പോസിറ്റ് പ്ലാനർ",
     modalSubtitle: "ലളിതവും സുരക്ഷിതവുമായ സ്ഥിരനിക്ഷേപ ആസൂത്രണം",
     lblSelectLang: "🌐 ഭാഷ തിരഞ്ഞെടുക്കുക",
     btnDisclaimer: "⚖️ നിബന്ധനകൾ",
@@ -691,8 +691,8 @@ const TRANSLATIONS = {
     note3Label: "3. നിലനിർത്തിയവ ({count}):",
     note3Desc: "കാലാവധി വരെ തുടരേണ്ടവ — പിഴ നഷ്ടം വരുന്നതോ ₹1,500-ൽ താഴെ ലാഭമുള്ളതോ ലോക്കർ/ബോണ്ട് നിക്ഷേപങ്ങളോ മാറ്റാതെ നിലനിർത്തി.",
     note4Label: "4. DICGC ₹5 ലക്ഷം പരിധി:",
-    note4Desc: "മികച്ച 30 ആർബിഐ ബാങ്കുകളിലും ഓരോ അക്കൗണ്ട് ഉടമസ്ഥതയ്ക്കും പരമാവധി ₹5,00,000 പരിധി പാലിച്ചിട്ടുണ്ട്.",
-    repFooterSource: "എഫ്‌ഡി ഒപ്റ്റിമൈസേഷൻ പ്രോഗ്രാം — {category} ചെക്ക്‌ലിസ്റ്റ് | ഉറവിടം: ആർബിഐ ടോപ്പ്-30 ബാങ്ക് പട്ടിക",
+    note4Desc: "മികച്ച 44 ആർബിഐ ബാങ്കുകളിലും ഓരോ അക്കൗണ്ട് ഉടമസ്ഥതയ്ക്കും പരമാവധി ₹5,00,000 പരിധി പാലിച്ചിട്ടുണ്ട്.",
+    repFooterSource: "എഫ്‌ഡി ഒപ്റ്റിമൈസേഷൻ പ്രോഗ്രാം — {category} ചെക്ക്‌ലിസ്റ്റ് | ഉറവിടം: ആർബിഐ ടോപ്പ്-44 ബാങ്ക് പട്ടിക",
     repPageOf: "പേജ് {current} / {total}",
     justMatured: "{matDate}-ന് കാലാവധി കഴിഞ്ഞു ({days} ദിവസം പിന്നിട്ടു), പിഴ 0% ആണ് (നിലവിൽ ~3.0% സേവിംഗ്സ് പലിശ മാത്രം). {amt} മികച്ച ആർബിഐ ബാങ്കുകളിലേക്ക് മാറ്റിയാൽ +{gain} അധിക ലാഭവും {safety} ലഭിക്കും.",
     justSafetyFull: "₹5 ലക്ഷം പരിധിക്കുള്ളിൽ 100% DICGC സുരക്ഷയും",
@@ -709,7 +709,7 @@ const TRANSLATIONS = {
   },
   ta: {
     appTitle: "FD மேம்படுத்தல் திட்டம்",
-    appSubtitle: "சிறந்த 30 RBI வங்கிகளில் சிறந்த நிலையான வைப்புத்தொகை திட்டமிடல்",
+    appSubtitle: "சிறந்த 44 RBI வங்கிகளில் சிறந்த நிலையான வைப்புத்தொகை திட்டமிடல்",
     modalSubtitle: "எளிய மற்றும் பாதுகாப்பான FD திட்டமிடல்",
     lblSelectLang: "🌐 மொழி (Language)",
     btnDisclaimer: "⚖️ பொறுப்புத் துறப்பு",
@@ -908,8 +908,8 @@ const TRANSLATIONS = {
     note3Label: "3. தக்கவைக்கப்பட்டவை ({count}):",
     note3Desc: "முதிர்வு வரை மாற்றாதவை — அபராதம் அல்லது ₹1,500-க்கு குறைவான லாபம், லாக்கர்/பத்திரம் ஆகியவை பாதுகாக்கப்பட்டன.",
     note4Label: "4. DICGC ₹5 லட்சம் வரம்பு:",
-    note4Desc: "சிறந்த 30 RBI வங்கிகளிலும் ஒரு கணக்கு உரிமைக்கு ₹5,00,000 வரை மட்டுமே பிரித்து வைக்கப்படுகிறது.",
-    repFooterSource: "FD மேம்படுத்தல் திட்டம் — {category} பட்டியல் | ஆதாரம்: RBI டாப்-30 வங்கி பட்டியல்",
+    note4Desc: "சிறந்த 44 RBI வங்கிகளிலும் ஒரு கணக்கு உரிமைக்கு ₹5,00,000 வரை மட்டுமே பிரித்து வைக்கப்படுகிறது.",
+    repFooterSource: "FD மேம்படுத்தல் திட்டம் — {category} பட்டியல் | ஆதாரம்: RBI டாப்-44 வங்கி பட்டியல்",
     repPageOf: "பக்கம் {current} / {total}",
     justMatured: "{matDate} அன்று முதிர்ந்தது ({days} நாட்கள் கடந்தன), 0% அபராதம். {amt} தொகையை சிறந்த RBI வங்கிகளில் முதலீடு செய்வதால் +{gain} கூடுதல் லாபமும் {safety} கிடைக்கும்.",
     justSafetyFull: "₹5 லட்சம் வரம்பிற்குள் 100% DICGC பாதுகாப்பும்",
@@ -926,7 +926,7 @@ const TRANSLATIONS = {
   },
   te: {
     appTitle: "FD ఆప్టిమైజేషన్ ప్రోగ్రామ్",
-    appSubtitle: "టాప్ 30 RBI బ్యాంకులలో స్మార్ట్ ఫిక్స్‌డ్ డిపాజిట్ ప్లానర్",
+    appSubtitle: "టాప్ 44 RBI బ్యాంకులలో స్మార్ట్ ఫిక్స్‌డ్ డిపాజిట్ ప్లానర్",
     modalSubtitle: "సరళమైన మరియు సురక్షితమైన FD ప్రణాళిక",
     lblSelectLang: "🌐 భాష (Language)",
     btnDisclaimer: "⚖️ నిరాకరణ",
@@ -1125,8 +1125,8 @@ const TRANSLATIONS = {
     note3Label: "3. కొనసాగించినవి ({count}):",
     note3Desc: "నష్టం లేదా ₹1,500 కంటే తక్కువ లాభం ఉన్న FDలు మరియు లాకర్/బాండ్లు అలాగే ఉంచబడ్డాయి.",
     note4Label: "4. DICGC ₹5 లక్షల పరిమితి:",
-    note4Desc: "టాప్ 30 RBI బ్యాంకులలో ఒక్కో ఖాతా రకానికి ₹5,00,000 లోపు మాత్రమే కేటాయించబడింది.",
-    repFooterSource: "FD ఆప్టిమైజేషన్ ప్రోగ్రామ్ — {category} చెక్‌లిస్ట్ | మూలం: RBI టాప్-30 బ్యాంకుల జాబితా",
+    note4Desc: "టాప్ 44 RBI బ్యాంకులలో ఒక్కో ఖాతా రకానికి ₹5,00,000 లోపు మాత్రమే కేటాయించబడింది.",
+    repFooterSource: "FD ఆప్టిమైజేషన్ ప్రోగ్రామ్ — {category} చెక్‌లిస్ట్ | మూలం: RBI టాప్-44 బ్యాంకుల జాబితా",
     repPageOf: "పేజీ {current} / {total}",
     justMatured: "{matDate}న మెచ్యూర్ అయింది ({days} రోజులు దాటాయి), 0% జరిమానా. {amt}ను టాప్ RBI బ్యాంకుల్లో పెడితే +{gain} అదనపు లాభం మరియు {safety}.",
     justSafetyFull: "₹5 లక్షల పరిమితిలోపు 100% DICGC భద్రత",
@@ -1143,7 +1143,7 @@ const TRANSLATIONS = {
   },
   kn: {
     appTitle: "FD ಆಪ್ಟಿಮೈಸೇಶನ್ ಪ್ರೋಗ್ರಾಂ",
-    appSubtitle: "ಟಾಪ್ 30 RBI ಬ್ಯಾಂಕ್‌ಗಳಲ್ಲಿ ಸ್ಮಾರ್ಟ್ ಫಿಕ್ಸೆಡ್ ಡೆಪಾಸಿಟ್ ಪ್ಲಾನರ್",
+    appSubtitle: "ಟಾಪ್ 44 RBI ಬ್ಯಾಂಕ್‌ಗಳಲ್ಲಿ ಸ್ಮಾರ್ಟ್ ಫಿಕ್ಸೆಡ್ ಡೆಪಾಸಿಟ್ ಪ್ಲಾನರ್",
     modalSubtitle: "ಸರಳ ಮತ್ತು ಸುರಕ್ಷಿತ FD ಯೋಜನೆ",
     lblSelectLang: "🌐 ಭಾಷೆ (Language)",
     btnDisclaimer: "⚖️ ಹಕ್ಕುತ್ಯಾಗ",
@@ -1342,8 +1342,8 @@ const TRANSLATIONS = {
     note3Label: "3. ಉಳಿಸಿಕೊಂಡವು ({count}):",
     note3Desc: "ನಷ್ಟ ಅಥವಾ ₹1,500 ಕ್ಕಿಂತ ಕಡಿಮೆ ಲಾಭದ FDಗಳು ಮತ್ತು ಲಾಕರ್/ಬಾಂಡ್‌ಗಳನ್ನು ಉಳಿಸಲಾಗಿದೆ.",
     note4Label: "4. DICGC ₹5 ಲಕ್ಷ ಮಿತಿ:",
-    note4Desc: "ಟಾಪ್ 30 RBI ಬ್ಯಾಂಕುಗಳಲ್ಲಿ ಪ್ರತಿ ಖಾತೆಗೆ ₹5,00,000 ಮಿತಿ ಪಾಲಿಸಲಾಗಿದೆ.",
-    repFooterSource: "FD ಆಪ್ಟಿಮೈಸೇಶನ್ ಪ್ರೋಗ್ರಾಂ — {category} ಚೆಕ್‌ಲಿಸ್ಟ್ | ಮೂಲ: RBI ಟಾಪ್-30 ಬ್ಯಾಂಕ್ ಪಟ್ಟಿ",
+    note4Desc: "ಟಾಪ್ 44 RBI ಬ್ಯಾಂಕುಗಳಲ್ಲಿ ಪ್ರತಿ ಖಾತೆಗೆ ₹5,00,000 ಮಿತಿ ಪಾಲಿಸಲಾಗಿದೆ.",
+    repFooterSource: "FD ಆಪ್ಟಿಮೈಸೇಶನ್ ಪ್ರೋಗ್ರಾಂ — {category} ಚೆಕ್‌ಲಿಸ್ಟ್ | ಮೂಲ: RBI ಟಾಪ್-44 ಬ್ಯಾಂಕ್ ಪಟ್ಟಿ",
     repPageOf: "ಪುಟ {current} / {total}",
     justMatured: "{matDate} ರಂದು ಮುಕ್ತಾಯವಾಗಿದೆ ({days} ದಿನ ಮೀರಿದೆ), 0% ದಂಡ. {amt} ಮರುಹೂಡಿಕೆಯಿಂದ +{gain} ಹೆಚ್ಚುವರಿ ಲಾಭ ಹಾಗೂ {safety}.",
     justSafetyFull: "₹5 ಲಕ್ಷ ಮಿತಿಯೊಳಗೆ 100% DICGC ಸುರಕ್ಷತೆ",
@@ -1360,7 +1360,7 @@ const TRANSLATIONS = {
   },
   mr: {
     appTitle: "एफडी ऑप्टिमायझेशन प्रोग्राम",
-    appSubtitle: "शीर्ष 30 आरबीआय बँकांमध्ये स्मार्ट फिक्स्ड डिपॉझिट प्लॅनर",
+    appSubtitle: "शीर्ष 44 आरबीआय बँकांमध्ये स्मार्ट फिक्स्ड डिपॉझिट प्लॅनर",
     modalSubtitle: "सोपे आणि सुरक्षित एफडी नियोजन",
     lblSelectLang: "🌐 भाषा निवडा",
     btnDisclaimer: "⚖️ अस्वीकरण",
@@ -1559,8 +1559,8 @@ const TRANSLATIONS = {
     note3Label: "3. कायम ठेवलेल्या ({count}):",
     note3Desc: "मुदतपूर्व तोडल्यास तोटा किंवा ₹1,500 पेक्षा कमी नफा असलेल्या FD आणि लॉकर/बाँड कायम ठेवले आहेत.",
     note4Label: "4. DICGC ₹5 लाख मर्यादा:",
-    note4Desc: "शीर्ष 30 RBI बँकांमध्ये प्रति खाते प्रकारासाठी ₹5,00,000 मर्यादा पाळली आहे.",
-    repFooterSource: "एफडी ऑप्टिमायझेशन प्रोग्राम — {category} यादी | स्रोत: RBI टॉप-30 बँक निर्देशिका",
+    note4Desc: "शीर्ष 44 RBI बँकांमध्ये प्रति खाते प्रकारासाठी ₹5,00,000 मर्यादा पाळली आहे.",
+    repFooterSource: "एफडी ऑप्टिमायझेशन प्रोग्राम — {category} यादी | स्रोत: RBI टॉप-44 बँक निर्देशिका",
     repPageOf: "पृष्ठ {current} / {total}",
     justMatured: "{matDate} रोजी मुदत पूर्ण ({days} दिवस झाले), 0% दंड. {amt} शीर्ष RBI बँकांत ठेवल्यास +{gain} अतिरिक्त नफा व {safety}.",
     justSafetyFull: "₹5 लाख मर्यादेत 100% DICGC सुरक्षा",
@@ -1577,7 +1577,7 @@ const TRANSLATIONS = {
   },
   gu: {
     appTitle: "FD ઓપ્ટિમાઇઝેશન પ્રોગ્રામ",
-    appSubtitle: "ટોચની 30 RBI બેંકોમાં સ્માર્ટ ફિક્સ્ડ ડિપોઝિટ પ્લાનર",
+    appSubtitle: "ટોચની 44 RBI બેંકોમાં સ્માર્ટ ફિક્સ્ડ ડિપોઝિટ પ્લાનર",
     modalSubtitle: "સરળ અને સુરક્ષિત FD આયોજન",
     lblSelectLang: "🌐 ભાષા પસંદ કરો",
     btnDisclaimer: "⚖️ અસ્વીકરણ",
@@ -1776,8 +1776,8 @@ const TRANSLATIONS = {
     note3Label: "3. જાળવી રાખેલ ({count}):",
     note3Desc: "નુકસાન કે ₹1,500 થી ઓછા નફાવાળી FD અને લોકર/બોન્ડ જાળવી રાખવામાં આવ્યા છે.",
     note4Label: "4. DICGC ₹5 લાખ મર્યાદા:",
-    note4Desc: "ટોચની 30 RBI બેંકોમાં પ્રતિ ખાતા પ્રકાર ₹5,00,000 મર્યાદા જાળવવામાં આવી છે.",
-    repFooterSource: "FD ઓપ્ટિમાઇઝેશન પ્રોગ્રામ — {category} ચેકલિસ્ટ | સ્ત્રોત: RBI ટોપ-30 બેંક યાદી",
+    note4Desc: "ટોચની 44 RBI બેંકોમાં પ્રતિ ખાતા પ્રકાર ₹5,00,000 મર્યાદા જાળવવામાં આવી છે.",
+    repFooterSource: "FD ઓપ્ટિમાઇઝેશન પ્રોગ્રામ — {category} ચેકલિસ્ટ | સ્ત્રોત: RBI ટોપ-44 બેંક યાદી",
     repPageOf: "પાનું {current} / {total}",
     justMatured: "{matDate} ના રોજ પાકી ({days} દિવસ થયા), 0% દંડ. {amt} નું પુનઃરોકાણ કરવાથી +{gain} વધુ નફો અને {safety}.",
     justSafetyFull: "₹5 લાખ મર્યાદામાં 100% DICGC સુરક્ષા",
@@ -2011,7 +2011,7 @@ const TRANSLATIONS = {
   },
   pa: {
     appTitle: "FD ਓਪਟੀਮਾਈਜ਼ੇਸ਼ਨ ਪ੍ਰੋਗਰਾਮ",
-    appSubtitle: "ਚੋਟੀ ਦੇ 30 RBI ਬੈਂਕਾਂ ਵਿੱਚ ਸਮਾਰਟ ਫਿਕਸਡ ਡਿਪਾਜ਼ਿਟ ਪਲਾਨਰ",
+    appSubtitle: "ਚੋਟੀ ਦੇ 44 RBI ਬੈਂਕਾਂ ਵਿੱਚ ਸਮਾਰਟ ਫਿਕਸਡ ਡਿਪਾਜ਼ਿਟ ਪਲਾਨਰ",
     modalSubtitle: "ਆਸਾਨ ਅਤੇ ਸੁਰੱਖਿਅਤ FD ਯੋਜਨਾ",
     lblSelectLang: "🌐 ਭਾਸ਼ਾ ਚੁਣੋ",
     btnDisclaimer: "⚖️ ਬੇਦਾਅਵਾ",
@@ -2210,8 +2210,8 @@ const TRANSLATIONS = {
     note3Label: "3. ਰੱਖੀਆਂ ਗਈਆਂ ({count}):",
     note3Desc: "ਘਾਟੇ ਜਾਂ ₹1,500 ਤੋਂ ਘੱਟ ਲਾਭ ਵਾਲੀਆਂ FD ਅਤੇ ਲਾਕਰ/ਬਾਂਡ ਸੁਰੱਖਿਅਤ ਹਨ।",
     note4Label: "4. DICGC ₹5 ਲੱਖ ਸੀਮਾ:",
-    note4Desc: "ਚੋਟੀ ਦੇ 30 RBI ਬੈਂਕਾਂ ਵਿੱਚ ਪ੍ਰਤੀ ਖਾਤਾ ₹5,00,000 ਸੀਮਾ ਲਾਗੂ ਹੈ।",
-    repFooterSource: "FD ਓਪਟੀਮਾਈਜ਼ੇਸ਼ਨ ਪ੍ਰੋਗਰਾਮ — {category} ਚੈੱਕਲਿਸਟ | ਸਰੋਤ: RBI ਟੌਪ-30 ਬੈਂਕ ਸੂਚੀ",
+    note4Desc: "ਚੋਟੀ ਦੇ 44 RBI ਬੈਂਕਾਂ ਵਿੱਚ ਪ੍ਰਤੀ ਖਾਤਾ ₹5,00,000 ਸੀਮਾ ਲਾਗੂ ਹੈ।",
+    repFooterSource: "FD ਓਪਟੀਮਾਈਜ਼ੇਸ਼ਨ ਪ੍ਰੋਗਰਾਮ — {category} ਚੈੱਕਲਿਸਟ | ਸਰੋਤ: RBI ਟੌਪ-44 ਬੈਂਕ ਸੂਚੀ",
     repPageOf: "ਪੰਨਾ {current} / {total}",
     justMatured: "{matDate} ਨੂੰ ਮਿਆਦ ਪੂਰੀ ({days} ਦਿਨ ਹੋਏ), 0% ਜੁਰਮਾਨਾ। {amt} ਲਗਾਉਣ ਨਾਲ +{gain} ਵਾਧੂ ਲਾਭ ਅਤੇ {safety}।",
     justSafetyFull: "₹5 ਲੱਖ ਸੀਮਾ ਅੰਦਰ 100% DICGC ਸੁਰੱਖਿਆ",
@@ -2428,7 +2428,7 @@ const TRANSLATIONS = {
     note3Desc: "କ୍ଷତି କିମ୍ବା ₹୧,୫୦୦ରୁ କମ୍ ଲାଭ FD ଓ ଲକର/ବଣ୍ଡ ରଖାଯାଇଛି।",
     note4Label: "4. DICGC ₹୫ ଲକ୍ଷ ସୀମା:",
     note4Desc: "୩୦ଟି ଶ୍ରେଷ୍ଠ RBI ବ୍ୟାଙ୍କରେ ପ୍ରତି ଆକାଉଣ୍ଟ ₹୫,୦୦,୦୦୦ ସୀମା ରଖାଯାଇଛି।",
-    repFooterSource: "FD ଅପ୍ଟିମାଇଜେସନ୍ ପ୍ରୋଗ୍ରାମ୍ — {category} ତାଲିକା | ଉତ୍ସ: RBI ଟପ୍-30 ବ୍ୟାଙ୍କ ସୂଚୀ",
+    repFooterSource: "FD ଅପ୍ଟିମାଇଜେସନ୍ ପ୍ରୋଗ୍ରାମ୍ — {category} ତାଲିକା | ଉତ୍ସ: RBI ଟପ୍-44 ବ୍ୟାଙ୍କ ସୂଚୀ",
     repPageOf: "ପୃଷ୍ଠା {current} / {total}",
     justMatured: "{matDate}ରେ ସମାପ୍ତ ({days} ଦିନ ବିତିଲା), 0% ଜରିମାନା। {amt} ନିବେଶରେ +{gain} ଅତିରିକ୍ତ ଲାଭ ଓ {safety}।",
     justSafetyFull: "₹୫ ଲକ୍ଷ ସୀମାରେ ୧୦୦% DICGC ସୁରକ୍ଷା",
@@ -2589,11 +2589,11 @@ function getCategorizedBanksFromSource(source) {
   }).filter(group => group.banks.length > 0);
 }
 
-// Top-30 categorized banks (10 Small Finance, 10 Private Sector, 10 Public Sector) for splitting logic
+// All 44 categorized RBI-scheduled banks (11 Small Finance, 21 Private Sector, 12 Public Sector)
 function getCategorizedLiveBanks() {
-  const source = (typeof RBI_BANKS !== "undefined" && Array.isArray(RBI_BANKS) && RBI_BANKS.length > 0)
-    ? RBI_BANKS
-    : RBI_30_BANKS_FALLBACK;
+  const source = (typeof RBI_ALL_BANKS !== "undefined" && Array.isArray(RBI_ALL_BANKS) && RBI_ALL_BANKS.length > 0)
+    ? RBI_ALL_BANKS
+    : ((typeof RBI_BANKS !== "undefined" && Array.isArray(RBI_BANKS) && RBI_BANKS.length > 0) ? RBI_BANKS : RBI_30_BANKS_FALLBACK);
   return getCategorizedBanksFromSource(source);
 }
 
@@ -2910,9 +2910,9 @@ function getBankCrisilRating(bankName) {
 }
 
 function getRankedTargetBanks(fdType = state.fdType) {
-  const sourceList = (typeof RBI_BANKS !== "undefined" && Array.isArray(RBI_BANKS) && RBI_BANKS.length > 0)
-    ? RBI_BANKS
-    : [];
+  const sourceList = (typeof RBI_ALL_BANKS !== "undefined" && Array.isArray(RBI_ALL_BANKS) && RBI_ALL_BANKS.length > 0)
+    ? RBI_ALL_BANKS
+    : ((typeof RBI_BANKS !== "undefined" && Array.isArray(RBI_BANKS) && RBI_BANKS.length > 0) ? RBI_BANKS : []);
 
   if (sourceList.length === 0) {
     return [
@@ -3450,7 +3450,9 @@ function renderBankRatesDirectoryTable() {
   const sortEl = document.getElementById("bankRatesSortSelect");
   if (!bodyEl) return;
 
-  const sourceList = (typeof RBI_BANKS !== "undefined" && Array.isArray(RBI_BANKS)) ? RBI_BANKS : [];
+  const sourceList = (typeof RBI_ALL_BANKS !== "undefined" && Array.isArray(RBI_ALL_BANKS) && RBI_ALL_BANKS.length > 0)
+    ? RBI_ALL_BANKS
+    : ((typeof RBI_BANKS !== "undefined" && Array.isArray(RBI_BANKS)) ? RBI_BANKS : []);
   const enriched = sourceList.map(b => {
     const ver = formatBankSyncTimestampIst(b.last_verified);
     return { bank: b, ver };
