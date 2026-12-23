@@ -3564,10 +3564,10 @@ function renderBankRatesDirectoryTable() {
       ? `<span class="br-source-badge is-aggregator" title="${escapeHtml(srcTitle)}">! Taken from Aggregator: ${escapeHtml(providerName)}${aggDateLabel ? ` • ${escapeHtml(aggDateLabel)}` : ""}</span>`
       : "";
     const aggMatchesSync = Boolean(isAggregator && aggDateLabel && aggDateLabel === ver.dateOnly);
-    const primaryDateText = (isAggregator && aggDateLabel && !aggMatchesSync) ? aggDateLabel : ver.dateOnly;
+    const primaryDateText = ver.dateOnly;
     const subDateText = isAggregator
       ? (aggDateLabel && !aggMatchesSync
-          ? `${providerName} updated${ver.dateOnly !== "—" ? ` • Sync ${ver.dateOnly}` : ""}`
+          ? `${providerName} updated ${aggDateLabel}`
           : `${providerName} • ${ver.fullIst.replace(ver.dateOnly + ", ", "")}`)
       : ver.fullIst.replace(ver.dateOnly + ", ", "");
 
@@ -3623,7 +3623,7 @@ function renderBankRatesDirectoryTable() {
         <td>${escapeHtml(cleanUiDashText(bank.tenure || "—"))}</td>
         <td>${escapeHtml(bank.penalty || "—")}</td>
         <td class="br-updated-cell">
-          <span class="${isNewest && (!isAggregator || aggMatchesSync) ? "br-updated-pill" : (isAggregator && !aggMatchesSync ? "br-source-badge is-aggregator" : "")}">${escapeHtml(primaryDateText)}</span>
+          <span class="${isNewest ? "br-updated-pill" : ""}">${escapeHtml(primaryDateText)}</span>
           <div class="br-updated-date-sub">${escapeHtml(subDateText)}</div>
         </td>
       </tr>
