@@ -3275,6 +3275,77 @@ table.rep-crisil-table td.crisil-col-rating {
   border-bottom: 1.5px solid #BFDBFE;
 }
 
+.br-expand-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-right: 6px;
+  padding: 0;
+  border: 1px solid #94A3B8;
+  border-radius: 4px;
+  background: #F8FAFC;
+  color: #0F172A;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+
+.br-expand-btn:hover {
+  background: #E2E8F0;
+  border-color: #475569;
+}
+
+.br-slab-detail-row td {
+  background: #F8FAFC;
+  padding: 8px 14px 12px 38px !important;
+  border-bottom: 1px solid #CBD5E1;
+}
+
+.br-slab-wrap {
+  border: 1px solid #CBD5E1;
+  border-radius: 6px;
+  background: #FFFFFF;
+  overflow: hidden;
+  max-width: 680px;
+}
+
+.br-slab-header {
+  padding: 6px 10px;
+  background: #F1F5F9;
+  border-bottom: 1px solid #CBD5E1;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #1E3A8A;
+}
+
+.br-slab-subtable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.br-slab-subtable th,
+.br-slab-subtable td {
+  padding: 5px 10px;
+  border-bottom: 1px solid #E2E8F0;
+}
+
+.br-slab-subtable th {
+  background: #F8FAFC;
+  color: #475569;
+  font-weight: 700;
+  text-align: left;
+}
+
+.br-slab-subtable tr:last-child td {
+  border-bottom: none;
+}
+
 .selected-bank-item {
   display: flex;
   align-items: center;

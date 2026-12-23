@@ -439,11 +439,11 @@ const RBI_BANKS = [
         "penalty": "1.00%",
         "penalty_url": "https://www.equitasbank.com/terms-conditions",
         "conditions": "IF premature closure -> 1.00% penalty below applicable card rate for tenure run; IF closed < 7 days -> no interest.",
-        "senior_rate": 0.084,
-        "general_rate": 0.079,
+        "senior_rate": 0.0875,
+        "general_rate": 0.0825,
         "nro_rate": 0.0825,
         "nri_rate": 0.0825,
-        "tenure": "888 days",
+        "tenure": "36 months 1 day (Maxima FD)",
         "tenure_url": "https://equitas.bank.in/personal-banking/save/fixed-deposits/fixed-deposit/",
         "last_verified": "2026-12-23T00:27:02.083Z",
         "performance_verified": "2026-12-15T06:35:00.000Z",
@@ -580,6 +580,13 @@ const RBI_BANKS = [
                 "label": "36 Months",
                 "generalRate": 0.0775,
                 "seniorRate": 0.0825
+            },
+            {
+                "minDays": 1096,
+                "maxDays": 1096,
+                "label": "36 months 1 day (Maxima FD)",
+                "generalRate": 0.0825,
+                "seniorRate": 0.0875
             }
         ],
         "rate_hash": "f9c0cfd1f877b480",
@@ -4714,11 +4721,11 @@ const RBI_ALL_BANKS = [
         "penalty": "1.00%",
         "penalty_url": "https://www.equitasbank.com/terms-conditions",
         "conditions": "IF premature closure -> 1.00% penalty below applicable card rate for tenure run; IF closed < 7 days -> no interest.",
-        "senior_rate": 0.084,
-        "general_rate": 0.079,
+        "senior_rate": 0.0875,
+        "general_rate": 0.0825,
         "nro_rate": 0.0825,
         "nri_rate": 0.0825,
-        "tenure": "888 days",
+        "tenure": "36 months 1 day (Maxima FD)",
         "tenure_url": "https://equitas.bank.in/personal-banking/save/fixed-deposits/fixed-deposit/",
         "last_verified": "2026-12-23T00:27:02.083Z",
         "performance_verified": "2026-12-15T06:35:00.000Z",
@@ -4855,6 +4862,13 @@ const RBI_ALL_BANKS = [
                 "label": "36 Months",
                 "generalRate": 0.0775,
                 "seniorRate": 0.0825
+            },
+            {
+                "minDays": 1096,
+                "maxDays": 1096,
+                "label": "36 months 1 day (Maxima FD)",
+                "generalRate": 0.0825,
+                "seniorRate": 0.0875
             }
         ],
         "rate_hash": "f9c0cfd1f877b480",

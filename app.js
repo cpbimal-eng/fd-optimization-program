@@ -3562,11 +3562,49 @@ function renderBankRatesDirectoryTable() {
           ? `${providerName} updated${ver.dateOnly !== "—" ? ` • Sync ${ver.dateOnly}` : ""}`
           : `${providerName} • ${ver.fullIst.replace(ver.dateOnly + ", ", "")}`)
       : ver.fullIst.replace(ver.dateOnly + ", ", "");
+
+    const rawSlabs = Array.isArray(bank.tenure_slabs) ? bank.tenure_slabs.slice() : [];
+    rawSlabs.sort((a, b) => (Number(a.minDays) || 0) - (Number(b.minDays) || 0));
+    const hasSlabs = rawSlabs.length > 0;
+    const slabRowId = `br-slabs-${idx}`;
+    const expandBtnHtml = hasSlabs
+      ? `<button type="button" class="br-expand-btn" aria-expanded="false" aria-controls="${slabRowId}" title="Show all ${rawSlabs.length} tenure slabs" onclick="toggleBankSlabRow('${slabRowId}', this)">+</button>`
+      : "";
+    const slabDetailHtml = hasSlabs
+      ? `
+        <tr class="br-slab-detail-row" id="${slabRowId}" style="display: none;">
+          <td colspan="10">
+            <div class="br-slab-wrap">
+              <div class="br-slab-header">All Tenure Slabs — ${escapeHtml(bank.name || "")} (${rawSlabs.length} slabs)</div>
+              <table class="br-slab-subtable">
+                <thead>
+                  <tr>
+                    <th>Tenure Slab</th>
+                    <th style="text-align: right;">General %</th>
+                    <th style="text-align: right;">Senior Citizen %</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${rawSlabs.map(s => `
+                    <tr>
+                      <td>${escapeHtml(cleanUiDashText(s.label || `${s.minDays}–${s.maxDays} days`))}</td>
+                      <td style="text-align: right;">${fmtPct(s.generalRate)}</td>
+                      <td style="text-align: right; font-weight: 700; color: #0F766E;">${fmtPct(s.seniorRate)}</td>
+                    </tr>
+                  `).join("")}
+                </tbody>
+              </table>
+            </div>
+          </td>
+        </tr>
+      `
+      : "";
+
     return catRowHtml + `
       <tr>
         <td style="text-align: center; font-weight: 700; color: #475569;">${idx + 1}</td>
         <td>
-          <div class="br-bank-name">${escapeHtml(bank.name || "—")}${rateLinkHtml}</div>
+          <div class="br-bank-name">${expandBtnHtml}${escapeHtml(bank.name || "—")}${rateLinkHtml}</div>
           <div class="br-bank-meta-row"><span class="br-bank-cat">${escapeHtml(bank.category || "Commercial Bank")}</span>${sourceBadgeHtml}</div>
         </td>
         <td style="font-weight: 700; color: #1E3A8A; white-space: nowrap;">${escapeHtml(bank.crisil_rating || "—")}</td>
@@ -3581,12 +3619,24 @@ function renderBankRatesDirectoryTable() {
           <div class="br-updated-date-sub">${escapeHtml(subDateText)}</div>
         </td>
       </tr>
-    `;
+    ` + slabDetailHtml;
   }).join("");
   if (typeof requestAnimationFrame === "function") {
     requestAnimationFrame(adjustLaptopBankRatesSevenRows);
   }
 }
+
+window.toggleBankSlabRow = function(rowId, btn) {
+  const row = document.getElementById(rowId);
+  if (!row) return;
+  const isOpen = row.style.display !== "none";
+  row.style.display = isOpen ? "none" : "table-row";
+  if (btn) {
+    btn.textContent = isOpen ? "+" : "−";
+    btn.setAttribute("aria-expanded", String(!isOpen));
+    btn.title = isOpen ? "Show all tenure slabs" : "Hide tenure slabs";
+  }
+};
 
 function extractNamedJsonArray(sourceText, varName) {
   const marker = `const ${varName} =`;

@@ -701,6 +701,66 @@ function pickPeakSlabs(slabs) {
   return { peakSeniorSlab, peakGeneralSlab, cleanSlabs: valid };
 }
 
+function flagBankForReview(bank, summary, reason) {
+  if (!bank || !reason) return;
+  bank._flaggedForReview = reason;
+  if (summary) summary.flaggedReason = reason;
+}
+
+function safeApplyBankSlabs(bank, candidateRawSlabs, summary = null, options = {}) {
+  if (!bank || !Array.isArray(candidateRawSlabs) || candidateRawSlabs.length === 0) {
+    return { applied: false, reason: "empty_candidate" };
+  }
+  const candidate = sanitizeTenureSlabs(candidateRawSlabs);
+  if (candidate.length < 3) {
+    return { applied: false, reason: "too_few_slabs" };
+  }
+  const existing = sanitizeTenureSlabs(bank.tenure_slabs || []);
+  const candPeak = pickPeakSlabs(candidate);
+  const candSenior = candPeak.peakSeniorSlab ? candPeak.peakSeniorSlab.seniorRate : null;
+  const candGeneral = candPeak.peakGeneralSlab ? candPeak.peakGeneralSlab.generalRate : null;
+  const hasVerifiedPdfNote = /verified\s+w\.e\.f\..*\bpdf\b/i.test(String(bank.notes || ""));
+  const existingComplete = hasCompleteTenureCoverage(existing);
+  const candComplete = hasCompleteTenureCoverage(candidate);
+
+  // Guard 1: Never overwrite a verified official PDF peak with a lower-rate slab list
+  if (hasVerifiedPdfNote && isValidRate(bank.senior_rate) && typeof candSenior === "number" && candSenior < bank.senior_rate - 0.0001) {
+    flagBankForReview(bank, summary, `Blocked downgrade of verified PDF peak (${(bank.senior_rate * 100).toFixed(2)}% -> ${(candSenior * 100).toFixed(2)}%)`);
+    return { applied: false, reason: "pdf_peak_protected" };
+  }
+
+  // Guard 2: Never replace complete tenure coverage with incomplete coverage
+  if (existingComplete && !candComplete) {
+    flagBankForReview(bank, summary, `Blocked partial slab overwrite (${existing.length} complete -> ${candidate.length} incomplete slabs)`);
+    return { applied: false, reason: "incomplete_coverage" };
+  }
+
+  // Guard 3: Never drastically shrink an existing slab table
+  if (existing.length >= 6 && candidate.length < Math.max(3, existing.length - 3)) {
+    flagBankForReview(bank, summary, `Blocked shrinking slab table (${existing.length} -> ${candidate.length} slabs)`);
+    return { applied: false, reason: "slab_count_shrunk" };
+  }
+
+  // Guard 4: Anti-regression hold on sudden >= 0.15% senior_rate drop or lost senior spread
+  if (!options.allowRateDrop && isValidRate(bank.senior_rate) && typeof candSenior === "number") {
+    if (candSenior < bank.senior_rate - 0.0015) {
+      flagBankForReview(bank, summary, `Quarantined senior_rate drop >= 0.15% (${(bank.senior_rate * 100).toFixed(2)}% -> ${(candSenior * 100).toFixed(2)}%)`);
+      return { applied: false, reason: "senior_drop_quarantined" };
+    }
+    if (isValidRate(bank.general_rate) && bank.senior_rate > bank.general_rate + 0.001 && typeof candGeneral === "number" && candSenior <= candGeneral + 0.0001) {
+      flagBankForReview(bank, summary, `Quarantined missing senior spread (${(candSenior * 100).toFixed(2)}% == ${(candGeneral * 100).toFixed(2)}%)`);
+      return { applied: false, reason: "senior_spread_lost" };
+    }
+  }
+
+  bank.tenure_slabs = candidate;
+  bank._slabsVerifiedThisRun = true;
+  if (options.syncRates !== false) {
+    reconcileBankPeakFromSlabs(bank, summary, { forceSyncRates: Boolean(options.forceSyncRates) });
+  }
+  return { applied: true, reason: "ok" };
+}
+
 function reconcileBankPeakFromSlabs(bank, summary = null, options = {}) {
   if (!bank || typeof bank !== "object") return false;
   let changed = false;
@@ -731,21 +791,28 @@ function reconcileBankPeakFromSlabs(bank, summary = null, options = {}) {
   if (canSyncFromSlabs) {
     const nextSenior = Number(peakSeniorSlab.seniorRate.toFixed(4));
     const nextGeneral = Number(peakGeneralSlab.generalRate.toFixed(4));
-    if (nextSenior !== bank.senior_rate || nextGeneral !== bank.general_rate) {
-      bank.senior_rate = nextSenior;
-      bank.general_rate = nextGeneral;
+    const hasVerifiedPdfNote = /verified\s+w\.e\.f\..*\bpdf\b/i.test(String(bank.notes || ""));
+    const blockedByPdf = hasVerifiedPdfNote && isValidRate(bank.senior_rate) && nextSenior < bank.senior_rate - 0.0001;
+    if (!blockedByPdf) {
+      if (nextSenior !== bank.senior_rate || nextGeneral !== bank.general_rate) {
+        bank.senior_rate = nextSenior;
+        bank.general_rate = nextGeneral;
+        changed = true;
+      }
+      if (peakSeniorSlab.label && peakSeniorSlab.label !== bank.tenure) {
+        bank.tenure = peakSeniorSlab.label;
+        changed = true;
+      }
+    }
+  }
+  // Always keep NRO & NRI rates <= General rate
+  if (isValidRate(bank.general_rate)) {
+    if (!isValidRate(bank.nro_rate) || bank.nro_rate > bank.general_rate + 0.0001) {
+      bank.nro_rate = Number(bank.general_rate.toFixed(4));
       changed = true;
     }
-    if (peakSeniorSlab.label && peakSeniorSlab.label !== bank.tenure) {
-      bank.tenure = peakSeniorSlab.label;
-      changed = true;
-    }
-    if (!isValidRate(bank.nro_rate) || bank.nro_rate > bank.senior_rate + 0.0001) {
-      bank.nro_rate = bank.general_rate;
-      changed = true;
-    }
-    if (!isValidRate(bank.nri_rate) || bank.nri_rate > bank.senior_rate + 0.0001) {
-      bank.nri_rate = bank.general_rate;
+    if (!isValidRate(bank.nri_rate) || bank.nri_rate > bank.general_rate + 0.0001) {
+      bank.nri_rate = Number(bank.general_rate.toFixed(4));
       changed = true;
     }
   }
@@ -772,9 +839,7 @@ function verifyDirectDeterministic(bank, rateText, nowIso, summary, methodPrefix
     }
   }
   if (slabs.length >= 3) {
-    bank.tenure_slabs = slabs;
-    bank._slabsVerifiedThisRun = true;
-    reconcileBankPeakFromSlabs(bank, summary, { forceSyncRates: true });
+    safeApplyBankSlabs(bank, slabs, summary, { forceSyncRates: true });
   }
   if (isValidRate(bank.senior_rate) && isValidRate(bank.general_rate) && bank.senior_rate < bank.general_rate) {
     bank.senior_rate = Number(Math.min(0.10, bank.general_rate + 0.005).toFixed(4));
@@ -955,7 +1020,7 @@ function applyParsedData(bank, parsedInput, summary) {
       spread
     );
     if (cleanedSlabs.length >= 3) {
-      bank.tenure_slabs = cleanedSlabs;
+      safeApplyBankSlabs(bank, cleanedSlabs, summary, { syncRates: true });
     }
   }
   applyPerformanceData(bank, parsed, summary, new Date().toISOString());
@@ -1048,8 +1113,7 @@ async function processDirectAndBrowser(bank, nowIso, apiKey) {
     }
     const parsedSlabs = extractTenureSlabsFromHtmlOrText(ratePage.rawHtml || ratePage.text, bank);
     if (parsedSlabs.length >= 3) {
-      bank.tenure_slabs = parsedSlabs;
-      bank._slabsVerifiedThisRun = true;
+      safeApplyBankSlabs(bank, parsedSlabs, null, { syncRates: false });
     }
   }
 
@@ -1430,9 +1494,7 @@ async function main() {
                 const baseSlabs = b._slabsVerifiedThisRun ? (b.tenure_slabs || []) : [];
                 const merged = sanitizeTenureSlabs(mergeSlabList([...baseSlabs, ...live.slabs]));
                 if (hasCompleteTenureCoverage(merged) || merged.length >= 3) {
-                  b.tenure_slabs = merged;
-                  b._slabsVerifiedThisRun = true;
-                  reconcileBankPeakFromSlabs(b, null, { forceSyncRates: true });
+                  safeApplyBankSlabs(b, merged, null, { forceSyncRates: true });
                 }
               }
             } catch {
@@ -1778,6 +1840,15 @@ async function main() {
     text: emailBody
   });
 
+  const flaggedForReview = results
+    .filter(r => r.bankRef && r.bankRef._flaggedForReview)
+    .map(r => ({
+      name: r.name,
+      category: r.bankRef ? r.bankRef.category : "",
+      reason: r.bankRef._flaggedForReview
+    }));
+  banks.forEach(b => { delete b._flaggedForReview; });
+
   try {
     fs.writeFileSync(
       SYNC_REPORT_PATH,
@@ -1791,6 +1862,7 @@ async function main() {
         all30Successful,
         enteredTop30,
         exitedTop30,
+        flaggedForReview,
         rbiRegistry: {
           synced: registry.rbiSynced,
           addedBanks: registry.addedBanks,
