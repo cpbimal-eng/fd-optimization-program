@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-23T08:52:23.237Z",
+  "timestamp": "2026-12-23T12:39:19.895Z",
   "totalPoolBanks": 44,
   "verifiedPoolCount": 44,
   "selectedCount": 30,
@@ -13,6 +13,11 @@
   "enteredTop30": [],
   "exitedTop30": [],
   "flaggedForReview": [
+    {
+      "name": "Central Bank of India",
+      "category": "Public Sector Bank",
+      "reason": "Quarantined senior_rate drop >= 0.15% (8.40% -> 7.25%)"
+    },
     {
       "name": "Equitas Small Finance Bank",
       "category": "Small Finance Bank",
@@ -51,10 +56,10 @@
     "note": "44 active RBI banks verified"
   },
   "breakdown": {
-    "directCount": 2,
+    "directCount": 1,
     "playwrightCount": 0,
     "searchCount": 0,
-    "aggregatorCount": 12
+    "aggregatorCount": 11
   },
   "updatedCount": 0,
   "failedBanks": [],
