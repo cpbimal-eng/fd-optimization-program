@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-23T06:50:58.049Z",
+  "timestamp": "2026-12-23T08:52:23.237Z",
   "totalPoolBanks": 44,
   "verifiedPoolCount": 44,
   "selectedCount": 30,
@@ -10,12 +10,8 @@
     "Public Sector Bank": 10
   },
   "all30Successful": true,
-  "enteredTop30": [
-    "Central Bank of India"
-  ],
-  "exitedTop30": [
-    "State Bank of India"
-  ],
+  "enteredTop30": [],
+  "exitedTop30": [],
   "flaggedForReview": [
     {
       "name": "Equitas Small Finance Bank",
@@ -26,6 +22,11 @@
       "name": "IndusInd Bank",
       "category": "Private Sector Bank",
       "reason": "Blocked partial slab overwrite (48 complete -> 32 incomplete slabs)"
+    },
+    {
+      "name": "Punjab & Sind Bank",
+      "category": "Public Sector Bank",
+      "reason": "Blocked partial slab overwrite (35 complete -> 5 incomplete slabs)"
     },
     {
       "name": "ICICI Bank",
@@ -50,12 +51,12 @@
     "note": "44 active RBI banks verified"
   },
   "breakdown": {
-    "directCount": 26,
-    "playwrightCount": 4,
+    "directCount": 2,
+    "playwrightCount": 0,
     "searchCount": 0,
-    "aggregatorCount": 14
+    "aggregatorCount": 12
   },
-  "updatedCount": 6,
+  "updatedCount": 0,
   "failedBanks": [],
   "emailResult": {
     "status": "Skipped",
