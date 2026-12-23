@@ -6295,7 +6295,7 @@ function renderManualTable() {
       </td>
       <td class="td-current-fd">
         <div class="percent-input-wrap">
-          <input type="number" step="0.01" min="0" max="25" class="data-table-input manual-cell-input interest-input-field"
+          <input type="number" step="0.05" min="0" max="25" class="data-table-input manual-cell-input interest-input-field"
             data-field="interestRate"
             placeholder="e.g. 7.50"
             value="${intVal}"
