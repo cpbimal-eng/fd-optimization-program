@@ -2126,6 +2126,25 @@ body {
   padding: 4px 8px;
 }
 
+.bank-rates-modal-header .btn-close-text-modal {
+  background: #FFFFFF;
+  color: #16325C;
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.2;
+  padding: 7px 14px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.bank-rates-modal-header .btn-close-text-modal:hover {
+  background: #E2E8F0;
+  color: #0F172A;
+}
+
 /* Latest Bank FD Rates Modal */
 .bank-rates-modal-content {
   max-width: 1220px;
@@ -4356,6 +4375,11 @@ td.just-col-outcome .rep-cell-navy-bold {
     padding: 0 4px;
     flex-shrink: 0;
     line-height: 1;
+  }
+  .bank-rates-modal-header .btn-close-text-modal {
+    padding: 5px 10px;
+    font-size: 12px;
+    line-height: 1.2;
   }
   .bank-rates-modal-body {
     padding: 8px 10px;
