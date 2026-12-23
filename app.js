@@ -3066,8 +3066,13 @@ function applyJumpMatchVisual(matchEl) {
   }
   matchEl.classList.add("is-jump-match");
   bankJumpHighlightName = matchEl.dataset.bank || "";
-  const topOffset = Math.max(0, matchEl.offsetTop - 6);
-  listEl.scrollTo({ top: topOffset, behavior: "smooth" });
+  const stickyHeader = listEl.querySelector(".selected-banks-divider");
+  const stickyClearance = stickyHeader ? Math.max(36, stickyHeader.offsetHeight + 8) : 36;
+  const centeredTop = matchEl.offsetTop - Math.max(stickyClearance, (listEl.clientHeight - matchEl.offsetHeight) / 2);
+  listEl.scrollTo({ top: Math.max(0, centeredTop), behavior: "smooth" });
+  if (typeof matchEl.scrollIntoView === "function") {
+    matchEl.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+  }
 }
 
 function jumpToSelectedBankByQuery(rawQuery, cycleSameChar = false) {
