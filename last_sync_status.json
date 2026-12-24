@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-24T00:16:13.053Z",
+  "timestamp": "2026-12-24T08:57:31.374Z",
   "totalPoolBanks": 44,
   "verifiedPoolCount": 43,
   "selectedCount": 30,
@@ -10,14 +10,8 @@
     "Public Sector Bank": 10
   },
   "all30Successful": false,
-  "enteredTop30": [
-    "IDBI Bank",
-    "Tamilnad Mercantile Bank"
-  ],
-  "exitedTop30": [
-    "IndusInd Bank",
-    "City Union Bank"
-  ],
+  "enteredTop30": [],
+  "exitedTop30": [],
   "flaggedForReview": [
     {
       "name": "Bank of Baroda",
@@ -35,11 +29,6 @@
       "reason": "Blocked downgrade of verified PDF peak (8.75% -> 8.40%)"
     },
     {
-      "name": "IndusInd Bank",
-      "category": "Private Sector Bank",
-      "reason": "Blocked partial slab overwrite (48 complete -> 32 incomplete slabs)"
-    },
-    {
       "name": "Punjab & Sind Bank",
       "category": "Public Sector Bank",
       "reason": "Blocked partial slab overwrite (35 complete -> 16 incomplete slabs)"
@@ -48,6 +37,11 @@
       "name": "ICICI Bank",
       "category": "Private Sector Bank",
       "reason": "Quarantined senior_rate drop >= 0.15% (7.50% -> 6.50%)"
+    },
+    {
+      "name": "IndusInd Bank",
+      "category": "Private Sector Bank",
+      "reason": "Blocked partial slab overwrite (48 complete -> 32 incomplete slabs)"
     },
     {
       "name": "Nainital Bank",
@@ -72,12 +66,12 @@
     "note": "44 active RBI banks verified"
   },
   "breakdown": {
-    "directCount": 29,
-    "playwrightCount": 4,
+    "directCount": 0,
+    "playwrightCount": 0,
     "searchCount": 0,
     "aggregatorCount": 10
   },
-  "updatedCount": 5,
+  "updatedCount": 0,
   "failedBanks": [
     {
       "name": "AU Small Finance Bank",
