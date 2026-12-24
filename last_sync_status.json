@@ -1,17 +1,23 @@
 {
-  "timestamp": "2026-12-23T17:15:01.264Z",
+  "timestamp": "2026-12-24T00:16:13.053Z",
   "totalPoolBanks": 44,
-  "verifiedPoolCount": 44,
+  "verifiedPoolCount": 43,
   "selectedCount": 30,
-  "verifiedCount": 30,
+  "verifiedCount": 29,
   "categoryCounts": {
     "Small Finance Bank": 10,
     "Private Sector Bank": 10,
     "Public Sector Bank": 10
   },
-  "all30Successful": true,
-  "enteredTop30": [],
-  "exitedTop30": [],
+  "all30Successful": false,
+  "enteredTop30": [
+    "IDBI Bank",
+    "Tamilnad Mercantile Bank"
+  ],
+  "exitedTop30": [
+    "IndusInd Bank",
+    "City Union Bank"
+  ],
   "flaggedForReview": [
     {
       "name": "Bank of Baroda",
@@ -36,7 +42,7 @@
     {
       "name": "Punjab & Sind Bank",
       "category": "Public Sector Bank",
-      "reason": "Blocked partial slab overwrite (35 complete -> 5 incomplete slabs)"
+      "reason": "Blocked partial slab overwrite (35 complete -> 16 incomplete slabs)"
     },
     {
       "name": "ICICI Bank",
@@ -52,6 +58,11 @@
       "name": "North East Small Finance Bank",
       "category": "Small Finance Bank",
       "reason": "Quarantined senior_rate drop >= 0.15% (7.75% -> 7.25%)"
+    },
+    {
+      "name": "UCO Bank",
+      "category": "Public Sector Bank",
+      "reason": "Blocked shrinking slab table (15 -> 3 slabs)"
     }
   ],
   "rbiRegistry": {
@@ -61,13 +72,22 @@
     "note": "44 active RBI banks verified"
   },
   "breakdown": {
-    "directCount": 0,
-    "playwrightCount": 0,
+    "directCount": 29,
+    "playwrightCount": 4,
     "searchCount": 0,
-    "aggregatorCount": 11
+    "aggregatorCount": 10
   },
-  "updatedCount": 0,
-  "failedBanks": [],
+  "updatedCount": 5,
+  "failedBanks": [
+    {
+      "name": "AU Small Finance Bank",
+      "category": "Small Finance Bank",
+      "method": "Unreachable",
+      "rateStatus": "Unreachable (200)",
+      "penaltyStatus": "Unreachable (200)",
+      "aiError": "Gemini HTTP 429 (gemini-3-flash-preview): { \"error\": { \"code\": 429, \"message\": \"You exceeded your current quota, please check your plan and billing details. For m"
+    }
+  ],
   "emailResult": {
     "status": "Skipped",
     "to": "cpbimal@gmail.com",
