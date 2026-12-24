@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-24T12:45:58.992Z",
+  "timestamp": "2026-12-24T17:15:16.379Z",
   "totalPoolBanks": 44,
   "verifiedPoolCount": 43,
   "selectedCount": 30,
@@ -10,13 +10,14 @@
     "Public Sector Bank": 10
   },
   "all30Successful": false,
-  "enteredTop30": [
-    "Bandhan Bank"
-  ],
-  "exitedTop30": [
-    "Tamilnad Mercantile Bank"
-  ],
+  "enteredTop30": [],
+  "exitedTop30": [],
   "flaggedForReview": [
+    {
+      "name": "Bandhan Bank",
+      "category": "Private Sector Bank",
+      "reason": "Quarantined senior_rate drop >= 0.15% (7.95% -> 7.45%)"
+    },
     {
       "name": "Bank of Baroda",
       "category": "Public Sector Bank",
@@ -35,7 +36,12 @@
     {
       "name": "Punjab & Sind Bank",
       "category": "Public Sector Bank",
-      "reason": "Blocked partial slab overwrite (35 complete -> 5 incomplete slabs)"
+      "reason": "Blocked partial slab overwrite (35 complete -> 16 incomplete slabs)"
+    },
+    {
+      "name": "Unity Small Finance Bank",
+      "category": "Small Finance Bank",
+      "reason": "Quarantined senior_rate drop >= 0.15% (8.50% -> 7.50%)"
     },
     {
       "name": "ICICI Bank",
