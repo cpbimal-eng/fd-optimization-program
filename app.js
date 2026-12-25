@@ -3192,6 +3192,7 @@ function toggleTargetBankSelection(bankName, isSelected) {
     selectedSet.delete(cleanName);
   }
   state.selectedTargetBanks = Array.from(selectedSet).sort((a, b) => a.localeCompare(b));
+  saveCurrentUserBankPrefs();
   renderSelectedBanksDropdownList();
   updateDynamicPrompt();
   validateAllRequired();
@@ -3233,6 +3234,7 @@ function bindBankSelectionEvents() {
 
   const handleModeSwitch = (mode) => {
     state.bankSelectionMode = mode === "selected" ? "selected" : "unlimited";
+    saveCurrentUserBankPrefs();
     syncBankSelectionUi();
     if (state.bankSelectionMode === "selected") {
       setSelectedBanksDropdownOpen(true);
@@ -3243,6 +3245,7 @@ function bindBankSelectionEvents() {
 
   const setBankFilterMode = (filterMode) => {
     state.bankFilterMode = filterMode === "exclude" ? "exclude" : "include";
+    saveCurrentUserBankPrefs();
     updateSelectedBanksSummaryUi(getLiveBankNamesAlphabetical().length);
     updateDynamicPrompt();
     validateAllRequired();
@@ -4093,6 +4096,7 @@ function initApp() {
   if (resultsSection) resultsSection.style.display = "none";
 
   refreshLatestBankDataCatalog({ force: true });
+  initAuthSystem();
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {
       refreshLatestBankDataCatalog();
@@ -8705,4 +8709,391 @@ async function shareReport() {
       shareBtn.textContent = origText || t("btnShareReport");
     }
   }
+}
+
+// ============================================================================
+// AUTHENTICATION, ADMIN USER MANAGEMENT & PER-USER BANK PREFERENCES
+// ============================================================================
+const AUTH_USERS_KEY = "fd_opt_users_v1";
+const AUTH_PREFS_KEY = "fd_opt_user_prefs_v1";
+const AUTH_SESSION_KEY = "fd_opt_session_v1";
+const DEFAULT_ADMIN_USERNAME = "admin";
+// SHA-256 hex digest of default admin password (plaintext is never stored)
+const DEFAULT_ADMIN_PWD_HASH = "d838d3c48112b2a58498d5956db34ff6e5fc5e1bffe3f6f99e8d9981bd34c2cf";
+
+let currentAuthUser = null;
+let pendingPwdUser = null;
+
+async function sha256Hex(text) {
+  const data = new TextEncoder().encode(String(text || ""));
+  const buf = await crypto.subtle.digest("SHA-256", data);
+  return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
+}
+
+function loadAuthUsers() {
+  let users = [];
+  try {
+    const raw = localStorage.getItem(AUTH_USERS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) users = parsed;
+    }
+  } catch (_) {}
+  const hasAdmin = users.some(u => u && String(u.username || "").toLowerCase() === DEFAULT_ADMIN_USERNAME);
+  if (!hasAdmin) {
+    users.unshift({
+      username: DEFAULT_ADMIN_USERNAME,
+      role: "admin",
+      passwordHash: DEFAULT_ADMIN_PWD_HASH,
+      mustSetPassword: false,
+      builtIn: true,
+      createdAt: "2026-12-25"
+    });
+    saveAuthUsers(users);
+  }
+  return users;
+}
+
+function saveAuthUsers(users) {
+  try {
+    localStorage.setItem(AUTH_USERS_KEY, JSON.stringify(users || []));
+  } catch (_) {}
+}
+
+function loadAllUserBankPrefs() {
+  try {
+    const raw = localStorage.getItem(AUTH_PREFS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object") return parsed;
+    }
+  } catch (_) {}
+  return {};
+}
+
+function saveCurrentUserBankPrefs() {
+  if (!currentAuthUser || !currentAuthUser.username) return;
+  const key = currentAuthUser.username.toLowerCase();
+  const allPrefs = loadAllUserBankPrefs();
+  allPrefs[key] = {
+    bankSelectionMode: state.bankSelectionMode || "unlimited",
+    bankFilterMode: state.bankFilterMode || "include",
+    selectedTargetBanks: Array.isArray(state.selectedTargetBanks) ? state.selectedTargetBanks.slice() : []
+  };
+  try {
+    localStorage.setItem(AUTH_PREFS_KEY, JSON.stringify(allPrefs));
+  } catch (_) {}
+}
+
+function applyUserBankPrefs(username) {
+  if (!username) return;
+  const allPrefs = loadAllUserBankPrefs();
+  const pref = allPrefs[username.toLowerCase()];
+  if (pref && typeof pref === "object") {
+    state.bankSelectionMode = pref.bankSelectionMode === "selected" ? "selected" : "unlimited";
+    state.bankFilterMode = pref.bankFilterMode === "exclude" ? "exclude" : "include";
+    state.selectedTargetBanks = Array.isArray(pref.selectedTargetBanks) ? pref.selectedTargetBanks.slice() : [];
+  } else {
+    state.bankSelectionMode = "unlimited";
+    state.bankFilterMode = "include";
+    state.selectedTargetBanks = [];
+  }
+  if (typeof syncBankSelectionUi === "function") syncBankSelectionUi();
+  if (typeof renderSelectedBanksDropdownList === "function") renderSelectedBanksDropdownList();
+  if (typeof updateDynamicPrompt === "function") updateDynamicPrompt();
+  if (typeof validateAllRequired === "function") validateAllRequired();
+}
+
+function updateAuthHeaderUi() {
+  const badge = document.getElementById("authUserBadge");
+  const btnAdmin = document.getElementById("btnOpenAdminDash");
+  const btnPwd = document.getElementById("btnOpenChangePassword");
+  const btnLogout = document.getElementById("btnAuthLogout");
+  const loggedIn = Boolean(currentAuthUser);
+  if (badge) {
+    badge.style.display = loggedIn ? "inline-flex" : "none";
+    badge.textContent = loggedIn ? `👤 ${currentAuthUser.username}${currentAuthUser.role === "admin" ? " (Admin)" : ""}` : "";
+  }
+  if (btnAdmin) btnAdmin.style.display = (loggedIn && currentAuthUser.role === "admin") ? "inline-flex" : "none";
+  if (btnPwd) btnPwd.style.display = loggedIn ? "inline-flex" : "none";
+  if (btnLogout) btnLogout.style.display = loggedIn ? "inline-flex" : "none";
+}
+
+function setModalVisible(id, visible) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.style.display = visible ? "flex" : "none";
+  el.setAttribute("aria-hidden", visible ? "false" : "true");
+}
+
+function renderAdminUsersTable() {
+  const tbody = document.getElementById("adminUsersTableBody");
+  const countEl = document.getElementById("adminUserCount");
+  if (!tbody) return;
+  const users = loadAuthUsers();
+  const allPrefs = loadAllUserBankPrefs();
+  if (countEl) countEl.textContent = String(users.length);
+  tbody.innerHTML = users.map(u => {
+    const uKey = String(u.username || "").toLowerCase();
+    const pref = allPrefs[uKey];
+    const prefCount = pref && Array.isArray(pref.selectedTargetBanks) ? pref.selectedTargetBanks.length : 0;
+    const prefText = pref
+      ? `${pref.bankSelectionMode === "selected" ? (pref.bankFilterMode === "exclude" ? "Exclude" : "Include") : "All"} (${prefCount})`
+      : "Default (All)";
+    const pwdStatus = u.mustSetPassword || !u.passwordHash ? "User sets on login" : "Set (Hashed)";
+    const delBtn = u.builtIn
+      ? ""
+      : `<button type="button" class="btn-admin-mini is-danger" onclick="adminDeleteUser('${escapeHtml(u.username)}')">Delete</button>`;
+    return `
+      <tr>
+        <td style="font-weight:700;">${escapeHtml(u.username)}</td>
+        <td>${escapeHtml(u.role === "admin" ? "Admin" : "User")}</td>
+        <td>${escapeHtml(pwdStatus)}</td>
+        <td>${escapeHtml(prefText)}</td>
+        <td>${escapeHtml(u.createdAt || "—")}</td>
+        <td>
+          <button type="button" class="btn-admin-mini" onclick="adminResetUserPassword('${escapeHtml(u.username)}')">Reset Password</button>
+          ${delBtn}
+        </td>
+      </tr>
+    `;
+  }).join("");
+}
+
+window.adminResetUserPassword = function(username) {
+  const users = loadAuthUsers();
+  const target = users.find(u => u.username.toLowerCase() === String(username || "").toLowerCase());
+  if (!target) return;
+  target.passwordHash = "";
+  target.mustSetPassword = true;
+  saveAuthUsers(users);
+  renderAdminUsersTable();
+};
+
+window.adminDeleteUser = function(username) {
+  const users = loadAuthUsers();
+  const filtered = users.filter(u => u.builtIn || u.username.toLowerCase() !== String(username || "").toLowerCase());
+  saveAuthUsers(filtered);
+  renderAdminUsersTable();
+};
+
+function completeUserLogin(user, showAdminOnLogin = false) {
+  currentAuthUser = { username: user.username, role: user.role || "user" };
+  try {
+    localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify({ username: currentAuthUser.username }));
+  } catch (_) {}
+  setModalVisible("authLoginModal", false);
+  updateAuthHeaderUi();
+  applyUserBankPrefs(currentAuthUser.username);
+  if (showAdminOnLogin && currentAuthUser.role === "admin") {
+    renderAdminUsersTable();
+    setModalVisible("adminDashboardModal", true);
+  }
+}
+
+function showLoginGate() {
+  pendingPwdUser = null;
+  const fWrap = document.getElementById("authLoginFormWrap");
+  const pWrap = document.getElementById("authSetPasswordWrap");
+  const errEl = document.getElementById("authLoginError");
+  const infoEl = document.getElementById("authForgotInfo");
+  if (fWrap) fWrap.style.display = "block";
+  if (pWrap) pWrap.style.display = "none";
+  if (errEl) { errEl.style.display = "none"; errEl.textContent = ""; }
+  if (infoEl) infoEl.style.display = "none";
+  setModalVisible("adminDashboardModal", false);
+  setModalVisible("changePwdModal", false);
+  setModalVisible("authLoginModal", true);
+}
+
+function initAuthSystem() {
+  loadAuthUsers();
+
+  const btnSignIn = document.getElementById("btnAuthSignIn");
+  const inpUser = document.getElementById("authLoginUsername");
+  const inpPwd = document.getElementById("authLoginPassword");
+  const loginErr = document.getElementById("authLoginError");
+  const btnForgot = document.getElementById("btnAuthForgotPwd");
+  const forgotInfo = document.getElementById("authForgotInfo");
+  const btnSaveNewPwd = document.getElementById("btnAuthSaveNewPwd");
+  const btnAdmin = document.getElementById("btnOpenAdminDash");
+  const btnCloseAdmin = document.getElementById("btnCloseAdminDash");
+  const btnAdminGo = document.getElementById("btnAdminGoToApp");
+  const btnAdminCreate = document.getElementById("btnAdminCreateUser");
+  const btnOpenChgPwd = document.getElementById("btnOpenChangePassword");
+  const btnCloseChgPwd = document.getElementById("btnCloseChangePwd");
+  const btnSaveChgPwd = document.getElementById("btnSaveChangePwd");
+  const btnLogout = document.getElementById("btnAuthLogout");
+
+  const doSignIn = async () => {
+    const uname = String(inpUser ? inpUser.value : "").trim();
+    const pwd = String(inpPwd ? inpPwd.value : "");
+    if (!uname) {
+      if (loginErr) { loginErr.textContent = "Please enter your username."; loginErr.style.display = "block"; }
+      return;
+    }
+    const users = loadAuthUsers();
+    const found = users.find(u => String(u.username || "").toLowerCase() === uname.toLowerCase());
+    if (!found) {
+      if (loginErr) { loginErr.textContent = "User not found. Ask your admin to create an account."; loginErr.style.display = "block"; }
+      return;
+    }
+    if (found.mustSetPassword || !found.passwordHash) {
+      pendingPwdUser = found;
+      const fWrap = document.getElementById("authLoginFormWrap");
+      const pWrap = document.getElementById("authSetPasswordWrap");
+      const promptEl = document.getElementById("authSetPasswordPrompt");
+      if (promptEl) promptEl.textContent = `Welcome, ${found.username}! Create your own password before continuing.`;
+      if (fWrap) fWrap.style.display = "none";
+      if (pWrap) pWrap.style.display = "block";
+      return;
+    }
+    const hash = await sha256Hex(pwd);
+    if (hash !== found.passwordHash) {
+      if (loginErr) { loginErr.textContent = "Incorrect password. Try again or click Forgot password?."; loginErr.style.display = "block"; }
+      return;
+    }
+    if (loginErr) loginErr.style.display = "none";
+    if (inpPwd) inpPwd.value = "";
+    completeUserLogin(found, found.role === "admin");
+  };
+
+  if (btnSignIn) btnSignIn.addEventListener("click", doSignIn);
+  if (inpPwd) inpPwd.addEventListener("keydown", e => { if (e.key === "Enter") doSignIn(); });
+  if (btnForgot) btnForgot.addEventListener("click", () => {
+    if (forgotInfo) forgotInfo.style.display = forgotInfo.style.display === "none" ? "block" : "none";
+  });
+
+  if (btnSaveNewPwd) {
+    btnSaveNewPwd.addEventListener("click", async () => {
+      const p1 = String((document.getElementById("authNewPwd1") || {}).value || "");
+      const p2 = String((document.getElementById("authNewPwd2") || {}).value || "");
+      const errEl = document.getElementById("authSetPwdError");
+      if (p1.length < 6) {
+        if (errEl) { errEl.textContent = "Password must be at least 6 characters."; errEl.style.display = "block"; }
+        return;
+      }
+      if (p1 !== p2) {
+        if (errEl) { errEl.textContent = "Passwords do not match."; errEl.style.display = "block"; }
+        return;
+      }
+      const hash = await sha256Hex(p1);
+      const users = loadAuthUsers();
+      const target = pendingPwdUser ? users.find(u => u.username.toLowerCase() === pendingPwdUser.username.toLowerCase()) : null;
+      if (!target) return;
+      target.passwordHash = hash;
+      target.mustSetPassword = false;
+      saveAuthUsers(users);
+      pendingPwdUser = null;
+      completeUserLogin(target, target.role === "admin");
+    });
+  }
+
+  if (btnAdmin) btnAdmin.addEventListener("click", () => { renderAdminUsersTable(); setModalVisible("adminDashboardModal", true); });
+  if (btnCloseAdmin) btnCloseAdmin.addEventListener("click", () => setModalVisible("adminDashboardModal", false));
+  if (btnAdminGo) btnAdminGo.addEventListener("click", () => setModalVisible("adminDashboardModal", false));
+
+  if (btnAdminCreate) {
+    btnAdminCreate.addEventListener("click", async () => {
+      const uEl = document.getElementById("adminNewUsername");
+      const pEl = document.getElementById("adminNewPassword");
+      const rEl = document.getElementById("adminNewRole");
+      const msgEl = document.getElementById("adminCreateMsg");
+      const showMsg = (txt, ok) => {
+        if (!msgEl) return;
+        msgEl.textContent = txt;
+        msgEl.className = `auth-status-msg ${ok ? "is-ok" : "is-err"}`;
+        msgEl.style.display = "block";
+      };
+      const uname = String(uEl ? uEl.value : "").trim();
+      const rawPwd = String(pEl ? pEl.value : "");
+      const role = rEl && rEl.value === "admin" ? "admin" : "user";
+      if (!/^[A-Za-z0-9._@-]{3,40}$/.test(uname)) {
+        showMsg("Username must be 3–40 characters (letters, numbers, dot, underscore, @, or hyphen).", false);
+        return;
+      }
+      const users = loadAuthUsers();
+      if (users.some(u => u.username.toLowerCase() === uname.toLowerCase())) {
+        showMsg(`User "${uname}" already exists.`, false);
+        return;
+      }
+      if (rawPwd && rawPwd.length < 6) {
+        showMsg("Initial password must be at least 6 characters (or leave blank so the user sets their own).", false);
+        return;
+      }
+      const passwordHash = rawPwd ? await sha256Hex(rawPwd) : "";
+      users.push({
+        username: uname,
+        role,
+        passwordHash,
+        mustSetPassword: !rawPwd,
+        builtIn: false,
+        createdAt: new Date().toISOString().slice(0, 10)
+      });
+      saveAuthUsers(users);
+      if (uEl) uEl.value = "";
+      if (pEl) pEl.value = "";
+      renderAdminUsersTable();
+      showMsg(`Created user "${uname}"${rawPwd ? " with hashed password." : " — user will set their own password on first login."}`, true);
+    });
+  }
+
+  if (btnOpenChgPwd) btnOpenChgPwd.addEventListener("click", () => {
+    const msg = document.getElementById("chgPwdMsg");
+    if (msg) msg.style.display = "none";
+    setModalVisible("changePwdModal", true);
+  });
+  if (btnCloseChgPwd) btnCloseChgPwd.addEventListener("click", () => setModalVisible("changePwdModal", false));
+  if (btnSaveChgPwd) {
+    btnSaveChgPwd.addEventListener("click", async () => {
+      if (!currentAuthUser) return;
+      const p1 = String((document.getElementById("chgPwdNew1") || {}).value || "");
+      const p2 = String((document.getElementById("chgPwdNew2") || {}).value || "");
+      const msg = document.getElementById("chgPwdMsg");
+      const showMsg = (txt, ok) => {
+        if (!msg) return;
+        msg.textContent = txt;
+        msg.className = `auth-status-msg ${ok ? "is-ok" : "is-err"}`;
+        msg.style.display = "block";
+      };
+      if (p1.length < 6) { showMsg("Password must be at least 6 characters.", false); return; }
+      if (p1 !== p2) { showMsg("Passwords do not match.", false); return; }
+      const users = loadAuthUsers();
+      const target = users.find(u => u.username.toLowerCase() === currentAuthUser.username.toLowerCase());
+      if (!target) return;
+      target.passwordHash = await sha256Hex(p1);
+      target.mustSetPassword = false;
+      saveAuthUsers(users);
+      (document.getElementById("chgPwdNew1") || {}).value = "";
+      (document.getElementById("chgPwdNew2") || {}).value = "";
+      showMsg("Password updated (SHA-256 hashed).", true);
+    });
+  }
+
+  if (btnLogout) {
+    btnLogout.addEventListener("click", () => {
+      currentAuthUser = null;
+      try { localStorage.removeItem(AUTH_SESSION_KEY); } catch (_) {}
+      updateAuthHeaderUi();
+      showLoginGate();
+    });
+  }
+
+  // Restore existing session or show login gate
+  try {
+    const rawSess = localStorage.getItem(AUTH_SESSION_KEY);
+    if (rawSess) {
+      const sess = JSON.parse(rawSess);
+      const users = loadAuthUsers();
+      const found = sess && sess.username
+        ? users.find(u => u.username.toLowerCase() === String(sess.username).toLowerCase())
+        : null;
+      if (found && !found.mustSetPassword && found.passwordHash) {
+        completeUserLogin(found, false);
+        return;
+      }
+    }
+  } catch (_) {}
+
+  showLoginGate();
 }
