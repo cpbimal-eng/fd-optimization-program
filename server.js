@@ -611,9 +611,9 @@ function verifySameOriginMiddleware(req, res, next) {
     return res.status(403).json({ error: 'Missing Origin header for state-changing request.' });
   }
 
-  // Require JSON content-type on authenticated API mutation routes to block HTML <form> CSRF
+  // Require JSON content-type on state-changing POST/PUT/PATCH API routes to block HTML <form> CSRF (DELETE has no body)
   const formAllowedPaths = new Set(['/api/login', '/api/signup', '/api/session/heartbeat', '/logout']);
-  if (req.path.startsWith('/api/') && !formAllowedPaths.has(req.path)) {
+  if (req.method !== 'DELETE' && req.path.startsWith('/api/') && !formAllowedPaths.has(req.path)) {
     if (!req.is('application/json')) {
       return res.status(415).json({ error: 'Content-Type application/json required.' });
     }
