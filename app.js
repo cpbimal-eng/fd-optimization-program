@@ -8912,6 +8912,155 @@ const DEFAULT_ADMIN_PWD_HASH = "d838d3c48112b2a58498d5956db34ff6e5fc5e1bffe3f6f9
 let currentAuthUser = null;
 let pendingPwdUser = null;
 let isServerAuthMode = false;
+let currentAuthSessionId = "";
+let authHeartbeatTimer = null;
+const expandedAdminHistoryUsers = new Set();
+
+function formatSessionDuration(sec) {
+  const s = Math.max(0, Math.round(Number(sec) || 0));
+  if (s < 60) return `${s}s`;
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const rem = s % 60;
+  if (h > 0) return `${h}h ${String(m).padStart(2, "0")}m ${String(rem).padStart(2, "0")}s`;
+  return `${m}m ${String(rem).padStart(2, "0")}s`;
+}
+
+function formatSessionDatePart(iso) {
+  const ms = Date.parse(iso);
+  if (Number.isNaN(ms)) return "—";
+  return new Date(ms).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+}
+
+function formatSessionTimePart(iso) {
+  const ms = Date.parse(iso);
+  if (Number.isNaN(ms)) return "—";
+  return new Date(ms).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true });
+}
+
+function startAuthHeartbeat() {
+  if (authHeartbeatTimer) {
+    clearInterval(authHeartbeatTimer);
+    authHeartbeatTimer = null;
+  }
+  const sendBeat = (useBeacon = false) => {
+    if (!currentAuthUser || !currentAuthSessionId) return;
+    if (isServerAuthMode) {
+      if (useBeacon && navigator.sendBeacon) {
+        try {
+          const blob = new Blob([JSON.stringify({ sessionId: currentAuthSessionId })], { type: "application/json" });
+          navigator.sendBeacon("/api/session/heartbeat", blob);
+          return;
+        } catch (_) {}
+      }
+      fetch("/api/session/heartbeat", {
+        method: "POST",
+        credentials: "same-origin",
+        keepalive: useBeacon,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionId: currentAuthSessionId })
+      }).catch(() => {});
+    } else {
+      const users = loadAuthUsers();
+      const u = users.find(x => x && String(x.username || "").toLowerCase() === String(currentAuthUser.username).toLowerCase());
+      if (u && Array.isArray(u.loginHistory)) {
+        const s = u.loginHistory.find(item => item && item.id === currentAuthSessionId);
+        if (s) {
+          const nowMs = Date.now();
+          const startMs = Date.parse(s.loginAt);
+          if (!Number.isNaN(startMs)) s.durationSec = Math.max(0, Math.round((nowMs - startMs) / 1000));
+          s.lastSeenAt = new Date(nowMs).toISOString();
+          saveAuthUsers(users);
+        }
+      }
+    }
+  };
+  authHeartbeatTimer = setInterval(() => {
+    if (document.visibilityState === "visible") sendBeat(false);
+  }, 60000);
+  if (!window.__authBeatListenersBound) {
+    window.__authBeatListenersBound = true;
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") sendBeat(true);
+    });
+    window.addEventListener("pagehide", () => sendBeat(true));
+  }
+}
+
+function recordLocalLoginSession(username) {
+  const users = loadAuthUsers();
+  const u = users.find(x => x && String(x.username || "").toLowerCase() === String(username || "").toLowerCase());
+  if (!u) return "";
+  const sid = `loc_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const nowIso = new Date().toISOString();
+  if (!Array.isArray(u.loginHistory)) u.loginHistory = [];
+  u.loginHistory.unshift({
+    id: sid,
+    loginAt: nowIso,
+    lastSeenAt: nowIso,
+    logoutAt: null,
+    durationSec: 0,
+    active: true
+  });
+  if (u.loginHistory.length > 50) u.loginHistory = u.loginHistory.slice(0, 50);
+  saveAuthUsers(users);
+  return sid;
+}
+
+function closeLocalLoginSession(username, sid) {
+  if (!username || !sid) return;
+  const users = loadAuthUsers();
+  const u = users.find(x => x && String(x.username || "").toLowerCase() === String(username).toLowerCase());
+  if (!u || !Array.isArray(u.loginHistory)) return;
+  const s = u.loginHistory.find(item => item && item.id === sid);
+  if (!s) return;
+  const nowMs = Date.now();
+  const startMs = Date.parse(s.loginAt);
+  if (!Number.isNaN(startMs)) s.durationSec = Math.max(0, Math.round((nowMs - startMs) / 1000));
+  s.lastSeenAt = new Date(nowMs).toISOString();
+  s.logoutAt = new Date(nowMs).toISOString();
+  s.active = false;
+  saveAuthUsers(users);
+}
+
+window.toggleAdminUserHistory = function(username) {
+  const key = String(username || "").toLowerCase();
+  if (!key) return;
+  if (expandedAdminHistoryUsers.has(key)) {
+    expandedAdminHistoryUsers.delete(key);
+  } else {
+    expandedAdminHistoryUsers.add(key);
+  }
+  renderAdminUsersTable();
+};
+
+function fetchAndRenderAdminUsers() {
+  if (!isServerAuthMode) {
+    renderAdminUsersTable();
+    return Promise.resolve();
+  }
+  return fetch("/api/users", { credentials: "same-origin", cache: "no-store" })
+    .then(r => (r.ok ? r.json() : null))
+    .then(uData => {
+      if (uData && Array.isArray(uData.users)) {
+        const merged = uData.users.map(u => ({
+          username: u.username,
+          email: u.email || "",
+          emailVerified: Boolean(u.emailVerified),
+          role: u.role,
+          passwordHash: u.hasPassword ? "server-hashed" : "",
+          mustSetPassword: Boolean(u.mustSetPassword),
+          builtIn: Boolean(u.builtIn),
+          createdAt: u.createdAt || "",
+          prefs: u.prefs || null,
+          loginHistory: Array.isArray(u.loginHistory) ? u.loginHistory : []
+        }));
+        saveAuthUsers(merged);
+        if (uData.storageMode) updateAdminStorageBanner(uData.storageMode);
+        renderAdminUsersTable();
+      }
+    }).catch(() => {});
+}
 
 async function sha256Hex(text) {
   const data = new TextEncoder().encode(String(text || ""));
@@ -9051,9 +9200,10 @@ function renderAdminUsersTable() {
   const users = loadAuthUsers();
   const allPrefs = loadAllUserBankPrefs();
   if (countEl) countEl.textContent = String(users.length);
+  const nowMs = Date.now();
   tbody.innerHTML = users.map(u => {
     const uKey = String(u.username || "").toLowerCase();
-    const pref = allPrefs[uKey];
+    const pref = (u.prefs && typeof u.prefs === "object") ? u.prefs : allPrefs[uKey];
     const prefCount = pref && Array.isArray(pref.selectedTargetBanks) ? pref.selectedTargetBanks.length : 0;
     const prefText = pref
       ? `${pref.bankSelectionMode === "selected" ? (pref.bankFilterMode === "exclude" ? "Exclude" : "Include") : "All"} (${prefCount})`
@@ -9062,9 +9212,94 @@ function renderAdminUsersTable() {
     const delBtn = u.builtIn
       ? ""
       : `<button type="button" class="btn-admin-mini is-danger" onclick="adminDeleteUser('${escapeHtml(u.username)}')">Delete</button>`;
+    const history = Array.isArray(u.loginHistory) ? u.loginHistory : [];
+    const isExpanded = expandedAdminHistoryUsers.has(uKey);
+    const emailTag = u.email
+      ? `<div style="font-size:11px;color:#64748B;font-weight:500;">${escapeHtml(u.email)} ${u.emailVerified ? "✅" : ""}</div>`
+      : "";
+
+    let historyRowHtml = "";
+    if (isExpanded) {
+      const totalSec = history.reduce((sum, s) => {
+        if (!s) return sum;
+        let dur = Number(s.durationSec) || 0;
+        if (s.active && s.loginAt) {
+          const lastMs = Date.parse(s.lastSeenAt || s.loginAt);
+          const startMs = Date.parse(s.loginAt);
+          if (!Number.isNaN(lastMs) && !Number.isNaN(startMs)) {
+            dur = Math.max(dur, Math.round((lastMs - startMs) / 1000));
+          }
+        }
+        return sum + dur;
+      }, 0);
+      const lastLoginTxt = history.length > 0 && history[0].loginAt
+        ? `${formatSessionDatePart(history[0].loginAt)}, ${formatSessionTimePart(history[0].loginAt)}`
+        : "No logins recorded yet";
+
+      const rowsHtml = history.length === 0
+        ? `<tr><td colspan="6" style="text-align:center;color:#64748B;padding:12px;">No login sessions recorded yet for this user.</td></tr>`
+        : history.map((s, sIdx) => {
+            const startMs = Date.parse(s.loginAt || "");
+            const lastMs = Date.parse(s.lastSeenAt || s.loginAt || "");
+            const isLiveActive = Boolean(s.active && !s.logoutAt && !Number.isNaN(lastMs) && (nowMs - lastMs) < 180000);
+            const durSec = s.logoutAt && !Number.isNaN(startMs)
+              ? Math.max(0, Math.round((Date.parse(s.logoutAt) - startMs) / 1000))
+              : (!Number.isNaN(startMs) && !Number.isNaN(lastMs) ? Math.max(Number(s.durationSec) || 0, Math.round((lastMs - startMs) / 1000)) : (Number(s.durationSec) || 0));
+            const endTxt = s.logoutAt
+              ? formatSessionTimePart(s.logoutAt)
+              : (s.lastSeenAt ? `${formatSessionTimePart(s.lastSeenAt)} (last active)` : "—");
+            const statusHtml = isLiveActive
+              ? `<span class="admin-status-pill is-active">🟢 Active now</span>`
+              : (s.logoutAt
+                ? `<span class="admin-status-pill is-out">🔵 Signed out</span>`
+                : `<span class="admin-status-pill is-closed">⚪ Tab closed</span>`);
+            return `
+              <tr>
+                <td>${sIdx + 1}</td>
+                <td>${escapeHtml(formatSessionDatePart(s.loginAt))}</td>
+                <td>${escapeHtml(formatSessionTimePart(s.loginAt))}</td>
+                <td>${escapeHtml(endTxt)}</td>
+                <td style="font-weight:700;">${escapeHtml(formatSessionDuration(durSec))}</td>
+                <td>${statusHtml}</td>
+              </tr>
+            `;
+          }).join("");
+
+      historyRowHtml = `
+        <tr class="admin-history-row">
+          <td colspan="6">
+            <div class="admin-history-summary">
+              <span><strong>Login History:</strong> ${escapeHtml(u.username)}</span>
+              <span>Sessions: <strong>${history.length}</strong></span>
+              <span>Total Time: <strong>${escapeHtml(formatSessionDuration(totalSec))}</strong></span>
+              <span>Last Login: <strong>${escapeHtml(lastLoginTxt)}</strong></span>
+            </div>
+            <table class="admin-history-subtable">
+              <thead>
+                <tr>
+                  <th style="width:40px;">#</th>
+                  <th>Date</th>
+                  <th>Login Time</th>
+                  <th>Logout / Last Activity</th>
+                  <th>Duration</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>${rowsHtml}</tbody>
+            </table>
+          </td>
+        </tr>
+      `;
+    }
+
     return `
       <tr>
-        <td style="font-weight:700;">${escapeHtml(u.username)}</td>
+        <td style="font-weight:700;white-space:nowrap;">
+          <button type="button" class="btn-admin-expand" title="${isExpanded ? "Collapse login history" : "Expand login history"}" aria-expanded="${isExpanded ? "true" : "false"}" onclick="toggleAdminUserHistory('${escapeHtml(u.username)}')">${isExpanded ? "−" : "+"}</button>
+          ${escapeHtml(u.username)}
+          <span class="admin-session-count" title="Recorded login sessions">${history.length}</span>
+          ${emailTag}
+        </td>
         <td>${escapeHtml(u.role === "admin" ? "Admin" : "User")}</td>
         <td>${escapeHtml(pwdStatus)}</td>
         <td>${escapeHtml(prefText)}</td>
@@ -9075,6 +9310,7 @@ function renderAdminUsersTable() {
           ${delBtn}
         </td>
       </tr>
+      ${historyRowHtml}
     `;
   }).join("");
 }
@@ -9149,11 +9385,17 @@ window.adminDeleteUser = async function(username) {
   renderAdminUsersTable();
 };
 
-function completeUserLogin(user, showAdminOnLogin = false) {
+function completeUserLogin(user, showAdminOnLogin = false, sessionId = "") {
   currentAuthUser = { username: user.username, role: user.role || "user" };
+  if (sessionId) {
+    currentAuthSessionId = sessionId;
+  } else if (!isServerAuthMode && !currentAuthSessionId) {
+    currentAuthSessionId = recordLocalLoginSession(currentAuthUser.username);
+  }
   try {
-    localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify({ username: currentAuthUser.username }));
+    localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify({ username: currentAuthUser.username, sessionId: currentAuthSessionId || "" }));
   } catch (_) {}
+  startAuthHeartbeat();
   setModalVisible("authLoginModal", false);
   updateAuthHeaderUi();
   applyUserBankPrefs(currentAuthUser.username);
@@ -9236,6 +9478,61 @@ function initAuthSystem() {
     if (forgotInfo) forgotInfo.style.display = forgotInfo.style.display === "none" ? "block" : "none";
   });
 
+  const tabLocalIn = document.getElementById("tabLocalSignIn");
+  const tabLocalUp = document.getElementById("tabLocalSignUp");
+  const paneLocalIn = document.getElementById("localSignInPane");
+  const paneLocalUp = document.getElementById("localSignUpPane");
+  const switchLocalTab = (isSignup) => {
+    if (paneLocalIn) paneLocalIn.style.display = isSignup ? "none" : "block";
+    if (paneLocalUp) paneLocalUp.style.display = isSignup ? "block" : "none";
+    if (tabLocalIn) tabLocalIn.classList.toggle("is-active", !isSignup);
+    if (tabLocalUp) tabLocalUp.classList.toggle("is-active", isSignup);
+  };
+  if (tabLocalIn) tabLocalIn.addEventListener("click", () => switchLocalTab(false));
+  if (tabLocalUp) tabLocalUp.addEventListener("click", () => switchLocalTab(true));
+
+  const btnLocalSignUp = document.getElementById("btnAuthLocalSignUp");
+  if (btnLocalSignUp) {
+    btnLocalSignUp.addEventListener("click", async () => {
+      const uname = String((document.getElementById("authSignupUsername") || {}).value || "").trim();
+      const email = String((document.getElementById("authSignupEmail") || {}).value || "").trim().toLowerCase();
+      const p1 = String((document.getElementById("authSignupPwd1") || {}).value || "");
+      const p2 = String((document.getElementById("authSignupPwd2") || {}).value || "");
+      const errEl = document.getElementById("authSignupError");
+      const showErr = msg => {
+        if (errEl) { errEl.textContent = msg; errEl.style.display = "block"; }
+      };
+      if (!/^[A-Za-z0-9._@-]{3,40}$/.test(uname)) return showErr("Username must be 3–40 characters (letters, numbers, . _ @ -).");
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return showErr("Please enter a valid email address.");
+      if (p1.length < 6) return showErr("Password must be at least 6 characters.");
+      if (p1 !== p2) return showErr("Passwords do not match.");
+      const users = loadAuthUsers();
+      if (users.some(u => String(u.username || "").toLowerCase() === uname.toLowerCase())) {
+        return showErr(`Username "${uname}" already exists. Please sign in.`);
+      }
+      if (users.some(u => u.email && String(u.email).toLowerCase() === email)) {
+        return showErr("That email is already registered.");
+      }
+      const passwordHash = await sha256Hex(p1);
+      const newUser = {
+        username: uname,
+        email,
+        emailVerified: false,
+        role: "user",
+        passwordHash,
+        mustSetPassword: false,
+        builtIn: false,
+        createdAt: new Date().toISOString().slice(0, 10),
+        loginHistory: []
+      };
+      users.push(newUser);
+      saveAuthUsers(users);
+      if (errEl) errEl.style.display = "none";
+      const sid = recordLocalLoginSession(newUser.username);
+      completeUserLogin(newUser, false, sid);
+    });
+  }
+
   if (btnSaveNewPwd) {
     btnSaveNewPwd.addEventListener("click", async () => {
       const p1 = String((document.getElementById("authNewPwd1") || {}).value || "");
@@ -9264,26 +9561,10 @@ function initAuthSystem() {
   if (btnAdmin) btnAdmin.addEventListener("click", () => {
     renderAdminUsersTable();
     setModalVisible("adminDashboardModal", true);
-    if (isServerAuthMode) {
-      fetch("/api/users", { credentials: "same-origin", cache: "no-store" })
-        .then(r => (r.ok ? r.json() : null))
-        .then(uData => {
-          if (uData && Array.isArray(uData.users)) {
-            const merged = uData.users.map(u => ({
-              username: u.username,
-              role: u.role,
-              passwordHash: u.hasPassword ? "server-hashed" : "",
-              mustSetPassword: Boolean(u.mustSetPassword),
-              builtIn: Boolean(u.builtIn),
-              createdAt: u.createdAt || ""
-            }));
-            saveAuthUsers(merged);
-            if (uData.storageMode) updateAdminStorageBanner(uData.storageMode);
-            renderAdminUsersTable();
-          }
-        }).catch(() => {});
-    }
+    fetchAndRenderAdminUsers();
   });
+  const btnRefreshUsers = document.getElementById("btnAdminRefreshUsers");
+  if (btnRefreshUsers) btnRefreshUsers.addEventListener("click", () => fetchAndRenderAdminUsers());
   if (btnCloseAdmin) btnCloseAdmin.addEventListener("click", () => setModalVisible("adminDashboardModal", false));
   if (btnAdminGo) btnAdminGo.addEventListener("click", () => setModalVisible("adminDashboardModal", false));
 
@@ -9391,13 +9672,22 @@ function initAuthSystem() {
 
   const btnAdminLogout = document.getElementById("btnAdminLogout");
   const performLogout = async () => {
+    const logoutUser = currentAuthUser ? currentAuthUser.username : "";
+    const logoutSid = currentAuthSessionId || "";
+    if (authHeartbeatTimer) {
+      clearInterval(authHeartbeatTimer);
+      authHeartbeatTimer = null;
+    }
+    setModalVisible("adminDashboardModal", false);
+    setModalVisible("changePwdModal", false);
     currentAuthUser = null;
+    currentAuthSessionId = "";
     try { localStorage.removeItem(AUTH_SESSION_KEY); } catch (_) {}
     if (isServerAuthMode) {
-      try { await fetch("/api/logout", { method: "POST", credentials: "same-origin" }); } catch (_) {}
-      window.location.href = "/login";
+      window.location.replace(`/logout${logoutSid ? `?sid=${encodeURIComponent(logoutSid)}` : ""}`);
       return;
     }
+    closeLocalLoginSession(logoutUser, logoutSid);
     updateAuthHeaderUi();
     showLoginGate();
   };
@@ -9411,6 +9701,7 @@ function initAuthSystem() {
       .then(data => {
         if (data && data.authenticated && data.user) {
           isServerAuthMode = true;
+          if (data.storageMode) updateAdminStorageBanner(data.storageMode);
           const users = loadAuthUsers();
           let match = users.find(u => u.username.toLowerCase() === String(data.user).toLowerCase());
           if (!match) {
@@ -9420,7 +9711,8 @@ function initAuthSystem() {
               passwordHash: "",
               mustSetPassword: false,
               builtIn: String(data.user).toLowerCase() === DEFAULT_ADMIN_USERNAME,
-              createdAt: new Date().toISOString().slice(0, 10)
+              createdAt: new Date().toISOString().slice(0, 10),
+              loginHistory: []
             };
             users.push(match);
             saveAuthUsers(users);
@@ -9431,24 +9723,9 @@ function initAuthSystem() {
             try { localStorage.setItem(AUTH_PREFS_KEY, JSON.stringify(allPrefs)); } catch (_) {}
           }
           if (data.role === "admin") {
-            fetch("/api/users", { credentials: "same-origin", cache: "no-store" })
-              .then(r => (r.ok ? r.json() : null))
-              .then(uData => {
-                if (uData && Array.isArray(uData.users)) {
-                  const merged = uData.users.map(u => ({
-                    username: u.username,
-                    role: u.role,
-                    passwordHash: u.hasPassword ? "server-hashed" : "",
-                    mustSetPassword: Boolean(u.mustSetPassword),
-                    builtIn: Boolean(u.builtIn),
-                    createdAt: u.createdAt || ""
-                  }));
-                  saveAuthUsers(merged);
-                  renderAdminUsersTable();
-                }
-              }).catch(() => {});
+            fetchAndRenderAdminUsers();
           }
-          completeUserLogin(match, match.role === "admin");
+          completeUserLogin(match, match.role === "admin", data.sessionId || "");
           if (data.mustSetPassword) {
             const msg = document.getElementById("chgPwdMsg");
             if (msg) {
@@ -9480,7 +9757,7 @@ function restoreLocalOrShowLogin() {
         ? users.find(u => u.username.toLowerCase() === String(sess.username).toLowerCase())
         : null;
       if (found && !found.mustSetPassword && found.passwordHash) {
-        completeUserLogin(found, false);
+        completeUserLogin(found, false, sess.sessionId || "");
         return;
       }
     }

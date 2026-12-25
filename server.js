@@ -178,15 +178,218 @@ async function saveServerUsersAsync(users) {
   return true;
 }
 
+const MAX_LOGIN_HISTORY = 50;
+const OTP_TTL_SEC = 600; // 10 minutes
+const OTP_MAX_ATTEMPTS = 5;
+const otpMemoryStore = new Map();
+
+function appendLoginSession(userObj, sessionId) {
+  if (!userObj) return;
+  const nowIso = new Date().toISOString();
+  if (!Array.isArray(userObj.loginHistory)) userObj.loginHistory = [];
+  userObj.loginHistory.unshift({
+    id: sessionId,
+    loginAt: nowIso,
+    lastSeenAt: nowIso,
+    logoutAt: null,
+    durationSec: 0,
+    active: true
+  });
+  if (userObj.loginHistory.length > MAX_LOGIN_HISTORY) {
+    userObj.loginHistory = userObj.loginHistory.slice(0, MAX_LOGIN_HISTORY);
+  }
+}
+
+function updateSessionDuration(userObj, sessionId, isLogout = false) {
+  if (!userObj || !sessionId || !Array.isArray(userObj.loginHistory)) return false;
+  const sess = userObj.loginHistory.find(s => s && s.id === sessionId);
+  if (!sess) return false;
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const startMs = Date.parse(sess.loginAt);
+  if (!Number.isNaN(startMs)) {
+    sess.durationSec = Math.max(0, Math.round((nowMs - startMs) / 1000));
+  }
+  sess.lastSeenAt = nowIso;
+  if (isLogout) {
+    sess.logoutAt = nowIso;
+    sess.active = false;
+  }
+  return true;
+}
+
+async function recordUserLoginAsync(username, role, sessionId) {
+  const uname = String(username || '').trim().toLowerCase();
+  if (!uname || !sessionId) return;
+  const users = await loadServerUsersAsync();
+  let target = users.find(u => u && String(u.username || '').toLowerCase() === uname);
+  if (!target) {
+    target = {
+      username: uname,
+      role: role === 'admin' ? 'admin' : 'user',
+      passwordHash: '',
+      mustSetPassword: false,
+      builtIn: uname === DEFAULT_ADMIN_USERNAME,
+      createdAt: new Date().toISOString().slice(0, 10),
+      prefs: null,
+      loginHistory: []
+    };
+    users.push(target);
+  }
+  appendLoginSession(target, sessionId);
+  await saveServerUsersAsync(users);
+}
+
+async function recordUserHeartbeatAsync(username, sessionId) {
+  const uname = String(username || '').trim().toLowerCase();
+  if (!uname || !sessionId) return false;
+  const users = await loadServerUsersAsync();
+  const target = users.find(u => u && String(u.username || '').toLowerCase() === uname);
+  if (!target) return false;
+  const changed = updateSessionDuration(target, sessionId, false);
+  if (changed) await saveServerUsersAsync(users);
+  return changed;
+}
+
+async function recordUserLogoutAsync(username, sessionId) {
+  const uname = String(username || '').trim().toLowerCase();
+  if (!uname || !sessionId) return false;
+  const users = await loadServerUsersAsync();
+  const target = users.find(u => u && String(u.username || '').toLowerCase() === uname);
+  if (!target) return false;
+  const changed = updateSessionDuration(target, sessionId, true);
+  if (changed) await saveServerUsersAsync(users);
+  return changed;
+}
+
+function getEmailProviderConfig() {
+  const resendKey = String(process.env.RESEND_API_KEY || '').trim();
+  const brevoKey = String(process.env.BREVO_API_KEY || '').trim();
+  const fromEmail = String(process.env.OTP_FROM_EMAIL || process.env.RESEND_FROM_EMAIL || 'FD Optimization Program <onboarding@resend.dev>').trim();
+  if (resendKey) return { provider: 'resend', apiKey: resendKey, fromEmail };
+  if (brevoKey) return { provider: 'brevo', apiKey: brevoKey, fromEmail };
+  return null;
+}
+
+async function storeOtpRecordAsync(emailKey, record) {
+  const redis = getUpstashConfig();
+  const k = `fd_opt_otp_v1:${emailKey}`;
+  if (redis) {
+    try {
+      await fetch(`${redis.url}/set/${encodeURIComponent(k)}?EX=${OTP_TTL_SEC}`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${redis.token}`, 'Content-Type': 'text/plain' },
+        body: JSON.stringify(record)
+      });
+      return true;
+    } catch (_) {}
+  }
+  otpMemoryStore.set(k, record);
+  return true;
+}
+
+async function loadOtpRecordAsync(emailKey) {
+  const redis = getUpstashConfig();
+  const k = `fd_opt_otp_v1:${emailKey}`;
+  if (redis) {
+    try {
+      const resp = await fetch(`${redis.url}/get/${encodeURIComponent(k)}`, {
+        headers: { Authorization: `Bearer ${redis.token}` },
+        cache: 'no-store'
+      });
+      if (resp.ok) {
+        const data = await resp.json();
+        if (data && typeof data.result === 'string' && data.result) {
+          return JSON.parse(data.result);
+        }
+        return null;
+      }
+    } catch (_) {}
+  }
+  const mem = otpMemoryStore.get(k);
+  if (mem && mem.expiresAt > Date.now()) return mem;
+  return null;
+}
+
+async function deleteOtpRecordAsync(emailKey) {
+  const redis = getUpstashConfig();
+  const k = `fd_opt_otp_v1:${emailKey}`;
+  otpMemoryStore.delete(k);
+  if (redis) {
+    try {
+      await fetch(`${redis.url}/del/${encodeURIComponent(k)}`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${redis.token}` }
+      });
+    } catch (_) {}
+  }
+}
+
+async function sendOtpEmailAsync(toEmail, otpCode, username) {
+  const cfg = getEmailProviderConfig();
+  if (!cfg) {
+    return { ok: false, notConfigured: true, error: 'Email OTP delivery is not configured yet. Add RESEND_API_KEY (or BREVO_API_KEY) and OTP_FROM_EMAIL in Vercel Environment Variables and redeploy.' };
+  }
+  const subject = `${otpCode} is your FD Optimization Program verification code`;
+  const html = `<div style="font-family:system-ui,Segoe UI,Roboto,sans-serif;max-width:480px;margin:0 auto;padding:24px;border:1px solid #e2e8f0;border-radius:14px;">
+    <h2 style="margin:0 0 8px;color:#0f172a;">Verify your email</h2>
+    <p style="margin:0 0 16px;color:#475569;font-size:14px;">Hi <strong>${String(username || 'there').replace(/[<>&"]/g, '')}</strong>, enter this 6-digit code to finish creating your FD Optimization Program account:</p>
+    <div style="font-size:32px;font-weight:800;letter-spacing:8px;text-align:center;padding:16px;background:#f0f9ff;color:#0369a1;border-radius:10px;margin-bottom:16px;">${otpCode}</div>
+    <p style="margin:0;color:#64748b;font-size:12px;">This code expires in 10 minutes. If you did not request this, you can safely ignore this email.</p>
+  </div>`;
+
+  if (cfg.provider === 'resend') {
+    const resp = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${cfg.apiKey}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ from: cfg.fromEmail, to: [toEmail], subject, html })
+    });
+    if (!resp.ok) {
+      const errTxt = await resp.text().catch(() => '');
+      return { ok: false, error: `Email provider rejected send (HTTP ${resp.status}). ${errTxt.slice(0, 180)}` };
+    }
+    return { ok: true };
+  }
+
+  if (cfg.provider === 'brevo') {
+    const senderMatch = cfg.fromEmail.match(/^(.*)<(.+)>$/);
+    const sender = senderMatch
+      ? { name: senderMatch[1].trim() || 'FD Optimization Program', email: senderMatch[2].trim() }
+      : { name: 'FD Optimization Program', email: cfg.fromEmail };
+    const resp = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: {
+        'api-key': cfg.apiKey,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ sender, to: [{ email: toEmail }], subject, htmlContent: html })
+    });
+    if (!resp.ok) {
+      const errTxt = await resp.text().catch(() => '');
+      return { ok: false, error: `Email provider rejected send (HTTP ${resp.status}). ${errTxt.slice(0, 180)}` };
+    }
+    return { ok: true };
+  }
+
+  return { ok: false, notConfigured: true, error: 'Unsupported email provider.' };
+}
+
 function sanitizeUserForClient(u) {
+  const history = Array.isArray(u.loginHistory) ? u.loginHistory.slice(0, MAX_LOGIN_HISTORY) : [];
   return {
     username: String(u.username || ''),
+    email: String(u.email || ''),
+    emailVerified: Boolean(u.emailVerified),
     role: u.role === 'admin' ? 'admin' : 'user',
     mustSetPassword: Boolean(u.mustSetPassword || !u.passwordHash),
     hasPassword: Boolean(u.passwordHash),
     builtIn: Boolean(u.builtIn),
     createdAt: u.createdAt || '',
-    prefs: u.prefs || null
+    prefs: u.prefs || null,
+    loginHistory: history
   };
 }
 
@@ -232,9 +435,9 @@ function parseCookies(cookieHeader) {
   return cookies;
 }
 
-function signSessionToken(username, configDigest) {
+function signSessionToken(username, configDigest, sessionId = '') {
   const payload = Buffer.from(
-    JSON.stringify({ u: username, d: configDigest, exp: Date.now() + SESSION_TTL_MS }),
+    JSON.stringify({ u: username, d: configDigest, sid: sessionId || '', exp: Date.now() + SESSION_TTL_MS }),
     'utf8'
   ).toString('base64url');
   const signature = crypto
@@ -352,13 +555,17 @@ function recordFailedAttempt(ip) {
 
 let db;
 
-function renderLoginPage({ configured, requireUsername = false, errorMessage = '' }) {
+function renderLoginPage({ configured, requireUsername = false, errorMessage = '', mode = 'signin', emailOtpConfigured = false }) {
   const setupBanner = configured
     ? ''
-    : '<div class="notice warn">Access credentials are not configured yet. Set <strong>APP_USERS</strong> (e.g. <code>user@example.com:password</code>) or <strong>APP_ACCESS_PASSWORD</strong> in your Render Environment Variables.</div>';
+    : '<div class="notice warn">Access credentials are not configured yet. Set <strong>APP_USERS</strong> (e.g. <code>user@example.com:password</code>) or <strong>APP_ACCESS_PASSWORD</strong> in your Vercel Environment Variables.</div>';
   const errBanner = errorMessage
     ? `<div class="notice err">${errorMessage.replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]))}</div>`
     : '';
+  const isSignup = mode === 'signup';
+  const otpSetupNote = emailOtpConfigured
+    ? ''
+    : '<div class="notice warn" style="font-size:12px;">Email OTP sender not configured yet. Admin must add <code>RESEND_API_KEY</code> (or <code>BREVO_API_KEY</code>) and <code>OTP_FROM_EMAIL</code> in Vercel Environment Variables to send verification codes.</div>';
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -366,43 +573,153 @@ function renderLoginPage({ configured, requireUsername = false, errorMessage = '
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <link rel="icon" href="data:,">
-  <title>Sign In — FD Optimization Program</title>
+  <title>${isSignup ? 'Sign Up' : 'Sign In'} — FD Optimization Program</title>
   <style>
     * { box-sizing: border-box; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
-    body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #0f172a; color: #0f172a; padding: 20px; }
-    .card { width: 100%; max-width: 410px; background: #ffffff; border-radius: 16px; padding: 28px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35); }
-    .badge { display: inline-block; font-size: 12px; font-weight: 700; color: #1d4ed8; background: #dbeafe; padding: 4px 10px; border-radius: 999px; margin-bottom: 12px; }
+    body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 55%, #0d9488 100%); color: #0f172a; padding: 20px; }
+    .card { width: 100%; max-width: 430px; background: #ffffff; border-radius: 16px; padding: 28px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35); }
+    .badge { display: inline-block; font-size: 12px; font-weight: 700; color: #1d4ed8; background: #dbeafe; padding: 4px 10px; border-radius: 999px; margin-bottom: 10px; }
     h1 { margin: 0 0 6px; font-size: 22px; }
-    p.sub { margin: 0 0 20px; font-size: 14px; color: #475569; }
-    label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; color: #1e293b; }
-    input { width: 100%; padding: 11px 12px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 15px; margin-bottom: 14px; }
+    p.sub { margin: 0 0 16px; font-size: 13.5px; color: #475569; }
+    .tabs { display: flex; gap: 6px; background: #f1f5f9; padding: 4px; border-radius: 12px; margin-bottom: 16px; }
+    .tab-btn { flex: 1; padding: 9px 10px; border: 0; border-radius: 9px; font-size: 13.5px; font-weight: 700; background: transparent; color: #475569; cursor: pointer; }
+    .tab-btn.active { background: #fff; color: #1d4ed8; box-shadow: 0 2px 6px rgba(15,23,42,0.1); }
+    label { display: block; font-size: 12.5px; font-weight: 700; margin-bottom: 5px; color: #1e293b; }
+    input { width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 14.5px; margin-bottom: 12px; }
     input:focus { outline: 2px solid #2563eb; border-color: #2563eb; }
-    button { width: 100%; padding: 12px; border: 0; border-radius: 10px; background: #1d4ed8; color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; }
-    button:hover { background: #1e40af; }
-    button:disabled { opacity: 0.6; cursor: not-allowed; }
-    .notice { padding: 10px 12px; border-radius: 10px; font-size: 13px; margin-bottom: 14px; line-height: 1.4; }
+    button.primary-btn { width: 100%; padding: 11px; border: 0; border-radius: 10px; background: linear-gradient(135deg, #1d4ed8, #0f766e); color: #fff; font-size: 14.5px; font-weight: 700; cursor: pointer; }
+    button.primary-btn:hover { opacity: 0.94; }
+    button.primary-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    button.link-btn { width: 100%; margin-top: 8px; background: transparent; border: 0; color: #1d4ed8; font-size: 13px; font-weight: 700; cursor: pointer; }
+    .notice { padding: 10px 12px; border-radius: 10px; font-size: 13px; margin-bottom: 12px; line-height: 1.4; }
     .notice.err { background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; }
+    .notice.ok { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
     .notice.warn { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
-    .footer { margin-top: 16px; font-size: 12px; color: #64748b; text-align: center; }
+    .hint { font-size: 11.5px; color: #64748b; margin: -6px 0 12px; }
+    .footer { margin-top: 16px; font-size: 11.5px; color: #64748b; text-align: center; }
   </style>
 </head>
 <body>
   <div class="card">
-    <span class="badge">Private Access</span>
-    <h1>FD Optimization Program</h1>
-    <p class="sub">Sign in with your authorized credentials to continue.</p>
+    <span class="badge">FD Optimization Program</span>
+    <h1>Welcome</h1>
+    <p class="sub">Sign in or register a new account with email OTP verification.</p>
     ${setupBanner}
     ${errBanner}
-    <form id="loginForm" method="POST" action="/api/login">
+    <div class="tabs" role="tablist">
+      <button type="button" id="tabSignIn" class="tab-btn ${isSignup ? '' : 'active'}" onclick="switchTab('signin')">Sign In</button>
+      <button type="button" id="tabSignUp" class="tab-btn ${isSignup ? 'active' : ''}" onclick="switchTab('signup')">Sign Up</button>
+    </div>
+
+    <form id="loginForm" method="POST" action="/api/login" style="display:${isSignup ? 'none' : 'block'};">
       <label for="username">Username or Email</label>
       <input id="username" name="username" type="text" autocomplete="username" placeholder="Enter your username or email" ${requireUsername ? 'required' : ''}>
       <label for="password">Password</label>
       <input id="password" name="password" type="password" autocomplete="current-password" placeholder="Enter password (leave blank if first login / reset)">
-      <div style="font-size:11.5px;color:#64748b;margin:-10px 0 14px;">First-time user with no password yet? Leave password blank and sign in to create your own.</div>
-      <button type="submit" ${configured ? '' : 'disabled'}>Sign In</button>
+      <div class="hint">First-time user with no password yet? Leave password blank and sign in to create your own.</div>
+      <button type="submit" class="primary-btn" ${configured ? '' : 'disabled'}>Sign In</button>
     </form>
-    <div class="footer">Protected by server-side authentication</div>
+
+    <div id="signupWrap" style="display:${isSignup ? 'block' : 'none'};">
+      ${otpSetupNote}
+      <div id="suMsg" class="notice" style="display:none;"></div>
+      <div id="suStep1">
+        <label for="suUsername">Username</label>
+        <input id="suUsername" type="text" autocomplete="username" placeholder="3–40 letters, numbers, . _ @ -">
+        <label for="suEmail">Email Address</label>
+        <input id="suEmail" type="email" autocomplete="email" placeholder="you@example.com">
+        <label for="suPassword">Create Password</label>
+        <input id="suPassword" type="password" autocomplete="new-password" placeholder="Minimum 6 characters">
+        <label for="suConfirm">Confirm Password</label>
+        <input id="suConfirm" type="password" autocomplete="new-password" placeholder="Re-enter password">
+        <button type="button" id="btnSendOtp" class="primary-btn" onclick="sendSignupOtp()">Send Email OTP</button>
+      </div>
+      <div id="suStep2" style="display:none;">
+        <label for="suOtp">Enter 6-Digit Email OTP</label>
+        <input id="suOtp" type="text" inputmode="numeric" maxlength="6" placeholder="000000" style="letter-spacing:6px;text-align:center;font-weight:800;font-size:18px;">
+        <button type="button" id="btnVerifyOtp" class="primary-btn" onclick="verifySignupOtp()">Verify OTP &amp; Create Account</button>
+        <button type="button" class="link-btn" onclick="resetSignupSteps()">← Edit email / Resend OTP</button>
+      </div>
+    </div>
+
+    <div class="footer">Protected by server-side SHA-256 authentication • Upstash Redis</div>
   </div>
+  <script>
+    function switchTab(mode) {
+      var isSu = mode === 'signup';
+      document.getElementById('loginForm').style.display = isSu ? 'none' : 'block';
+      document.getElementById('signupWrap').style.display = isSu ? 'block' : 'none';
+      document.getElementById('tabSignIn').className = 'tab-btn' + (isSu ? '' : ' active');
+      document.getElementById('tabSignUp').className = 'tab-btn' + (isSu ? ' active' : '');
+    }
+    function showSuMsg(txt, ok) {
+      var el = document.getElementById('suMsg');
+      el.textContent = txt;
+      el.className = 'notice ' + (ok ? 'ok' : 'err');
+      el.style.display = 'block';
+    }
+    function resetSignupSteps() {
+      document.getElementById('suStep1').style.display = 'block';
+      document.getElementById('suStep2').style.display = 'none';
+    }
+    async function sendSignupOtp() {
+      var username = document.getElementById('suUsername').value.trim();
+      var email = document.getElementById('suEmail').value.trim();
+      var password = document.getElementById('suPassword').value;
+      var confirmPassword = document.getElementById('suConfirm').value;
+      var btn = document.getElementById('btnSendOtp');
+      btn.disabled = true;
+      btn.textContent = 'Sending OTP...';
+      try {
+        var r = await fetch('/api/signup/send-otp', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username: username, email: email, password: password, confirmPassword: confirmPassword })
+        });
+        var d = await r.json().catch(function(){ return {}; });
+        if (!r.ok) {
+          showSuMsg(d.error || 'Could not send OTP.', false);
+        } else {
+          showSuMsg('A 6-digit verification code was sent to ' + email + '. It expires in 10 minutes.', true);
+          document.getElementById('suStep1').style.display = 'none';
+          document.getElementById('suStep2').style.display = 'block';
+          document.getElementById('suOtp').focus();
+        }
+      } catch (e) {
+        showSuMsg('Network error sending OTP. Please try again.', false);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Send Email OTP';
+      }
+    }
+    async function verifySignupOtp() {
+      var email = document.getElementById('suEmail').value.trim();
+      var otp = document.getElementById('suOtp').value.trim();
+      var btn = document.getElementById('btnVerifyOtp');
+      btn.disabled = true;
+      btn.textContent = 'Verifying...';
+      try {
+        var r = await fetch('/api/signup/verify-otp', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: email, otp: otp })
+        });
+        var d = await r.json().catch(function(){ return {}; });
+        if (!r.ok) {
+          showSuMsg(d.error || 'Invalid OTP code.', false);
+          btn.disabled = false;
+          btn.textContent = 'Verify OTP & Create Account';
+          return;
+        }
+        showSuMsg('Email verified! Signing you in...', true);
+        window.location.href = '/';
+      } catch (e) {
+        showSuMsg('Network error verifying OTP. Please try again.', false);
+        btn.disabled = false;
+        btn.textContent = 'Verify OTP & Create Account';
+      }
+    }
+  </script>
 </body>
 </html>`;
 }
@@ -437,8 +754,128 @@ app.get('/login', (req, res) => {
   return res.status(200).send(renderLoginPage({
     configured: auth.isConfigured,
     requireUsername: auth.userMap.size > 0 && !auth.sharedPassword,
-    errorMessage: errorMap[req.query.err] || ''
+    errorMessage: errorMap[req.query.err] || '',
+    mode: req.query.mode === 'signup' ? 'signup' : 'signin',
+    emailOtpConfigured: Boolean(getEmailProviderConfig())
   }));
+});
+
+app.post('/api/signup/send-otp', async (req, res) => {
+  const clientIp = req.ip || 'unknown';
+  const rate = checkRateLimit(clientIp);
+  if (rate.blocked) {
+    return res.status(429).json({ error: `Too many attempts. Retry in ${rate.retryAfterSec}s.` });
+  }
+  const body = req.body || {};
+  const uname = String(body.username || '').trim();
+  const email = String(body.email || '').trim().toLowerCase();
+  const pwd = String(body.password || '');
+  const confirm = body.confirmPassword !== undefined ? String(body.confirmPassword) : pwd;
+
+  if (!/^[A-Za-z0-9._@-]{3,40}$/.test(uname)) {
+    return res.status(400).json({ error: 'Username must be 3–40 characters (letters, numbers, . _ @ -).' });
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+    return res.status(400).json({ error: 'Please enter a valid email address.' });
+  }
+  if (pwd.length < 6) {
+    return res.status(400).json({ error: 'Password must be at least 6 characters.' });
+  }
+  if (pwd !== confirm) {
+    return res.status(400).json({ error: 'Passwords do not match.' });
+  }
+
+  const users = await loadServerUsersAsync();
+  if (users.some(u => u && String(u.username || '').toLowerCase() === uname.toLowerCase())) {
+    return res.status(409).json({ error: `Username "${uname}" is already registered.` });
+  }
+  if (users.some(u => u && u.email && String(u.email).toLowerCase() === email)) {
+    return res.status(409).json({ error: 'That email address is already registered. Please sign in.' });
+  }
+
+  if (!getEmailProviderConfig()) {
+    return res.status(503).json({
+      error: 'Email OTP delivery is not configured yet. Admin must add RESEND_API_KEY (or BREVO_API_KEY) and OTP_FROM_EMAIL in Vercel Environment Variables and redeploy.'
+    });
+  }
+
+  const otpCode = String(crypto.randomInt(100000, 1000000));
+  const mailResult = await sendOtpEmailAsync(email, otpCode, uname);
+  if (!mailResult.ok) {
+    return res.status(mailResult.notConfigured ? 503 : 502).json({ error: mailResult.error || 'Could not send OTP email.' });
+  }
+
+  await storeOtpRecordAsync(email, {
+    username: uname,
+    email,
+    passwordHash: sha256HexServer(pwd),
+    otpHash: sha256HexServer(otpCode),
+    attempts: 0,
+    expiresAt: Date.now() + OTP_TTL_SEC * 1000
+  });
+  return res.json({ success: true, message: 'OTP sent to your email.' });
+});
+
+app.post('/api/signup/verify-otp', async (req, res) => {
+  const clientIp = req.ip || 'unknown';
+  const rate = checkRateLimit(clientIp);
+  if (rate.blocked) {
+    return res.status(429).json({ error: `Too many attempts. Retry in ${rate.retryAfterSec}s.` });
+  }
+  const email = String((req.body && req.body.email) || '').trim().toLowerCase();
+  const otp = String((req.body && req.body.otp) || '').trim();
+  if (!email || !/^\d{6}$/.test(otp)) {
+    return res.status(400).json({ error: 'Enter the 6-digit OTP sent to your email.' });
+  }
+
+  const rec = await loadOtpRecordAsync(email);
+  if (!rec || !rec.expiresAt || rec.expiresAt <= Date.now()) {
+    await deleteOtpRecordAsync(email);
+    return res.status(400).json({ error: 'OTP expired or not found. Please request a new code.' });
+  }
+  if ((rec.attempts || 0) >= OTP_MAX_ATTEMPTS) {
+    await deleteOtpRecordAsync(email);
+    return res.status(429).json({ error: 'Too many wrong OTP attempts. Please request a new code.' });
+  }
+  if (!safeEqual(sha256HexServer(otp), rec.otpHash)) {
+    rec.attempts = (rec.attempts || 0) + 1;
+    await storeOtpRecordAsync(email, rec);
+    return res.status(401).json({ error: `Incorrect OTP. ${OTP_MAX_ATTEMPTS - rec.attempts} attempts left.` });
+  }
+
+  const users = await loadServerUsersAsync();
+  if (users.some(u => u && String(u.username || '').toLowerCase() === String(rec.username).toLowerCase())) {
+    await deleteOtpRecordAsync(email);
+    return res.status(409).json({ error: 'That username is already registered.' });
+  }
+  if (users.some(u => u && u.email && String(u.email).toLowerCase() === email)) {
+    await deleteOtpRecordAsync(email);
+    return res.status(409).json({ error: 'That email address is already registered.' });
+  }
+
+  const auth = getAuthConfig();
+  const sessionId = `sid_${crypto.randomBytes(8).toString('hex')}`;
+  const newUser = {
+    username: rec.username,
+    email,
+    emailVerified: true,
+    role: 'user',
+    passwordHash: rec.passwordHash,
+    mustSetPassword: false,
+    builtIn: false,
+    createdAt: new Date().toISOString().slice(0, 10),
+    prefs: null,
+    loginHistory: []
+  };
+  appendLoginSession(newUser, sessionId);
+  users.push(newUser);
+  await saveServerUsersAsync(users);
+  await deleteOtpRecordAsync(email);
+
+  const sessionToken = signSessionToken(newUser.username.toLowerCase(), auth.configDigest, sessionId);
+  const entryToken = signEntryToken(newUser.username.toLowerCase(), auth.configDigest);
+  setLoginCookies(req, res, sessionToken, entryToken);
+  return res.json({ success: true, user: newUser.username, sessionId });
 });
 
 app.post('/api/login', async (req, res) => {
@@ -498,22 +935,42 @@ app.post('/api/login', async (req, res) => {
   }
 
   loginAttempts.delete(clientIp);
-  const sessionToken = signSessionToken(authenticatedUser, auth.configDigest);
+  const sessionId = `sid_${crypto.randomBytes(8).toString('hex')}`;
+  await recordUserLoginAsync(authenticatedUser, authenticatedRole, sessionId);
+  const sessionToken = signSessionToken(authenticatedUser, auth.configDigest, sessionId);
   const entryToken = signEntryToken(authenticatedUser, auth.configDigest);
   setLoginCookies(req, res, sessionToken, entryToken);
 
   if (wantsHtml) {
     return res.redirect('/');
   }
-  return res.json({ success: true, user: authenticatedUser });
+  return res.json({ success: true, user: authenticatedUser, sessionId });
 });
 
-app.post('/api/logout', (req, res) => {
+app.post('/api/logout', async (req, res) => {
+  try {
+    const auth = getAuthConfig();
+    const cookies = parseCookies(req.headers.cookie);
+    const session = verifySessionToken(cookies[SESSION_COOKIE_NAME], auth.configDigest);
+    const sid = (session && session.sid) || (req.body && req.body.sessionId) || '';
+    if (session && session.u && sid) {
+      await recordUserLogoutAsync(session.u, sid);
+    }
+  } catch (_) {}
   clearSessionCookies(req, res);
   res.json({ success: true });
 });
 
-app.get('/logout', (req, res) => {
+app.get('/logout', async (req, res) => {
+  try {
+    const auth = getAuthConfig();
+    const cookies = parseCookies(req.headers.cookie);
+    const session = verifySessionToken(cookies[SESSION_COOKIE_NAME], auth.configDigest);
+    const sid = (session && session.sid) || (req.query && req.query.sid) || '';
+    if (session && session.u && sid) {
+      await recordUserLogoutAsync(session.u, String(sid));
+    }
+  } catch (_) {}
   clearSessionCookies(req, res);
   res.redirect('/login');
 });
@@ -565,6 +1022,7 @@ function requireAuth(req, res, next) {
   }
 
   req.authUser = session.u;
+  req.authSessionId = session.sid || '';
   return next();
 }
 
@@ -580,10 +1038,24 @@ app.get('/api/me', async (req, res) => {
     authenticated: true,
     user: dbUser ? dbUser.username : username,
     role,
+    sessionId: req.authSessionId || '',
     mustSetPassword: Boolean(dbUser && (dbUser.mustSetPassword || !dbUser.passwordHash)),
     prefs: (dbUser && dbUser.prefs) ? dbUser.prefs : null,
     storageMode: getStorageMode()
   });
+});
+
+app.post('/api/session/heartbeat', async (req, res) => {
+  try {
+    const username = String(req.authUser || '').trim().toLowerCase();
+    const sid = req.authSessionId || String((req.body && req.body.sessionId) || '');
+    if (username && sid) {
+      await recordUserHeartbeatAsync(username, sid);
+    }
+    return res.json({ success: true });
+  } catch (_) {
+    return res.json({ success: false });
+  }
 });
 
 async function requireAdminUser(req, res, next) {
