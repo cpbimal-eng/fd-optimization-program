@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-25T09:07:53.606Z",
+  "timestamp": "2026-12-25T12:34:35.323Z",
   "totalPoolBanks": 44,
   "verifiedPoolCount": 44,
   "selectedCount": 30,
@@ -10,18 +10,9 @@
     "Public Sector Bank": 10
   },
   "all30Successful": true,
-  "enteredTop30": [
-    "Federal Bank"
-  ],
-  "exitedTop30": [
-    "Bandhan Bank"
-  ],
+  "enteredTop30": [],
+  "exitedTop30": [],
   "flaggedForReview": [
-    {
-      "name": "Bandhan Bank",
-      "category": "Private Sector Bank",
-      "reason": "Quarantined senior_rate drop >= 0.15% (7.95% -> 7.45%)"
-    },
     {
       "name": "Bank of Baroda",
       "category": "Public Sector Bank",
@@ -58,6 +49,11 @@
       "reason": "Quarantined senior_rate drop >= 0.15% (8.50% -> 7.50%)"
     },
     {
+      "name": "Bandhan Bank",
+      "category": "Private Sector Bank",
+      "reason": "Quarantined senior_rate drop >= 0.15% (7.95% -> 7.45%)"
+    },
+    {
       "name": "ICICI Bank",
       "category": "Private Sector Bank",
       "reason": "Quarantined senior_rate drop >= 0.15% (7.50% -> 6.50%)"
@@ -91,11 +87,11 @@
   },
   "breakdown": {
     "directCount": 0,
-    "playwrightCount": 1,
+    "playwrightCount": 0,
     "searchCount": 0,
     "aggregatorCount": 10
   },
-  "updatedCount": 1,
+  "updatedCount": 0,
   "failedBanks": [],
   "emailResult": {
     "status": "Skipped",
