@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-25T13:30:32.099Z",
+  "timestamp": "2026-12-25T16:33:31.885Z",
   "totalPoolBanks": 44,
   "verifiedPoolCount": 44,
   "selectedCount": 30,
@@ -10,12 +10,8 @@
     "Public Sector Bank": 10
   },
   "all30Successful": true,
-  "enteredTop30": [
-    "City Union Bank"
-  ],
-  "exitedTop30": [
-    "Karnataka Bank"
-  ],
+  "enteredTop30": [],
+  "exitedTop30": [],
   "flaggedForReview": [
     {
       "name": "Bandhan Bank",
@@ -115,7 +111,7 @@
     "searchCount": 0,
     "aggregatorCount": 12
   },
-  "updatedCount": 3,
+  "updatedCount": 0,
   "failedBanks": [],
   "emailResult": {
     "status": "Skipped",
