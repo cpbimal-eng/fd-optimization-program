@@ -44,6 +44,7 @@ const BANK_ALIASES = {
 
 const OFFICIAL_BANK_URL_ALIASES = {
   "au small finance bank": [
+    "https://www.au.bank.in/interest-rates",
     "https://www.au.bank.in/interest-rates/fixed-deposit-interest-rates"
   ],
   "ujjivan small finance bank": [

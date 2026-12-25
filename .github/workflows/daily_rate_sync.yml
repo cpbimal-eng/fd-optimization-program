@@ -22,7 +22,7 @@ on:
 
 concurrency:
   group: daily-rate-sync
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -68,27 +68,44 @@ jobs:
           CATCHUP_ONLY: ${{ (github.event.schedule == '23 2 * * *' || github.event.schedule == '41 5 * * *' || github.event.schedule == '13 10 * * *') && 'true' || 'false' }}
         run: node daily_bank_sync.js
 
+      - name: ✅ Enforce 100% (30/30) Top-10-per-Category Verification Gate
+        run: |
+          node -e "const s=require('./last_sync_status.json'); console.log('Selected:', s.selectedCount + '/30', 'Verified:', s.verifiedCount + '/30', 'Pool:', s.verifiedPoolCount + '/' + s.totalPoolBanks, 'Categories:', JSON.stringify(s.categoryCounts)); if(!s.all30Successful || s.selectedCount !== 30){ console.error('Failed banks:', JSON.stringify(s.failedBanks, null, 2)); process.exit(1); }"
+
       - name: 🚀 Commit Updated Bank Data & Rebuild GitHub Pages
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          if node -e "const s=require('./last_sync_status.json'); process.exit(s.catchupSkipped ? 0 : 1);" && git diff --quiet -- banks_data.js banks_pool.json; then
+            echo "Catch-up check skipped (all 30 Top-30 banks already verified today); nothing to commit."
+            exit 0
+          fi
           mkdir -p /tmp/sync_out
           cp banks_data.js banks_pool.json last_sync_status.json /tmp/sync_out/
           git config --local user.email "action@github.com"
           git config --local user.name "RBI Daily Auto-Sync Bot"
-          git fetch origin main
-          git reset --hard origin/main
-          cp /tmp/sync_out/banks_data.js /tmp/sync_out/banks_pool.json /tmp/sync_out/last_sync_status.json .
-          node -e "const fs=require('fs'), s=JSON.parse(fs.readFileSync('last_sync_status.json','utf8')); const stamp=(s.timestamp||new Date().toISOString()).replace(/[-:T]/g,'').slice(0,12); let h=fs.readFileSync('index.html','utf8'); h=h.replace(/(<meta\s+name=[\"']app-build[\"']\s+content=[\"'])[^\"']+([\"'])/i,(_,a,b)=>a+stamp+b).replace(/(src=[\"']banks_data\.js\?v=)[^\"']+([\"'])/i,(_,a,b)=>a+stamp+b); fs.writeFileSync('index.html',h,'utf8');"
-          git add -f banks_data.js banks_pool.json index.html last_sync_status.json
-          if ! git diff --staged --quiet; then
+          pushed=0
+          for attempt in 1 2 3; do
+            git fetch origin main
+            git reset --hard origin/main
+            cp /tmp/sync_out/banks_data.js /tmp/sync_out/banks_pool.json /tmp/sync_out/last_sync_status.json .
+            node -e "const fs=require('fs'), s=JSON.parse(fs.readFileSync('last_sync_status.json','utf8')); const stamp=(s.timestamp||new Date().toISOString()).replace(/[-:T]/g,'').slice(0,12); let h=fs.readFileSync('index.html','utf8'); h=h.replace(/(<meta\s+name=[\"']app-build[\"']\s+content=[\"'])[^\"']+([\"'])/i,(_,a,b)=>a+stamp+b).replace(/(src=[\"']banks_data\.js\?v=)[^\"']+([\"'])/i,(_,a,b)=>a+stamp+b); fs.writeFileSync('index.html',h,'utf8');"
+            git add -f banks_data.js banks_pool.json index.html last_sync_status.json
+            if git diff --staged --quiet; then
+              echo "No changes to banks_data.js"
+              pushed=1
+              break
+            fi
             git commit -m "Automated 2:00 AM RBI Top-30 Rate & Performance Refresh [skip ci]"
-            git push
-            gh api -X POST "repos/${{ github.repository }}/pages/builds" || true
-          else
-            echo "No changes to banks_data.js"
+            if git push; then
+              pushed=1
+              gh api -X POST "repos/${{ github.repository }}/pages/builds" || true
+              break
+            fi
+            echo "git push retry $attempt after concurrent main update..."
+            sleep 2
+          done
+          if [ "$pushed" -ne 1 ]; then
+            echo "Failed to push updated bank data after 3 attempts"
+            exit 1
           fi
-
-      - name: ✅ Enforce 100% (30/30) Top-10-per-Category Verification Gate
-        run: |
-          node -e "const s=require('./last_sync_status.json'); console.log('Selected:', s.selectedCount + '/30', 'Verified:', s.verifiedCount + '/30', 'Pool:', s.verifiedPoolCount + '/' + s.totalPoolBanks, 'Categories:', JSON.stringify(s.categoryCounts)); if(!s.all30Successful || s.selectedCount !== 30){ console.error('Failed banks:', JSON.stringify(s.failedBanks, null, 2)); process.exit(1); }"

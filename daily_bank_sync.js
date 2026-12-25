@@ -88,6 +88,7 @@ function clearSyncCaches() {
   geminiQuotaExhausted = false;
   geminiConsecutive429 = 0;
   exhaustedGeminiModels.clear();
+  modelCooldownUntil.clear();
   try {
     delete require.cache[require.resolve(BANKS_PATH)];
   } catch {
@@ -1081,7 +1082,7 @@ function sanitizeCell(val) {
   return String(val || "").replace(/\s+/g, " ").replace(/\|/g, "/").trim();
 }
 
-async function fetchWithUrlCandidates(primaryUrl, bankName = "") {
+async function fetchWithUrlCandidates(primaryUrl, bankName = "", bankObj = null) {
   const candidates = getCandidateBankUrls(primaryUrl, bankName);
   let lastAttempt = { ok: false, status: 0, text: "", error: "no url" };
   let weakFallback = null;
@@ -1090,7 +1091,7 @@ async function fetchWithUrlCandidates(primaryUrl, bankName = "") {
   for (const url of candidates) {
     const direct = await fetchPageText(url, null, MAX_TEXT_LEN, true);
     if (direct.ok && isUsableRateText(direct.text, direct.rawHtml, direct.finalUrl)) {
-      const directSlabs = extractTenureSlabsFromHtmlOrText(direct.rawHtml || direct.text);
+      const directSlabs = extractTenureSlabsFromHtmlOrText(direct.rawHtml || direct.text, bankObj);
       if (directSlabs.length >= 3) {
         return { page: direct, method: "Direct HTML" };
       }
@@ -1107,7 +1108,7 @@ async function fetchWithUrlCandidates(primaryUrl, bankName = "") {
     for (const url of discoveredUrls) {
       const direct = await fetchPageText(url, null, MAX_TEXT_LEN, true);
       if (direct.ok && isUsableRateText(direct.text, direct.rawHtml, direct.finalUrl)) {
-        const directSlabs = extractTenureSlabsFromHtmlOrText(direct.rawHtml || direct.text);
+        const directSlabs = extractTenureSlabsFromHtmlOrText(direct.rawHtml || direct.text, bankObj);
         if (directSlabs.length >= 3) {
           return { page: direct, method: "Direct HTML" };
         }
@@ -1121,7 +1122,7 @@ async function fetchWithUrlCandidates(primaryUrl, bankName = "") {
   for (const url of pwTargets) {
     const pw = await fetchWithPlaywright(url);
     if (pw.ok && isUsableRateText(pw.text, pw.rawHtml, pw.finalUrl)) {
-      const pwSlabs = extractTenureSlabsFromHtmlOrText(pw.rawHtml || pw.text);
+      const pwSlabs = extractTenureSlabsFromHtmlOrText(pw.rawHtml || pw.text, bankObj);
       if (pwSlabs.length >= 3) {
         return { page: pw, method: "Playwright JS" };
       }
@@ -1136,7 +1137,7 @@ async function fetchWithUrlCandidates(primaryUrl, bankName = "") {
 }
 
 async function processDirectAndBrowser(bank, nowIso, apiKey) {
-  const { page: ratePage, method } = await fetchWithUrlCandidates(bank.rate_url, bank.name);
+  const { page: ratePage, method } = await fetchWithUrlCandidates(bank.rate_url, bank.name, bank);
 
   if (method !== "Unreachable" && ratePage.ok) {
     if (ratePage.finalUrl && /^https?:\/\//i.test(ratePage.finalUrl) && !isBadRedirectUrl(ratePage.finalUrl)) {
@@ -1479,6 +1480,20 @@ async function main() {
   // Tier 1 & Tier 2: Direct HTTP (no-store) + Playwright Stealth per bank (hash-check saves tokens!)
   try {
     for (let i = 0; i < banks.length; i += CONCURRENCY) {
+      if (!hasTimeBudget(120000)) {
+        banks.slice(i).forEach(b => {
+          results.push({
+            name: b.name,
+            method: "Budget Deferred",
+            rateStatus: "Budget Deferred",
+            penaltyStatus: "Budget Deferred",
+            updated: false,
+            needsFallback: true,
+            bankRef: b
+          });
+        });
+        break;
+      }
       const batch = banks.slice(i, i + CONCURRENCY);
       const batchResults = await Promise.all(
         batch.map(b => {
@@ -1521,7 +1536,7 @@ async function main() {
         await Promise.all(
           slabBatch.map(async b => {
             try {
-              const live = await extractLiveSlabsForSingleBank(b.name, b, { dateKey: todayIstKey, timeoutMs: 8000, skipGemini: true });
+              const live = await extractLiveSlabsForSingleBank(b.name, b, { dateKey: todayIstKey, timeoutMs: 8000, skipGemini: true, officialOnly: true });
               if (live && Array.isArray(live.slabs) && live.slabs.length > 0) {
                 const baseSlabs = b._slabsVerifiedThisRun ? (b.tenure_slabs || []) : [];
                 const merged = sanitizeTenureSlabs(mergeSlabList([...baseSlabs, ...live.slabs]));
@@ -1655,10 +1670,16 @@ async function main() {
           let slabs = (page.ok && !isChallengeOrErrorPage(page.text, page.finalUrl))
             ? extractSlabsFromHtmlTables(page.rawHtml || "")
             : [];
+          if (slabs.length < 3 && page.ok && !isChallengeOrErrorPage(page.text, page.finalUrl)) {
+            slabs = extractTenureSlabsFromHtmlOrText(page.rawHtml || page.text, bank);
+          }
           if (slabs.length < 3) {
             const pwPage = await fetchWithPlaywright(agg.url);
             if (pwPage.ok && !isChallengeOrErrorPage(pwPage.text, pwPage.finalUrl)) {
-              const pwSlabs = extractSlabsFromHtmlTables(pwPage.rawHtml || "");
+              let pwSlabs = extractSlabsFromHtmlTables(pwPage.rawHtml || "");
+              if (pwSlabs.length < 3) {
+                pwSlabs = extractTenureSlabsFromHtmlOrText(pwPage.rawHtml || pwPage.text, bank);
+              }
               if (pwSlabs.length >= 3) {
                 page = pwPage;
                 slabs = pwSlabs;
@@ -1669,6 +1690,7 @@ async function main() {
             const sourceLabel = `Picked from Aggregator (${agg.provider})`;
             const aggUpdatedAt = extractAggregatorUpdatedDate(page.text || "", page.rawHtml || "");
             if (verifyDirectDeterministic(bank, page.text, nowIso, item, sourceLabel, page.rawHtml || "")) {
+              delete item.aiError;
               bank.rate_source = sourceLabel;
               if (aggUpdatedAt) bank.aggregator_updated_at = aggUpdatedAt;
               else delete bank.aggregator_updated_at;
@@ -1779,7 +1801,7 @@ async function main() {
       typeof b.gnpa_percent === "number" &&
       Boolean(normalizeCrisilRating(b.crisil_rating));
     const hasPenalty = typeof b.penalty === "string" && b.penalty.trim().length > 0;
-    return !verifiedThisRun || !hasRates || !hasPerf || !hasPenalty || Boolean(r.aiError);
+    return !verifiedThisRun || !hasRates || !hasPerf || !hasPenalty || (Boolean(r.aiError) && !verifiedThisRun);
   });
 
   const categoryCounts = Object.fromEntries(
