@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-25T12:34:35.323Z",
+  "timestamp": "2026-12-25T13:30:32.099Z",
   "totalPoolBanks": 44,
   "verifiedPoolCount": 44,
   "selectedCount": 30,
@@ -10,23 +10,32 @@
     "Public Sector Bank": 10
   },
   "all30Successful": true,
-  "enteredTop30": [],
-  "exitedTop30": [],
+  "enteredTop30": [
+    "City Union Bank"
+  ],
+  "exitedTop30": [
+    "Karnataka Bank"
+  ],
   "flaggedForReview": [
+    {
+      "name": "Bandhan Bank",
+      "category": "Private Sector Bank",
+      "reason": "Quarantined senior_rate drop >= 0.15% (7.95% -> 7.45%)"
+    },
     {
       "name": "Bank of Baroda",
       "category": "Public Sector Bank",
       "reason": "Blocked shrinking slab table (15 -> 11 slabs)"
     },
     {
-      "name": "Canara Bank",
+      "name": "Bank of Maharashtra",
       "category": "Public Sector Bank",
-      "reason": "Quarantined senior_rate drop >= 0.15% (8.88% -> 8.60%)"
+      "reason": "Blocked partial slab overwrite (8 complete -> 7 incomplete slabs)"
     },
     {
-      "name": "Central Bank of India",
+      "name": "Canara Bank",
       "category": "Public Sector Bank",
-      "reason": "Blocked shrinking slab table (16 -> 10 slabs)"
+      "reason": "Quarantined senior_rate drop >= 0.15% (7.45% -> 6.75%)"
     },
     {
       "name": "Equitas Small Finance Bank",
@@ -34,14 +43,39 @@
       "reason": "Blocked downgrade of verified PDF peak (8.75% -> 8.40%)"
     },
     {
-      "name": "Indian Bank",
-      "category": "Public Sector Bank",
-      "reason": "Quarantined senior_rate drop >= 0.15% (8.61% -> 7.90%)"
+      "name": "IndusInd Bank",
+      "category": "Private Sector Bank",
+      "reason": "Blocked partial slab overwrite (48 complete -> 32 incomplete slabs)"
+    },
+    {
+      "name": "Jana Small Finance Bank",
+      "category": "Small Finance Bank",
+      "reason": "Blocked implausible/bulk slab table (short_term_spike (7 days and up to 45 days = 7.50%))"
+    },
+    {
+      "name": "Karur Vysya Bank",
+      "category": "Private Sector Bank",
+      "reason": "Blocked partial slab overwrite (16 complete -> 9 incomplete slabs)"
     },
     {
       "name": "Punjab & Sind Bank",
       "category": "Public Sector Bank",
-      "reason": "Blocked partial slab overwrite (35 complete -> 16 incomplete slabs)"
+      "reason": "Blocked partial slab overwrite (29 complete -> 16 incomplete slabs)"
+    },
+    {
+      "name": "South Indian Bank",
+      "category": "Private Sector Bank",
+      "reason": "Quarantined senior_rate drop >= 0.15% (8.00% -> 7.70%)"
+    },
+    {
+      "name": "UCO Bank",
+      "category": "Public Sector Bank",
+      "reason": "Blocked shrinking slab table (15 -> 3 slabs)"
+    },
+    {
+      "name": "Union Bank of India",
+      "category": "Public Sector Bank",
+      "reason": "Blocked shrinking slab table (26 -> 17 slabs)"
     },
     {
       "name": "Unity Small Finance Bank",
@@ -49,19 +83,14 @@
       "reason": "Quarantined senior_rate drop >= 0.15% (8.50% -> 7.50%)"
     },
     {
-      "name": "Bandhan Bank",
+      "name": "Axis Bank",
       "category": "Private Sector Bank",
-      "reason": "Quarantined senior_rate drop >= 0.15% (7.95% -> 7.45%)"
+      "reason": "Blocked implausible/bulk slab table (short_term_spike (10 days = 6.80%))"
     },
     {
       "name": "ICICI Bank",
       "category": "Private Sector Bank",
       "reason": "Quarantined senior_rate drop >= 0.15% (7.50% -> 6.50%)"
-    },
-    {
-      "name": "IndusInd Bank",
-      "category": "Private Sector Bank",
-      "reason": "Blocked partial slab overwrite (48 complete -> 32 incomplete slabs)"
     },
     {
       "name": "Nainital Bank",
@@ -72,11 +101,6 @@
       "name": "North East Small Finance Bank",
       "category": "Small Finance Bank",
       "reason": "Quarantined senior_rate drop >= 0.15% (7.75% -> 7.25%)"
-    },
-    {
-      "name": "UCO Bank",
-      "category": "Public Sector Bank",
-      "reason": "Blocked shrinking slab table (15 -> 3 slabs)"
     }
   ],
   "rbiRegistry": {
@@ -86,12 +110,12 @@
     "note": "44 active RBI banks verified"
   },
   "breakdown": {
-    "directCount": 0,
-    "playwrightCount": 0,
+    "directCount": 28,
+    "playwrightCount": 4,
     "searchCount": 0,
-    "aggregatorCount": 10
+    "aggregatorCount": 12
   },
-  "updatedCount": 0,
+  "updatedCount": 3,
   "failedBanks": [],
   "emailResult": {
     "status": "Skipped",
