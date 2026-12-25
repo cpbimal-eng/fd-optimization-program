@@ -9503,14 +9503,14 @@ function initAuthSystem() {
         if (errEl) { errEl.textContent = msg; errEl.style.display = "block"; }
       };
       if (!/^[A-Za-z0-9._@-]{3,40}$/.test(uname)) return showErr("Username must be 3–40 characters (letters, numbers, . _ @ -).");
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return showErr("Please enter a valid email address.");
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return showErr("Please enter a valid email address (or leave it blank).");
       if (p1.length < 6) return showErr("Password must be at least 6 characters.");
       if (p1 !== p2) return showErr("Passwords do not match.");
       const users = loadAuthUsers();
       if (users.some(u => String(u.username || "").toLowerCase() === uname.toLowerCase())) {
         return showErr(`Username "${uname}" already exists. Please sign in.`);
       }
-      if (users.some(u => u.email && String(u.email).toLowerCase() === email)) {
+      if (email && users.some(u => u.email && String(u.email).toLowerCase() === email)) {
         return showErr("That email is already registered.");
       }
       const passwordHash = await sha256Hex(p1);
