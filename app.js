@@ -9711,6 +9711,27 @@ function initAuthSystem() {
     if (forgotInfo) forgotInfo.style.display = forgotInfo.style.display === "none" ? "block" : "none";
   });
 
+  const btnModalTheme = document.getElementById("btnAuthModalThemeToggle");
+  const authModalEl = document.getElementById("authLoginModal");
+  const applyModalLoginTheme = (theme) => {
+    const isDark = theme === "dark";
+    if (authModalEl) authModalEl.classList.toggle("is-dark-mode", isDark);
+    if (btnModalTheme) {
+      btnModalTheme.textContent = isDark ? "☀️ Light Mode" : "🌙 Dark Mode";
+      btnModalTheme.setAttribute("aria-pressed", isDark ? "true" : "false");
+    }
+  };
+  try {
+    applyModalLoginTheme(localStorage.getItem("fd_opt_theme_v1") === "dark" ? "dark" : "light");
+  } catch (_) {}
+  if (btnModalTheme) {
+    btnModalTheme.addEventListener("click", () => {
+      const next = authModalEl && authModalEl.classList.contains("is-dark-mode") ? "light" : "dark";
+      try { localStorage.setItem("fd_opt_theme_v1", next); } catch (_) {}
+      applyModalLoginTheme(next);
+    });
+  }
+
   const tabLocalIn = document.getElementById("tabLocalSignIn");
   const tabLocalUp = document.getElementById("tabLocalSignUp");
   const paneLocalIn = document.getElementById("localSignInPane");

@@ -475,11 +475,40 @@ function renderLoginPage({ configured, requireUsername = false, errorMessage = '
     .notice.warn { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
     .hint { font-size: 11.5px; color: #64748b; margin: -6px 0 12px; }
     .footer { margin-top: 16px; font-size: 11.5px; color: #64748b; text-align: center; }
+    .card-top-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+    .card-top-row .badge { margin-bottom: 0; }
+    .theme-toggle-btn {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 5px 10px; border-radius: 999px; border: 1px solid #cbd5e1;
+      background: #f8fafc; color: #0f172a; font-size: 11.5px; font-weight: 700;
+      cursor: pointer; transition: all 0.15s ease; white-space: nowrap;
+    }
+    .theme-toggle-btn:hover { border-color: #2563eb; background: #eff6ff; color: #1d4ed8; }
+    body.dark-mode { background: linear-gradient(135deg, #020617 0%, #0f172a 60%, #111827 100%); color: #f1f5f9; }
+    body.dark-mode .card { background: #1e293b; color: #f1f5f9; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6); border: 1px solid #334155; }
+    body.dark-mode .badge { background: rgba(59, 130, 246, 0.2); color: #93c5fd; }
+    body.dark-mode h1 { color: #f8fafc; }
+    body.dark-mode p.sub, body.dark-mode .hint, body.dark-mode .footer { color: #94a3b8; }
+    body.dark-mode label { color: #e2e8f0; }
+    body.dark-mode input { background: #0f172a; border-color: #475569; color: #f8fafc; }
+    body.dark-mode input::placeholder { color: #64748b; }
+    body.dark-mode input:focus { border-color: #60a5fa; outline-color: #60a5fa; }
+    body.dark-mode .tabs { background: #0f172a; }
+    body.dark-mode .tab-btn { color: #94a3b8; }
+    body.dark-mode .tab-btn.active { background: #1e293b; color: #60a5fa; }
+    body.dark-mode .theme-toggle-btn { background: #0f172a; border-color: #475569; color: #fde68a; }
+    body.dark-mode .theme-toggle-btn:hover { background: #334155; border-color: #93c5fd; }
+    body.dark-mode .notice.err { background: rgba(220, 38, 38, 0.18); color: #fca5a5; border-color: rgba(248, 113, 113, 0.4); }
+    body.dark-mode .notice.ok { background: rgba(22, 163, 74, 0.18); color: #86efac; border-color: rgba(74, 222, 128, 0.4); }
+    body.dark-mode .notice.warn { background: rgba(217, 119, 6, 0.18); color: #fcd34d; border-color: rgba(251, 191, 36, 0.4); }
   </style>
 </head>
 <body>
   <div class="card">
-    <span class="badge">FD Optimization Program</span>
+    <div class="card-top-row">
+      <span class="badge">FD Optimization Program</span>
+      <button type="button" id="btnLoginThemeToggle" class="theme-toggle-btn" onclick="toggleLoginTheme()" aria-label="Toggle dark or light mode">🌙 Dark Mode</button>
+    </div>
     <h1>Welcome</h1>
     <p class="sub">Sign in or create a new account to continue.</p>
     ${setupBanner}
@@ -501,7 +530,7 @@ function renderLoginPage({ configured, requireUsername = false, errorMessage = '
     <form id="signupForm" method="POST" action="/api/signup" style="display:${isSignup ? 'block' : 'none'};">
       <label for="suUsername">Username</label>
       <input id="suUsername" name="username" type="text" autocomplete="username" placeholder="3–40 letters, numbers, . _ @ -" required minlength="3" maxlength="40">
-      <label for="suEmail">Email Address <span style="font-weight:500;color:#64748b;">(optional)</span></label>
+      <label for="suEmail">Email Address <span style="font-weight:500;color:#94a3b8;">(optional)</span></label>
       <input id="suEmail" name="email" type="email" autocomplete="email" placeholder="you@example.com">
       <label for="suPassword">Create Password</label>
       <input id="suPassword" name="password" type="password" autocomplete="new-password" placeholder="Minimum 6 characters" required minlength="6">
@@ -514,6 +543,23 @@ function renderLoginPage({ configured, requireUsername = false, errorMessage = '
     <div class="footer">Protected by server-side SHA-256 authentication • Upstash Redis</div>
   </div>
   <script>
+    function applyLoginTheme(theme) {
+      var isDark = theme === 'dark';
+      document.body.classList.toggle('dark-mode', isDark);
+      var btn = document.getElementById('btnLoginThemeToggle');
+      if (btn) {
+        btn.textContent = isDark ? '☀️ Light Mode' : '🌙 Dark Mode';
+        btn.setAttribute('aria-pressed', isDark ? 'true' : 'false');
+      }
+    }
+    function toggleLoginTheme() {
+      var next = document.body.classList.contains('dark-mode') ? 'light' : 'dark';
+      try { localStorage.setItem('fd_opt_theme_v1', next); } catch (_) {}
+      applyLoginTheme(next);
+    }
+    try {
+      applyLoginTheme(localStorage.getItem('fd_opt_theme_v1') === 'dark' ? 'dark' : 'light');
+    } catch (_) {}
     function switchTab(mode) {
       var isSu = mode === 'signup';
       document.getElementById('loginForm').style.display = isSu ? 'none' : 'block';
