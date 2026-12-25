@@ -410,6 +410,16 @@ function requireAuth(req, res, next) {
 
 app.use(requireAuth);
 
+app.get('/api/me', (req, res) => {
+  const user = req.authUser || '';
+  if (!user) return res.status(401).json({ authenticated: false });
+  return res.json({
+    authenticated: true,
+    user,
+    role: user === DEFAULT_ADMIN_USERNAME ? 'admin' : 'user'
+  });
+});
+
 // Serve only explicit frontend static files after authentication (never expose server.js/configs)
 app.use((req, res, next) => {
   if (req.method !== 'GET' && req.method !== 'HEAD') return next();

@@ -8723,6 +8723,7 @@ const DEFAULT_ADMIN_PWD_HASH = "d838d3c48112b2a58498d5956db34ff6e5fc5e1bffe3f6f9
 
 let currentAuthUser = null;
 let pendingPwdUser = null;
+let isServerAuthMode = false;
 
 async function sha256Hex(text) {
   const data = new TextEncoder().encode(String(text || ""));
@@ -9071,15 +9072,54 @@ function initAuthSystem() {
   }
 
   if (btnLogout) {
-    btnLogout.addEventListener("click", () => {
+    btnLogout.addEventListener("click", async () => {
       currentAuthUser = null;
       try { localStorage.removeItem(AUTH_SESSION_KEY); } catch (_) {}
+      if (isServerAuthMode) {
+        try { await fetch("/api/logout", { method: "POST", credentials: "same-origin" }); } catch (_) {}
+        window.location.href = "/login";
+        return;
+      }
       updateAuthHeaderUi();
       showLoginGate();
     });
   }
 
-  // Restore existing session or show login gate
+  // If authenticated by Vercel/server-side auth (/api/me), skip the duplicate in-app login modal
+  if (location.protocol === "http:" || location.protocol === "https:") {
+    fetch("/api/me", { credentials: "same-origin", cache: "no-store" })
+      .then(res => (res.ok ? res.json() : null))
+      .then(data => {
+        if (data && data.authenticated && data.user) {
+          isServerAuthMode = true;
+          const users = loadAuthUsers();
+          let match = users.find(u => u.username.toLowerCase() === String(data.user).toLowerCase());
+          if (!match) {
+            match = {
+              username: String(data.user),
+              role: data.role === "admin" ? "admin" : "user",
+              passwordHash: "",
+              mustSetPassword: false,
+              builtIn: String(data.user).toLowerCase() === DEFAULT_ADMIN_USERNAME,
+              createdAt: new Date().toISOString().slice(0, 10)
+            };
+            users.push(match);
+            saveAuthUsers(users);
+          }
+          completeUserLogin(match, match.role === "admin");
+          return;
+        }
+        restoreLocalOrShowLogin();
+      })
+      .catch(() => restoreLocalOrShowLogin());
+    return;
+  }
+
+  restoreLocalOrShowLogin();
+}
+
+function restoreLocalOrShowLogin() {
+  // Restore existing local session or show login gate (GitHub Pages / offline mode)
   try {
     const rawSess = localStorage.getItem(AUTH_SESSION_KEY);
     if (rawSess) {
