@@ -4455,7 +4455,6 @@ function initEventListeners() {
     validateAllRequired();
     if (state.portfolio && state.portfolio.length > 0 && state.fdType) {
       runOptimization();
-      renderExecutiveReport();
     }
   };
 
@@ -8494,8 +8493,8 @@ function renderChecklistReport() {
         </tr>
       </table>
       <div class="rep-safety-diff-box">
-        <strong>100% DICGC Safe vs. Partial Risk (Higher Returns):</strong>
-        With <strong>100% DICGC Safe</strong>, your entire eligible deposit stays protected within the applicable ₹5,00,000 DICGC limit per ownership capacity per bank, though you may not earn the maximum possible interest rate if top-rate banks fill up. With <strong>Partial Risk (Higher Returns)</strong>, larger amounts placed in strong CRISIL AA-/+ or Public Sector banks target higher overall interest, meaning any portion above ₹5,00,000 per capacity carries partial uninsured risk if a bank fails (weak/lower-rated banks stay ₹5,00,000 capped).
+        <strong>Safe vs. Balanced vs. High-Risk, High-Return:</strong>
+        <strong>Safe</strong> prioritises financial strength, ratings, and strict ₹5,00,000 DICGC protection per ownership capacity per bank. <strong>Balanced</strong> blends safety, DICGC coverage, penalties, and competitive FD rates. <strong>High-Risk, High-Return</strong> puts highest weight on FD returns while still enforcing minimum bank safety floors and exposure caps (uninsured exposure above ₹5,00,000 is disclosed separately and does not guarantee higher actual returns).
       </div>
     </div>
   `;
