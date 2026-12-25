@@ -8719,10 +8719,10 @@ function renderChecklistReport() {
             </ul>
           </div>
           <div class="rep-dicgc-card">
-            <div class="rep-dicgc-card-title">4. Choosing Safe vs. Partial Risk Mode</div>
+            <div class="rep-dicgc-card-title">4. Safe vs. Balanced vs. High-Risk Strategies</div>
             <ul>
-              <li><strong>100% DICGC Safe:</strong> Keeps every recommended FD strictly within your ₹5,00,000 insured ceiling (zero principal exposure if a bank fails, though highest market rates may cap out sooner).</li>
-              <li><strong>Partial Risk (Higher Returns):</strong> Allocates larger amounts only in strong CRISIL AA-/+ or PSU banks to maximize yield, letting you balance extra interest against any uninsured excess.</li>
+              <li><strong>Safe:</strong> Keeps allocations within ₹5,00,000 DICGC limit per capacity where eligible capacity allows, prioritising strongest financial profiles.</li>
+              <li><strong>Balanced &amp; High-Risk:</strong> Progressively weight competitive FD rates while keeping minimum bank safety eligibility and exposure caps (uninsured excess disclosed separately).</li>
             </ul>
           </div>
         </div>
@@ -8786,30 +8786,41 @@ function renderChecklistReport() {
 
 function renderThreeStrategyComparisonSection(res) {
   if (typeof window.DynamicAllocationEngine === "undefined" || !res) return "";
-  const totalInv = Math.round(
+  const actionableInv = Math.round(
     (res.sec1Matured || []).reduce((s, r) => s + (Number(r.amount) || 0), 0) +
     (res.totalReallocatedPrincipal || 0)
   );
+  const retainedDeposits = (res.sec4Retain || []).filter(r => r && r.type && String(r.type).toUpperCase() === "DEPOSIT" && r.amount > 0);
+  const retainedInv = Math.round(retainedDeposits.reduce((s, r) => s + (Number(r.amount) || 0), 0));
+  const isRetainedSimulation = actionableInv <= 0 && retainedInv > 0;
+  const totalInv = actionableInv > 0 ? actionableInv : retainedInv;
   if (totalInv <= 0) return "";
 
   const activeRanked = getActiveTargetBanks(state.fdType) || [];
   const rawPool = activeRanked.map(rb => findRbiBankRecord(rb.bank) || rb).filter(Boolean);
   if (rawPool.length === 0) return "";
 
-  // Compute representative tenure from actionable FDs (fallback 365 days)
-  const tenures = [...(res.sec2BreakMove || []).map(x => Number(x.remainingDays) || 0), ...(res.sec1Matured || []).map(x => Number(x.tenureDays) || 365)].filter(d => d > 0);
+  // Compute representative tenure from actionable FDs (or retained FDs if holding all; fallback 365 days)
+  const tenures = [
+    ...(res.sec2BreakMove || []).map(x => Number(x.remainingDays) || 0),
+    ...(res.sec1Matured || []).map(x => Number(x.tenureDays) || 365),
+    ...(isRetainedSimulation ? retainedDeposits.map(x => Number(x.remainingDays) || 365) : [])
+  ].filter(d => d > 0);
   const avgTenureDays = tenures.length > 0 ? Math.max(90, Math.round(tenures.reduce((a, b) => a + b, 0) / tenures.length)) : 365;
-  const payoutFreq = normalizePayoutFrequency(((res.sec2BreakMove && res.sec2BreakMove[0]) || (res.sec1Matured && res.sec1Matured[0]) || {}).payoutFrequency) || "End of the tenure";
+  const firstSrc = (res.sec2BreakMove && res.sec2BreakMove[0]) || (res.sec1Matured && res.sec1Matured[0]) || (isRetainedSimulation ? retainedDeposits[0] : {}) || {};
+  const payoutFreq = normalizePayoutFrequency(firstSrc.payoutFrequency) || "End of the tenure";
   const holderCount = Math.max(1, getPortfolioActualHoldersSummary().length || 1);
 
-  // Aggregate existing retained deposits per bank (so DICGC exposure reflects retained holdings)
+  // Aggregate existing retained deposits per bank only when reallocating separate actionable funds
   const existingByBank = {};
-  (res.sec4Retain || []).forEach(r => {
-    if (r && r.type && String(r.type).toUpperCase() === "DEPOSIT" && r.companyName && r.amount > 0) {
-      const k = stripJointSuffix(r.companyName).toLowerCase();
-      existingByBank[k] = (existingByBank[k] || 0) + Number(r.amount);
-    }
-  });
+  if (!isRetainedSimulation) {
+    retainedDeposits.forEach(r => {
+      if (r.companyName) {
+        const k = stripJointSuffix(r.companyName).toLowerCase();
+        existingByBank[k] = (existingByBank[k] || 0) + Number(r.amount);
+      }
+    });
+  }
 
   const comparison = window.DynamicAllocationEngine.compareAllThreeStrategies({
     totalInvestment: totalInv,
@@ -8908,9 +8919,14 @@ function renderThreeStrategyComparisonSection(res) {
   const w = activeStrat.config.weights;
   const noticeHtml = (activeStrat.poolNotice || []).map(n => `<div style="margin-bottom:6px;padding:6px 8px;background:#FFFBEB;border:1px solid #FCD34D;border-radius:6px;font-size:10px;color:#92400E;">⚠️ ${escapeHtml(n)}</div>`).join("");
 
+  const retainedBannerHtml = isRetainedSimulation
+    ? `<div style="margin-bottom:8px;padding:7px 10px;background:#EFF6FF;border:1px solid #93C5FD;border-radius:8px;font-size:10.5px;color:#1E3A8A;">📌 <strong>Retain As-Is Notice:</strong> Breaking your existing FDs early would incur a net loss after premature exit penalty (see Section 4 / Justification table). Below is the dynamic three-strategy split for deploying your full <strong>${formatInr(totalInv)}</strong> at maturity or as fresh capital.</div>`
+    : "";
+
   return `
     <div class="strat-report-section" id="threeStrategyComparisonSection">
       <div class="strat-report-heading">📊 Dynamic Three-Strategy FD Allocation Comparison</div>
+      ${retainedBannerHtml}
       <div class="strat-report-sub">
         Investment: <strong>${formatInr(totalInv)}</strong> • Tenure: <strong>${avgTenureDays} days</strong> • Category: <strong>${escapeHtml(state.fdType)}</strong> • Payout: <strong>${escapeHtml(payoutFreq)}</strong> • Bank Pool: <strong>${rawPool.length} banks</strong> (respects your Included/Excluded selection).
       </div>
