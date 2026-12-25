@@ -8898,12 +8898,47 @@ function renderAdminUsersTable() {
         <td>${escapeHtml(u.createdAt || "—")}</td>
         <td>
           <button type="button" class="btn-admin-mini" onclick="adminResetUserPassword('${escapeHtml(u.username)}')">Reset Password</button>
+          <button type="button" class="btn-admin-mini" onclick="adminSetUserPassword('${escapeHtml(u.username)}')">Set Password</button>
           ${delBtn}
         </td>
       </tr>
     `;
   }).join("");
 }
+
+window.adminSetUserPassword = async function(username) {
+  const newPwd = window.prompt(`Enter a new password for "${username}" (minimum 6 characters):`, "");
+  if (newPwd === null) return;
+  if (newPwd.length < 6) {
+    alert("Password must be at least 6 characters.");
+    return;
+  }
+  const passwordHash = await sha256Hex(newPwd);
+  const users = loadAuthUsers();
+  const target = users.find(u => u.username.toLowerCase() === String(username || "").toLowerCase());
+  if (target) {
+    target.passwordHash = passwordHash;
+    target.mustSetPassword = false;
+    saveAuthUsers(users);
+  }
+  if (isServerAuthMode) {
+    try {
+      const resp = await fetch("/api/users/set-password", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, passwordHash })
+      });
+      if (!resp.ok) {
+        const err = await resp.json().catch(() => ({}));
+        alert(err.error || "Could not set password on server.");
+        return;
+      }
+    } catch (_) {}
+  }
+  renderAdminUsersTable();
+  alert(`Password updated for "${username}" (SHA-256 hashed).`);
+};
 
 window.adminResetUserPassword = async function(username) {
   const users = loadAuthUsers();
@@ -9053,7 +9088,28 @@ function initAuthSystem() {
     });
   }
 
-  if (btnAdmin) btnAdmin.addEventListener("click", () => { renderAdminUsersTable(); setModalVisible("adminDashboardModal", true); });
+  if (btnAdmin) btnAdmin.addEventListener("click", () => {
+    renderAdminUsersTable();
+    setModalVisible("adminDashboardModal", true);
+    if (isServerAuthMode) {
+      fetch("/api/users", { credentials: "same-origin", cache: "no-store" })
+        .then(r => (r.ok ? r.json() : null))
+        .then(uData => {
+          if (uData && Array.isArray(uData.users)) {
+            const merged = uData.users.map(u => ({
+              username: u.username,
+              role: u.role,
+              passwordHash: u.hasPassword ? "server-hashed" : "",
+              mustSetPassword: Boolean(u.mustSetPassword),
+              builtIn: Boolean(u.builtIn),
+              createdAt: u.createdAt || ""
+            }));
+            saveAuthUsers(merged);
+            renderAdminUsersTable();
+          }
+        }).catch(() => {});
+    }
+  });
   if (btnCloseAdmin) btnCloseAdmin.addEventListener("click", () => setModalVisible("adminDashboardModal", false));
   if (btnAdminGo) btnAdminGo.addEventListener("click", () => setModalVisible("adminDashboardModal", false));
 

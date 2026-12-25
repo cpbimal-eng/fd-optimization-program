@@ -309,7 +309,8 @@ function renderLoginPage({ configured, requireUsername = false, errorMessage = '
       <label for="username">Username or Email</label>
       <input id="username" name="username" type="text" autocomplete="username" placeholder="Enter your username or email" ${requireUsername ? 'required' : ''}>
       <label for="password">Password</label>
-      <input id="password" name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required>
+      <input id="password" name="password" type="password" autocomplete="current-password" placeholder="Enter password (leave blank if first login / reset)">
+      <div style="font-size:11.5px;color:#64748b;margin:-10px 0 14px;">First-time user with no password yet? Leave password blank and sign in to create your own.</div>
       <button type="submit" ${configured ? '' : 'disabled'}>Sign In</button>
     </form>
     <div class="footer">Protected by server-side authentication</div>
@@ -597,6 +598,7 @@ app.post('/api/users/prefs', (req, res) => {
   const users = loadServerUsers();
   let target = users.find(u => String(u.username || '').toLowerCase() === uname);
   if (!target) {
+    // Do NOT overwrite auth config for env-var/shared users; store prefs only
     target = { username: uname, role: uname === DEFAULT_ADMIN_USERNAME ? 'admin' : 'user', passwordHash: '', mustSetPassword: false, builtIn: false, createdAt: new Date().toISOString().slice(0, 10), prefs };
     users.push(target);
   } else {
@@ -604,6 +606,22 @@ app.post('/api/users/prefs', (req, res) => {
   }
   saveServerUsers(users);
   return res.json({ success: true, prefs });
+});
+
+app.post('/api/users/set-password', requireAdminUser, (req, res) => {
+  const targetName = String((req.body && req.body.username) || '').trim().toLowerCase();
+  const rawHash = req.body && typeof req.body.passwordHash === 'string' && /^[a-f0-9]{64}$/i.test(req.body.passwordHash) ? req.body.passwordHash.toLowerCase() : '';
+  const rawPwd = req.body && typeof req.body.password === 'string' ? req.body.password : '';
+  if (!targetName || (!rawHash && rawPwd.length < 6)) {
+    return res.status(400).json({ error: 'Valid username and password (min 6 chars) required.' });
+  }
+  const users = loadServerUsers();
+  const target = users.find(u => String(u.username || '').toLowerCase() === targetName);
+  if (!target) return res.status(404).json({ error: 'User not found.' });
+  target.passwordHash = rawHash || sha256HexServer(rawPwd);
+  target.mustSetPassword = false;
+  saveServerUsers(users);
+  return res.json({ success: true, user: sanitizeUserForClient(target) });
 });
 
 // Serve only explicit frontend static files after authentication (never expose server.js/configs)
