@@ -5528,6 +5528,35 @@ body.dark-mode .br-slabs-table th {
   color: #93C5FD !important;
 }
 
+body.dark-mode .disclaimer-modal-box {
+  background: #111827 !important;
+  color: #F1F5F9 !important;
+  border: 1px solid #334155 !important;
+}
+
+body.dark-mode .disclaimer-modal-body {
+  background: #0F172A !important;
+  color: #E2E8F0 !important;
+}
+
+body.dark-mode .disclaimer-modal-footer {
+  background: #1E293B !important;
+  border-top: 1px solid #334155 !important;
+}
+
+body.dark-mode .disclaimer-box-legal {
+  background: #422006 !important;
+  border-color: #B45309 !important;
+  color: #FEF3C7 !important;
+}
+
+body.dark-mode .disclaimer-box-legal p,
+body.dark-mode .disclaimer-box-legal li,
+body.dark-mode .disclaimer-checkbox-label,
+body.dark-mode .disclaimer-checkbox-label span {
+  color: #F1F5F9 !important;
+}
+
 @media print {
   html.dark-mode,
   body.dark-mode,
