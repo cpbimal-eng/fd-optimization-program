@@ -17,6 +17,7 @@ const path = require("path");
 const { sendDailySyncNotificationEmail } = require("./email_notifier");
 const {
   normalizeRateDecimal,
+  isSlabListPlausible,
   extractSlabsFromHtmlTables,
   extractTenureSlabsFromHtmlOrText,
   mergeSlabList,
@@ -707,6 +708,16 @@ function flagBankForReview(bank, summary, reason) {
   if (summary) summary.flaggedReason = reason;
 }
 
+function isBankRecordContaminated(bank) {
+  if (!bank) return false;
+  const check = isSlabListPlausible(bank.tenure_slabs || [], bank.category || "");
+  if (!check.ok && check.reason !== "too_few_slabs") return true;
+  const isSfb = /small\s*finance/i.test(String(bank.category || ""));
+  const maxSen = isSfb ? 0.095 : 0.0885;
+  if (isValidRate(bank.senior_rate) && bank.senior_rate > maxSen) return true;
+  return false;
+}
+
 function safeApplyBankSlabs(bank, candidateRawSlabs, summary = null, options = {}) {
   if (!bank || !Array.isArray(candidateRawSlabs) || candidateRawSlabs.length === 0) {
     return { applied: false, reason: "empty_candidate" };
@@ -715,16 +726,25 @@ function safeApplyBankSlabs(bank, candidateRawSlabs, summary = null, options = {
   if (candidate.length < 3) {
     return { applied: false, reason: "too_few_slabs" };
   }
+
+  // Guard 0: Plausibility gate — block bulk (>= ₹3 Cr), yield, or wrong-table contamination forever
+  const candPlaus = isSlabListPlausible(candidate, bank.category || "");
+  if (!candPlaus.ok) {
+    flagBankForReview(bank, summary, `Blocked implausible/bulk slab table (${candPlaus.reason})`);
+    return { applied: false, reason: "implausible_slabs" };
+  }
+
   const existing = sanitizeTenureSlabs(bank.tenure_slabs || []);
+  const existingContaminated = isBankRecordContaminated(bank);
   const candPeak = pickPeakSlabs(candidate);
   const candSenior = candPeak.peakSeniorSlab ? candPeak.peakSeniorSlab.seniorRate : null;
   const candGeneral = candPeak.peakGeneralSlab ? candPeak.peakGeneralSlab.generalRate : null;
   const hasVerifiedPdfNote = /verified\s+w\.e\.f\..*\bpdf\b/i.test(String(bank.notes || ""));
-  const existingComplete = hasCompleteTenureCoverage(existing);
+  const existingComplete = !existingContaminated && hasCompleteTenureCoverage(existing);
   const candComplete = hasCompleteTenureCoverage(candidate);
 
   // Guard 1: Never overwrite a verified official PDF peak with a lower-rate slab list
-  if (hasVerifiedPdfNote && isValidRate(bank.senior_rate) && typeof candSenior === "number" && candSenior < bank.senior_rate - 0.0001) {
+  if (!existingContaminated && hasVerifiedPdfNote && isValidRate(bank.senior_rate) && typeof candSenior === "number" && candSenior < bank.senior_rate - 0.0001) {
     flagBankForReview(bank, summary, `Blocked downgrade of verified PDF peak (${(bank.senior_rate * 100).toFixed(2)}% -> ${(candSenior * 100).toFixed(2)}%)`);
     return { applied: false, reason: "pdf_peak_protected" };
   }
@@ -735,14 +755,15 @@ function safeApplyBankSlabs(bank, candidateRawSlabs, summary = null, options = {
     return { applied: false, reason: "incomplete_coverage" };
   }
 
-  // Guard 3: Never drastically shrink an existing slab table
-  if (existing.length >= 6 && candidate.length < Math.max(3, existing.length - 3)) {
+  // Guard 3: Never drastically shrink an existing clean slab table
+  if (!existingContaminated && existing.length >= 6 && candidate.length < Math.max(3, existing.length - 3)) {
     flagBankForReview(bank, summary, `Blocked shrinking slab table (${existing.length} -> ${candidate.length} slabs)`);
     return { applied: false, reason: "slab_count_shrunk" };
   }
 
   // Guard 4: Anti-regression hold on sudden >= 0.15% senior_rate drop or lost senior spread
-  if (!options.allowRateDrop && isValidRate(bank.senior_rate) && typeof candSenior === "number") {
+  // (Bypassed automatically when the existing stored record is contaminated so clean data self-heals!)
+  if (!existingContaminated && !options.allowRateDrop && isValidRate(bank.senior_rate) && typeof candSenior === "number") {
     if (candSenior < bank.senior_rate - 0.0015) {
       flagBankForReview(bank, summary, `Quarantined senior_rate drop >= 0.15% (${(bank.senior_rate * 100).toFixed(2)}% -> ${(candSenior * 100).toFixed(2)}%)`);
       return { applied: false, reason: "senior_drop_quarantined" };
@@ -753,12 +774,23 @@ function safeApplyBankSlabs(bank, candidateRawSlabs, summary = null, options = {
     }
   }
 
+  // Guard 5: Anti-spike hold — block sudden >= +0.50% senior_rate jumps in a single sync unless verified PDF
+  if (!existingContaminated && !options.allowRateSpike && !hasVerifiedPdfNote && isValidRate(bank.senior_rate) && typeof candSenior === "number") {
+    if (candSenior > bank.senior_rate + 0.005) {
+      flagBankForReview(bank, summary, `Quarantined abnormal senior_rate spike >= 0.50% (${(bank.senior_rate * 100).toFixed(2)}% -> ${(candSenior * 100).toFixed(2)}%)`);
+      return { applied: false, reason: "senior_spike_quarantined" };
+    }
+  }
+
   bank.tenure_slabs = candidate;
   bank._slabsVerifiedThisRun = true;
-  if (options.syncRates !== false) {
-    reconcileBankPeakFromSlabs(bank, summary, { forceSyncRates: Boolean(options.forceSyncRates) });
+  if (existingContaminated && bank._flaggedForReview) {
+    delete bank._flaggedForReview;
   }
-  return { applied: true, reason: "ok" };
+  if (options.syncRates !== false) {
+    reconcileBankPeakFromSlabs(bank, summary, { forceSyncRates: Boolean(options.forceSyncRates) || existingContaminated });
+  }
+  return { applied: true, reason: existingContaminated ? "self_healed" : "ok" };
 }
 
 function reconcileBankPeakFromSlabs(bank, summary = null, options = {}) {

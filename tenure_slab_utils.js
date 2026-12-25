@@ -178,6 +178,62 @@
     return bareMatches;
   }
 
+  function isBulkOrNonRetailRow(rowText) {
+    const txt = decodeBasicHtmlEntities(String(rowText || "")).toLowerCase();
+    if (!txt) return false;
+    if (/\bnon[-\s]?callable\b|\bnon[-\s]?withdrawable\b|\bsuper\s*(?:senior|sr\.?)\b|\b80\s*\+|\b70\s*\+|\bbulk\s+deposit|\bfcnr\b|\brfc\b/i.test(txt)) {
+      return true;
+    }
+    const isExplicitRetailBelow3Cr =
+      /(?:below|less\s*than|under|up\s*to|upto|<)\s*(?:₹|rs\.?|inr)?\s*3(?:\.0+)?\s*(?:cr|crore)\b/i.test(txt) &&
+      !/\b(?:3\.\d+|[4-9]|\d{2,})(?:\.\d+)?\s*(?:cr|crore)s?\b/i.test(txt);
+    if (isExplicitRetailBelow3Cr) return false;
+
+    const croreMatches = [...txt.matchAll(/(\d+(?:\.\d+)?)\s*(?:cr|crore)s?\b/gi)];
+    if (croreMatches.length > 0) {
+      for (const m of croreMatches) {
+        const amt = parseFloat(m[1]);
+        if (!Number.isNaN(amt) && amt >= 3.0) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  function isSlabListPlausible(slabs, category = "") {
+    if (!Array.isArray(slabs) || slabs.length < 3) {
+      return { ok: false, reason: "too_few_slabs" };
+    }
+    const isSfb = /small\s*finance/i.test(String(category || ""));
+    const maxAllowedSen = isSfb ? 0.095 : 0.0885;
+    const maxAllowedGen = isSfb ? 0.090 : 0.0835;
+
+    for (const s of slabs) {
+      if (!s) continue;
+      const maxD = Number(s.maxDays);
+      const gen = normalizeRateDecimal(s.generalRate ?? s.general_rate);
+      const sen = normalizeRateDecimal(s.seniorRate ?? s.senior_rate);
+      if (sen !== null && sen > maxAllowedSen) {
+        return { ok: false, reason: `senior_rate_above_ceiling (${(sen * 100).toFixed(2)}% > ${(maxAllowedSen * 100).toFixed(2)}%)` };
+      }
+      if (gen !== null && gen > maxAllowedGen) {
+        return { ok: false, reason: `general_rate_above_ceiling (${(gen * 100).toFixed(2)}% > ${(maxAllowedGen * 100).toFixed(2)}%)` };
+      }
+      if (!Number.isNaN(maxD) && maxD <= 30) {
+        if ((sen !== null && sen >= 0.055) || (gen !== null && gen >= 0.0525)) {
+          return { ok: false, reason: `short_term_spike (${s.label || maxD + "d"} = ${((sen ?? gen) * 100).toFixed(2)}%)` };
+        }
+      }
+      if (!Number.isNaN(maxD) && maxD <= 45) {
+        if ((sen !== null && sen >= 0.0625) || (gen !== null && gen >= 0.06)) {
+          return { ok: false, reason: `short_term_spike (${s.label || maxD + "d"} = ${((sen ?? gen) * 100).toFixed(2)}%)` };
+        }
+      }
+    }
+    return { ok: true, reason: "ok" };
+  }
+
   function mergeSlabList(slabs, seniorSpreadHint = 0.005) {
     if (!Array.isArray(slabs) || slabs.length === 0) return [];
     const byKey = new Map();
@@ -201,9 +257,15 @@
           maxDays: s.maxDays,
           label: String(s.label || `${s.minDays}d-${s.maxDays}d`).slice(0, 72),
           generalRate: resolvedGen,
-          seniorRate: resolvedSen
+          seniorRate: resolvedSen,
+          _hasBoth: gen !== null && sen !== null
         });
       } else {
+        const incomingHasBoth = gen !== null && sen !== null;
+        if (existing._hasBoth && !incomingHasBoth) {
+          // Do not let a partial row (often a bulk/senior-blank row) overwrite a complete retail row
+          continue;
+        }
         if (gen !== null && sen === null) {
           existing.generalRate = gen;
           existing.seniorRate = Number(Math.min(0.12, gen + seniorSpreadHint).toFixed(4));
@@ -213,6 +275,7 @@
         } else {
           if (gen !== null) existing.generalRate = gen;
           if (sen !== null) existing.seniorRate = sen;
+          existing._hasBoth = true;
         }
         if (existing.seniorRate < existing.generalRate) {
           existing.seniorRate = existing.generalRate;
@@ -223,10 +286,12 @@
       }
     }
 
-    return [...byKey.values()].sort((a, b) => {
-      if (a.minDays !== b.minDays) return a.minDays - b.minDays;
-      return (a.maxDays - a.minDays) - (b.maxDays - b.minDays);
-    });
+    return [...byKey.values()]
+      .map(({ _hasBoth, ...rest }) => rest)
+      .sort((a, b) => {
+        if (a.minDays !== b.minDays) return a.minDays - b.minDays;
+        return (a.maxDays - a.minDays) - (b.maxDays - b.minDays);
+      });
   }
 
   function extractSlabsFromHtmlTables(html, seniorSpreadHint = 0.005) {
@@ -346,7 +411,7 @@
           tenureColIdx = c;
           continue;
         }
-        if (/super\s*(?:senior|sr\.?)|senior\s*citizens?\s*plus|70\s*years|70\+|80\+|80 years|annuali[sz]ed|effective\s*yield|non[-\s]?callable|non[-\s]?withdrawable|\bexisting\b|\bold\b|\bprevious\b|\bearlier\b/i.test(h)) {
+        if (/super\s*(?:senior|sr\.?)|senior\s*citizens?\s*plus|70\s*years|70\+|80\+|80 years|annuali[sz]ed|effective\s*yield|\byield\b|cumulative|reinvestment|maturity\s*value|non[-\s]?callable|non[-\s]?withdrawable|\bbulk\b|>=\s*3\s*cr|\bexisting\b|\bold\b|\bprevious\b|\bearlier\b/i.test(h)) {
           continue;
         }
         if (/\bsr\.?\s*citizen|\bsenior/i.test(h)) {
@@ -367,16 +432,19 @@
       const isNreOrFcy = /\b(nre|fcnr|rfc)\b/i.test(combinedCtx) && !/domestic/i.test(combinedCtx);
       if (isNreOrFcy) continue;
 
+      const hasAppliesToCol = joinedColHeaders.some(h => /applies\s*to|deposit\s*(?:amount|size)|amount\s*slab|bucket/i.test(h));
       const parsedRows = [];
       for (let rIdx = headerRowCount; rIdx < rows.length; rIdx++) {
         const cells = rows[rIdx];
         const rowText = cells.join(" ");
-        if (
-          /\bnon[-\s]?callable\b|\bnon[-\s]?withdrawable\b/i.test(rowText) ||
-          (/(?:₹|rs\.?|inr)?\s*(?:3(?:\.0+)?|5(?:\.0+)?|10(?:\.0+)?|25(?:\.0+)?)\s*(?:cr|crore)s?\s*(?:&|and|to|above|-|\+)/i.test(rowText) &&
-            !/(?:below|less\s*than|under|up\s*to|upto|<)\s*(?:₹|rs\.?|inr)?\s*3(?:\.0+)?\s*(?:cr|crore)/i.test(rowText))
-        ) {
+        if (isBulkOrNonRetailRow(rowText)) {
           continue;
+        }
+        // In mixed retail/bulk tables (e.g. RateScan with both General & Senior columns),
+        // a blank/dash Senior cell almost always indicates a bulk >= ₹3 Cr row.
+        if (genColIdx !== -1 && senColIdx !== -1 && hasAppliesToCol) {
+          const senCell = String(cells[senColIdx] || "").trim();
+          if (!senCell || /^[–—\-n\/a\.]+$/i.test(senCell)) continue;
         }
         let range = null;
         let usedTenureIdx = tenureColIdx;
@@ -436,6 +504,10 @@
         }
 
         if (genRate !== null || senRate !== null) {
+          // If both General and Senior columns exist in the table, skip rows with blank Senior cell
+          if (genColIdx !== -1 && senColIdx !== -1 && genRate !== null && senRate === null) {
+            continue;
+          }
           parsedRows.push({
             minDays: range.minDays,
             maxDays: range.maxDays,
@@ -752,6 +824,8 @@
     decodeBasicHtmlEntities,
     parseDurationExprToDays,
     parseTenureRange,
+    isBulkOrNonRetailRow,
+    isSlabListPlausible,
     extractSlabsFromHtmlTables,
     extractTenureSlabsFromHtmlOrText,
     mergeSlabList,
