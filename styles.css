@@ -5528,10 +5528,11 @@ body.dark-mode .br-slabs-table th {
   color: #93C5FD !important;
 }
 
-body.dark-mode .disclaimer-modal-box {
+body.dark-mode .disclaimer-modal-box,
+body.dark-mode .disclaimer-scroll-shell {
   background: #111827 !important;
   color: #F1F5F9 !important;
-  border: 1px solid #334155 !important;
+  border-color: #334155 !important;
 }
 
 body.dark-mode .disclaimer-modal-body {
@@ -5539,9 +5540,27 @@ body.dark-mode .disclaimer-modal-body {
   color: #E2E8F0 !important;
 }
 
+body.dark-mode .welcome-simple-card,
+body.dark-mode .popup-info-card,
+body.dark-mode .popup-verify-card {
+  background: #172033 !important;
+  border-color: #334155 !important;
+  color: #E2E8F0 !important;
+}
+
+body.dark-mode .popup-section-heading,
+body.dark-mode .popup-bullet-list,
+body.dark-mode .popup-bullet-list li,
+body.dark-mode .popup-paragraph {
+  color: #E2E8F0 !important;
+}
+
+body.dark-mode .disclaimer-sticky-bottom,
+body.dark-mode .disclaimer-acknowledgement,
 body.dark-mode .disclaimer-modal-footer {
   background: #1E293B !important;
-  border-top: 1px solid #334155 !important;
+  border-color: #334155 !important;
+  color: #F8FAFC !important;
 }
 
 body.dark-mode .disclaimer-box-legal {
@@ -5550,11 +5569,12 @@ body.dark-mode .disclaimer-box-legal {
   color: #FEF3C7 !important;
 }
 
+body.dark-mode .disclaimer-box-legal h3,
 body.dark-mode .disclaimer-box-legal p,
 body.dark-mode .disclaimer-box-legal li,
 body.dark-mode .disclaimer-checkbox-label,
 body.dark-mode .disclaimer-checkbox-label span {
-  color: #F1F5F9 !important;
+  color: #F8FAFC !important;
 }
 
 @media print {
