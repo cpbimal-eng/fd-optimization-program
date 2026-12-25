@@ -12,6 +12,7 @@
           "banks_data.js",
           "banks_pool.json",
           "tenure_slab_utils.js",
+          "allocation_engine.js",
           "vendor/exceljs.min.js",
           "vendor/xlsx.bundle.js",
           "vendor/jszip.min.js",

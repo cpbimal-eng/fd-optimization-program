@@ -6971,7 +6971,12 @@ function updatePortfolioStats() {
 
 function escapeHtml(str) {
   if (!str) return "";
-  return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
 function formatInr(val) {
@@ -9179,12 +9184,12 @@ const AUTH_USERS_KEY = "fd_opt_users_v1";
 const AUTH_PREFS_KEY = "fd_opt_user_prefs_v1";
 const AUTH_SESSION_KEY = "fd_opt_session_v1";
 const DEFAULT_ADMIN_USERNAME = "admin";
-// SHA-256 hex digest of default admin password (plaintext is never stored)
-const DEFAULT_ADMIN_PWD_HASH = "d838d3c48112b2a58498d5956db34ff6e5fc5e1bffe3f6f99e8d9981bd34c2cf";
 
 let currentAuthUser = null;
 let pendingPwdUser = null;
 let isServerAuthMode = false;
+let currentAuthUserMustSetPassword = false;
+let serverAdminUsersCache = null;
 let currentAuthSessionId = "";
 let authHeartbeatTimer = null;
 const expandedAdminHistoryUsers = new Set();
@@ -9316,7 +9321,8 @@ function fetchAndRenderAdminUsers() {
     .then(r => (r.ok ? r.json() : null))
     .then(uData => {
       if (uData && Array.isArray(uData.users)) {
-        const merged = uData.users.map(u => ({
+        // Keep server user directory strictly in RAM (never persist admin PII directory in browser localStorage)
+        serverAdminUsersCache = uData.users.map(u => ({
           username: u.username,
           email: u.email || "",
           emailVerified: Boolean(u.emailVerified),
@@ -9328,7 +9334,6 @@ function fetchAndRenderAdminUsers() {
           prefs: u.prefs || null,
           loginHistory: Array.isArray(u.loginHistory) ? u.loginHistory : []
         }));
-        saveAuthUsers(merged);
         if (uData.storageMode) updateAdminStorageBanner(uData.storageMode);
         renderAdminUsersTable();
       }
@@ -9341,6 +9346,12 @@ async function sha256Hex(text) {
   return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
 }
 
+function generateLocalSetupCode() {
+  const bytes = new Uint8Array(6);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, b => b.toString(36).padStart(2, "0")).join("").slice(0, 10);
+}
+
 function loadAuthUsers() {
   let users = [];
   try {
@@ -9350,18 +9361,6 @@ function loadAuthUsers() {
       if (Array.isArray(parsed)) users = parsed;
     }
   } catch (_) {}
-  const hasAdmin = users.some(u => u && String(u.username || "").toLowerCase() === DEFAULT_ADMIN_USERNAME);
-  if (!hasAdmin) {
-    users.unshift({
-      username: DEFAULT_ADMIN_USERNAME,
-      role: "admin",
-      passwordHash: DEFAULT_ADMIN_PWD_HASH,
-      mustSetPassword: false,
-      builtIn: true,
-      createdAt: "2026-12-25"
-    });
-    saveAuthUsers(users);
-  }
   return users;
 }
 
@@ -9470,7 +9469,9 @@ function renderAdminUsersTable() {
   const tbody = document.getElementById("adminUsersTableBody");
   const countEl = document.getElementById("adminUserCount");
   if (!tbody) return;
-  const users = loadAuthUsers();
+  const users = isServerAuthMode
+    ? (Array.isArray(serverAdminUsersCache) ? serverAdminUsersCache : [])
+    : loadAuthUsers();
   const allPrefs = loadAllUserBankPrefs();
   if (countEl) countEl.textContent = String(users.length);
   const nowMs = Date.now();
@@ -9595,66 +9596,91 @@ window.adminSetUserPassword = async function(username) {
     alert("Password must be at least 6 characters.");
     return;
   }
-  const passwordHash = await sha256Hex(newPwd);
-  const users = loadAuthUsers();
-  const target = users.find(u => u.username.toLowerCase() === String(username || "").toLowerCase());
-  if (target) {
-    target.passwordHash = passwordHash;
-    target.mustSetPassword = false;
-    saveAuthUsers(users);
-  }
   if (isServerAuthMode) {
     try {
       const resp = await fetch("/api/users/set-password", {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username, passwordHash })
+        body: JSON.stringify({ username, password: newPwd })
       });
       if (!resp.ok) {
         const err = await resp.json().catch(() => ({}));
         alert(err.error || "Could not set password on server.");
         return;
       }
-    } catch (_) {}
+      await fetchAndRenderAdminUsers();
+      alert(`Password updated for "${username}" (salted scrypt hashed on server).`);
+      return;
+    } catch (_) {
+      alert("Network error updating password on server.");
+      return;
+    }
+  }
+  const passwordHash = await sha256Hex(newPwd);
+  const users = loadAuthUsers();
+  const target = users.find(u => u.username.toLowerCase() === String(username || "").toLowerCase());
+  if (target) {
+    target.passwordHash = passwordHash;
+    target.mustSetPassword = false;
+    delete target.setupCodeHash;
+    saveAuthUsers(users);
   }
   renderAdminUsersTable();
   alert(`Password updated for "${username}" (SHA-256 hashed).`);
 };
 
 window.adminResetUserPassword = async function(username) {
-  const users = loadAuthUsers();
-  const target = users.find(u => u.username.toLowerCase() === String(username || "").toLowerCase());
-  if (target) {
-    target.passwordHash = "";
-    target.mustSetPassword = true;
-    saveAuthUsers(users);
-  }
   if (isServerAuthMode) {
     try {
-      await fetch("/api/users/reset-password", {
+      const resp = await fetch("/api/users/reset-password", {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ username })
       });
-    } catch (_) {}
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        alert(data.error || "Could not reset password.");
+        return;
+      }
+      await fetchAndRenderAdminUsers();
+      if (data.setupToken) {
+        window.prompt(`Password reset for "${username}". Copy and share this one-time Setup Code with the user (valid 24h):`, data.setupToken);
+      }
+      return;
+    } catch (_) {
+      alert("Network error resetting password.");
+      return;
+    }
+  }
+  const users = loadAuthUsers();
+  const target = users.find(u => u.username.toLowerCase() === String(username || "").toLowerCase());
+  if (target) {
+    const code = generateLocalSetupCode();
+    target.passwordHash = "";
+    target.mustSetPassword = true;
+    target.setupCodeHash = await sha256Hex(code);
+    saveAuthUsers(users);
+    window.prompt(`Password reset for "${username}". Copy and share this one-time Setup Code:`, code);
   }
   renderAdminUsersTable();
 };
 
 window.adminDeleteUser = async function(username) {
-  const users = loadAuthUsers();
-  const filtered = users.filter(u => u.builtIn || u.username.toLowerCase() !== String(username || "").toLowerCase());
-  saveAuthUsers(filtered);
   if (isServerAuthMode) {
     try {
       await fetch(`/api/users/${encodeURIComponent(username)}`, {
         method: "DELETE",
         credentials: "same-origin"
       });
+      await fetchAndRenderAdminUsers();
+      return;
     } catch (_) {}
   }
+  const users = loadAuthUsers();
+  const filtered = users.filter(u => u.builtIn || u.username.toLowerCase() !== String(username || "").toLowerCase());
+  saveAuthUsers(filtered);
   renderAdminUsersTable();
 };
 
@@ -9720,13 +9746,44 @@ function initAuthSystem() {
       return;
     }
     const users = loadAuthUsers();
-    const found = users.find(u => String(u.username || "").toLowerCase() === uname.toLowerCase());
-    if (!found) {
-      if (loginErr) { loginErr.textContent = "User not found. Ask your admin to create an account."; loginErr.style.display = "block"; }
+    // Static browser preview: if no local admin exists yet, prompt first-time admin creation instead of hardcoding a public password
+    if (uname.toLowerCase() === DEFAULT_ADMIN_USERNAME && !users.some(u => u && String(u.username || "").toLowerCase() === DEFAULT_ADMIN_USERNAME)) {
+      pendingPwdUser = {
+        username: DEFAULT_ADMIN_USERNAME,
+        role: "admin",
+        passwordHash: "",
+        mustSetPassword: true,
+        builtIn: true,
+        createdAt: new Date().toISOString().slice(0, 10)
+      };
+      users.unshift(pendingPwdUser);
+      saveAuthUsers(users);
+      const fWrap = document.getElementById("authLoginFormWrap");
+      const pWrap = document.getElementById("authSetPasswordWrap");
+      const promptEl = document.getElementById("authSetPasswordPrompt");
+      if (promptEl) promptEl.textContent = "Initial static preview setup: choose your local Admin password (min 6 characters).";
+      if (fWrap) fWrap.style.display = "none";
+      if (pWrap) pWrap.style.display = "block";
       return;
     }
+    const found = users.find(u => String(u.username || "").toLowerCase() === uname.toLowerCase());
+    if (!found) {
+      if (loginErr) { loginErr.textContent = "User not found. Sign up or ask your admin to create an account."; loginErr.style.display = "block"; }
+      return;
+    }
+    if (!pwd) {
+      if (loginErr) { loginErr.textContent = "Please enter your password (or one-time setup code)."; loginErr.style.display = "block"; }
+      return;
+    }
+    const hash = await sha256Hex(pwd);
     if (found.mustSetPassword || !found.passwordHash) {
+      if (!found.setupCodeHash || hash !== found.setupCodeHash) {
+        if (loginErr) { loginErr.textContent = "Invalid one-time setup code. Ask your admin to reset or set a password."; loginErr.style.display = "block"; }
+        return;
+      }
       pendingPwdUser = found;
+      delete found.setupCodeHash;
+      saveAuthUsers(users);
       const fWrap = document.getElementById("authLoginFormWrap");
       const pWrap = document.getElementById("authSetPasswordWrap");
       const promptEl = document.getElementById("authSetPasswordPrompt");
@@ -9735,7 +9792,6 @@ function initAuthSystem() {
       if (pWrap) pWrap.style.display = "block";
       return;
     }
-    const hash = await sha256Hex(pwd);
     if (hash !== found.passwordHash) {
       if (loginErr) { loginErr.textContent = "Incorrect password. Try again or click Forgot password?."; loginErr.style.display = "block"; }
       return;
@@ -9884,62 +9940,87 @@ function initAuthSystem() {
         msgEl.style.display = "block";
       };
       const uname = String(uEl ? uEl.value : "").trim();
-      const rawPwd = String(pEl ? pEl.value : "");
+      const rawPwd = String(pEl ? pEl.value : "").trim();
       const role = rEl && rEl.value === "admin" ? "admin" : "user";
       if (!/^[A-Za-z0-9._@-]{3,40}$/.test(uname)) {
         showMsg("Username must be 3–40 characters (letters, numbers, dot, underscore, @, or hyphen).", false);
         return;
       }
-      const users = loadAuthUsers();
-      if (users.some(u => u.username.toLowerCase() === uname.toLowerCase())) {
-        showMsg(`User "${uname}" already exists.`, false);
-        return;
-      }
       if (rawPwd && rawPwd.length < 6) {
-        showMsg("Initial password must be at least 6 characters (or leave blank so the user sets their own).", false);
+        showMsg("Initial password must be at least 6 characters (or leave blank to generate a one-time Setup Code).", false);
         return;
       }
-      const passwordHash = rawPwd ? await sha256Hex(rawPwd) : "";
-      users.push({
-        username: uname,
-        role,
-        passwordHash,
-        mustSetPassword: !rawPwd,
-        builtIn: false,
-        createdAt: new Date().toISOString().slice(0, 10)
-      });
-      saveAuthUsers(users);
       if (isServerAuthMode) {
         try {
           const resp = await fetch("/api/users", {
             method: "POST",
             credentials: "same-origin",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ username: uname, role, passwordHash })
+            body: JSON.stringify({ username: uname, role, password: rawPwd })
           });
+          const respBody = await resp.json().catch(() => ({}));
           if (!resp.ok) {
-            const errBody = await resp.json().catch(() => ({}));
-            showMsg(errBody.error || "Could not save user on server.", false);
+            showMsg(respBody.error || "Could not save user on server.", false);
             return;
           }
-        } catch (_) {}
+          if (uEl) uEl.value = "";
+          if (pEl) pEl.value = "";
+          await fetchAndRenderAdminUsers();
+          showMsg(
+            rawPwd
+              ? `Created user "${uname}" (salted scrypt hashed on server).`
+              : `Created user "${uname}" — One-time Setup Code: ${respBody.setupToken || "(none)"} (share securely; valid 24h).`,
+            true
+          );
+          return;
+        } catch (_) {
+          showMsg("Network error creating user on server.", false);
+          return;
+        }
       }
+      const users = loadAuthUsers();
+      if (users.some(u => u.username.toLowerCase() === uname.toLowerCase())) {
+        showMsg(`User "${uname}" already exists.`, false);
+        return;
+      }
+      let setupCode = "";
+      let passwordHash = "";
+      let setupCodeHash = "";
+      if (rawPwd) {
+        passwordHash = await sha256Hex(rawPwd);
+      } else {
+        setupCode = generateLocalSetupCode();
+        setupCodeHash = await sha256Hex(setupCode);
+      }
+      users.push({
+        username: uname,
+        role,
+        passwordHash,
+        setupCodeHash,
+        mustSetPassword: !rawPwd,
+        builtIn: false,
+        createdAt: new Date().toISOString().slice(0, 10)
+      });
+      saveAuthUsers(users);
       if (uEl) uEl.value = "";
       if (pEl) pEl.value = "";
       renderAdminUsersTable();
-      showMsg(`Created user "${uname}"${rawPwd ? " with hashed password." : " — user will set their own password on first login."}`, true);
+      showMsg(rawPwd ? `Created user "${uname}" with hashed password.` : `Created user "${uname}" — One-time Setup Code: ${setupCode}`, true);
     });
   }
 
   if (btnOpenChgPwd) btnOpenChgPwd.addEventListener("click", () => {
     const msg = document.getElementById("chgPwdMsg");
+    const curWrap = document.getElementById("chgPwdCurrentWrap");
     if (msg) msg.style.display = "none";
+    if (curWrap) curWrap.style.display = currentAuthUserMustSetPassword ? "none" : "block";
     setModalVisible("changePwdModal", true);
   });
   if (btnCloseChgPwd) btnCloseChgPwd.addEventListener("click", () => setModalVisible("changePwdModal", false));
   if (btnSaveChgPwd) {
     btnSaveChgPwd.addEventListener("click", async () => {
       if (!currentAuthUser) return;
+      const curPwd = String((document.getElementById("chgPwdCurrent") || {}).value || "");
       const p1 = String((document.getElementById("chgPwdNew1") || {}).value || "");
       const p2 = String((document.getElementById("chgPwdNew2") || {}).value || "");
       const msg = document.getElementById("chgPwdMsg");
@@ -9951,25 +10032,53 @@ function initAuthSystem() {
       };
       if (p1.length < 6) { showMsg("Password must be at least 6 characters.", false); return; }
       if (p1 !== p2) { showMsg("Passwords do not match.", false); return; }
-      const users = loadAuthUsers();
-      const target = users.find(u => u.username.toLowerCase() === currentAuthUser.username.toLowerCase());
-      if (!target) return;
-      target.passwordHash = await sha256Hex(p1);
-      target.mustSetPassword = false;
-      saveAuthUsers(users);
       if (isServerAuthMode) {
+        if (!currentAuthUserMustSetPassword && !curPwd) {
+          showMsg("Please enter your current password.", false);
+          return;
+        }
         try {
-          await fetch("/api/users/change-password", {
+          const resp = await fetch("/api/users/change-password", {
             method: "POST",
             credentials: "same-origin",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ passwordHash: target.passwordHash })
+            body: JSON.stringify({ currentPassword: curPwd, password: p1 })
           });
-        } catch (_) {}
+          const body = await resp.json().catch(() => ({}));
+          if (!resp.ok) {
+            showMsg(body.error || "Could not update password on server.", false);
+            return;
+          }
+          currentAuthUserMustSetPassword = false;
+          const curWrap = document.getElementById("chgPwdCurrentWrap");
+          if (curWrap) curWrap.style.display = "block";
+          (document.getElementById("chgPwdCurrent") || {}).value = "";
+          (document.getElementById("chgPwdNew1") || {}).value = "";
+          (document.getElementById("chgPwdNew2") || {}).value = "";
+          showMsg("Password updated (salted scrypt hashed on server).", true);
+          return;
+        } catch (_) {
+          showMsg("Network error updating password.", false);
+          return;
+        }
       }
+      const users = loadAuthUsers();
+      const target = users.find(u => u.username.toLowerCase() === currentAuthUser.username.toLowerCase());
+      if (!target) return;
+      if (!target.mustSetPassword) {
+        if (!curPwd || (await sha256Hex(curPwd)) !== target.passwordHash) {
+          showMsg("Current password is incorrect.", false);
+          return;
+        }
+      }
+      target.passwordHash = await sha256Hex(p1);
+      target.mustSetPassword = false;
+      saveAuthUsers(users);
+      currentAuthUserMustSetPassword = false;
+      (document.getElementById("chgPwdCurrent") || {}).value = "";
       (document.getElementById("chgPwdNew1") || {}).value = "";
       (document.getElementById("chgPwdNew2") || {}).value = "";
-      showMsg("Password updated (SHA-256 hashed).", true);
+      showMsg("Password updated.", true);
     });
   }
 
@@ -9977,6 +10086,7 @@ function initAuthSystem() {
   const performLogout = async () => {
     const logoutUser = currentAuthUser ? currentAuthUser.username : "";
     const logoutSid = currentAuthSessionId || "";
+    const wasServerMode = isServerAuthMode;
     if (authHeartbeatTimer) {
       clearInterval(authHeartbeatTimer);
       authHeartbeatTimer = null;
@@ -9985,9 +10095,25 @@ function initAuthSystem() {
     setModalVisible("changePwdModal", false);
     currentAuthUser = null;
     currentAuthSessionId = "";
-    try { localStorage.removeItem(AUTH_SESSION_KEY); } catch (_) {}
-    if (isServerAuthMode) {
-      window.location.replace(`/logout${logoutSid ? `?sid=${encodeURIComponent(logoutSid)}` : ""}`);
+    currentAuthUserMustSetPassword = false;
+    serverAdminUsersCache = null;
+    try {
+      localStorage.removeItem(AUTH_SESSION_KEY);
+      if (wasServerMode) {
+        localStorage.removeItem(AUTH_USERS_KEY);
+        localStorage.removeItem(AUTH_PREFS_KEY);
+      }
+    } catch (_) {}
+    if (wasServerMode) {
+      try {
+        await fetch("/api/logout", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sessionId: logoutSid })
+        });
+      } catch (_) {}
+      window.location.replace("/login");
       return;
     }
     closeLocalLoginSession(logoutUser, logoutSid);
@@ -10005,21 +10131,11 @@ function initAuthSystem() {
         if (data && data.authenticated && data.user) {
           isServerAuthMode = true;
           if (data.storageMode) updateAdminStorageBanner(data.storageMode);
-          const users = loadAuthUsers();
-          let match = users.find(u => u.username.toLowerCase() === String(data.user).toLowerCase());
-          if (!match) {
-            match = {
-              username: String(data.user),
-              role: data.role === "admin" ? "admin" : "user",
-              passwordHash: "",
-              mustSetPassword: false,
-              builtIn: String(data.user).toLowerCase() === DEFAULT_ADMIN_USERNAME,
-              createdAt: new Date().toISOString().slice(0, 10),
-              loginHistory: []
-            };
-            users.push(match);
-            saveAuthUsers(users);
-          }
+          const serverUserObj = {
+            username: String(data.user),
+            role: data.role === "admin" ? "admin" : "user",
+            builtIn: String(data.user).toLowerCase() === DEFAULT_ADMIN_USERNAME
+          };
           if (data.prefs && typeof data.prefs === "object") {
             const allPrefs = loadAllUserBankPrefs();
             allPrefs[String(data.user).toLowerCase()] = data.prefs;
@@ -10028,8 +10144,11 @@ function initAuthSystem() {
           if (data.role === "admin") {
             fetchAndRenderAdminUsers();
           }
-          completeUserLogin(match, match.role === "admin", data.sessionId || "");
+          completeUserLogin(serverUserObj, serverUserObj.role === "admin", data.sessionId || "");
           if (data.mustSetPassword) {
+            currentAuthUserMustSetPassword = true;
+            const curWrap = document.getElementById("chgPwdCurrentWrap");
+            if (curWrap) curWrap.style.display = "none";
             const msg = document.getElementById("chgPwdMsg");
             if (msg) {
               msg.textContent = "Please create your own password before continuing.";

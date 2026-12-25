@@ -64,8 +64,8 @@
   <script src="vendor/exceljs.min.js?v=4.4.0-2"></script>
   <script src="vendor/xlsx.bundle.js?v=1.2.0-2"></script>
   <script src="vendor/jszip.min.js?v=3.10.1-2"></script>
-  <!-- html2pdf for client-side PDF export -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+  <!-- html2pdf for client-side PDF export (pinned with SRI) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" integrity="sha384-Yv5O+t3uE3hunW8uyrbpPW3iw6/5/Y7HitWJBLgqfMoA36NogMmy+8wWZMpn3HWc" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 </head>
 <body>
 
@@ -756,7 +756,7 @@
           <div id="authLoginError" class="auth-error" style="display: none;"></div>
           <button type="button" id="btnAuthSignIn" class="btn-primary auth-submit-btn">Sign In</button>
           <button type="button" id="btnAuthForgotPwd" class="auth-link-btn">Forgot password?</button>
-          <div id="authForgotInfo" class="auth-info-note" style="display: none; margin-top: 6px;">Ask your <strong>admin</strong> to click <strong>Reset Password</strong> next to your username in the Admin Dashboard. On your next login, you will be prompted to create your own new password.</div>
+          <div id="authForgotInfo" class="auth-info-note" style="display: none; margin-top: 6px;">Ask your <strong>admin</strong> to click <strong>Reset Password</strong> next to your username in the Admin Dashboard and share the one-time Setup Code with you. Enter that Setup Code in the Password field to create your own new password.</div>
         </div>
         <div id="localSignUpPane" style="display: none;">
           <label class="auth-label" for="authSignupUsername">Username</label>
@@ -780,7 +780,7 @@
         <div id="authSetPwdError" class="auth-error" style="display: none;"></div>
         <button type="button" id="btnAuthSaveNewPwd" class="btn-primary auth-submit-btn">Save Password &amp; Continue</button>
       </div>
-      <div class="auth-footnote">Passwords are hashed with SHA-256. Bank preferences (Included / Excluded Banks) are saved per user profile on this browser.</div>
+      <div class="auth-footnote">Server deployments use salted scrypt hashing and Redis sessions; static preview stores browser-local preferences only.</div>
     </div>
   </div>
 </div>
@@ -849,6 +849,10 @@
       <button type="button" class="btn-close-modal" id="btnCloseChangePwd" aria-label="Close">&times;</button>
     </div>
     <div class="modal-body auth-modal-body">
+      <div id="chgPwdCurrentWrap">
+        <label class="auth-label" for="chgPwdCurrent">Current Password</label>
+        <input type="password" id="chgPwdCurrent" class="auth-input" placeholder="Enter your current password" autocomplete="current-password">
+      </div>
       <label class="auth-label" for="chgPwdNew1">New Password</label>
       <input type="password" id="chgPwdNew1" class="auth-input" placeholder="Minimum 6 characters" autocomplete="new-password">
       <label class="auth-label" for="chgPwdNew2">Confirm Password</label>
@@ -862,8 +866,8 @@
 <!-- SCRIPTS -->
 <script src="banks_data.js?v=202612251633"></script>
 <script src="tenure_slab_utils.js?v=20261225-70"></script>
-<script src="allocation_engine.js?v=20261225-02"></script>
-<script src="app.js?v=20261225-104"></script>
+<script src="allocation_engine.js?v=20261225-03"></script>
+<script src="app.js?v=20261225-105"></script>
 
 </body>
 </html>

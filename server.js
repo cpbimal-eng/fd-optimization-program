@@ -9,14 +9,26 @@ app.set('trust proxy', 1);
 const PORT = process.env.PORT || 3000;
 const APP_ROOT = fs.existsSync(path.join(__dirname, 'index.html')) ? __dirname : process.cwd();
 const DB_PATH = process.env.DB_PATH || (process.env.VERCEL ? path.join('/tmp', 'rates.db') : path.join(APP_ROOT, 'data', 'rates.db'));
-const AUTH_SECRET = process.env.AUTH_SECRET || crypto
-  .createHmac('sha256', 'fd-opt-session-fallback-v1')
-  .update(`${process.env.APP_USERS || ''}|${process.env.APP_ACCESS_PASSWORD || ''}|${process.env.VERCEL_PROJECT_ID || ''}`)
-  .digest('hex');
+const EPHEMERAL_FALLBACK_SECRET = crypto.randomBytes(32).toString('hex');
+function resolveSessionSecret() {
+  const explicit = String(process.env.AUTH_SECRET || '').trim();
+  if (explicit) return explicit;
+  const redisSecret = String(process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN || '').trim();
+  if (redisSecret) {
+    return crypto.createHmac('sha256', redisSecret).update('fd-opt-session-key-v2').digest('hex');
+  }
+  const envSeed = `${process.env.APP_USERS || ''}|${process.env.APP_ACCESS_PASSWORD || ''}`.trim();
+  if (envSeed && envSeed !== '|') {
+    return crypto.createHmac('sha256', envSeed).update('fd-opt-session-key-v2').digest('hex');
+  }
+  return EPHEMERAL_FALLBACK_SECRET;
+}
+const AUTH_SECRET = resolveSessionSecret();
 const SESSION_COOKIE_NAME = 'fd_auth_session';
 const ENTRY_COOKIE_NAME = 'fd_entry_ok';
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const ENTRY_TTL_MS = 60 * 1000;
+const SETUP_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
 const usedEntryTokens = new Map();
 
 const PUBLIC_APP_FILES = new Set([
@@ -25,6 +37,7 @@ const PUBLIC_APP_FILES = new Set([
   '/app.js',
   '/banks_data.js',
   '/tenure_slab_utils.js',
+  '/allocation_engine.js',
   '/vendor/exceljs.min.js',
   '/vendor/xlsx.bundle.js',
   '/vendor/jszip.min.js',
@@ -47,12 +60,62 @@ function safeEqual(a, b) {
 }
 
 const DEFAULT_ADMIN_USERNAME = 'admin';
-// SHA-256 hex digest of default admin password (plaintext is never stored)
-const DEFAULT_ADMIN_PWD_HASH = 'd838d3c48112b2a58498d5956db34ff6e5fc5e1bffe3f6f99e8d9981bd34c2cf';
+// Bootstrap fallback hash ONLY used if ADMIN_PASSWORD env is unset and no admin record exists yet in storage
+const BOOTSTRAP_ADMIN_LEGACY_HASH = 'd838d3c48112b2a58498d5956db34ff6e5fc5e1bffe3f6f99e8d9981bd34c2cf';
 const USERS_STORE_PATH = process.env.USERS_STORE_PATH || (process.env.VERCEL ? path.join('/tmp', 'fd_users.json') : path.join(APP_ROOT, 'data', 'fd_users.json'));
 
 function sha256HexServer(value) {
   return crypto.createHash('sha256').update(String(value || ''), 'utf8').digest('hex');
+}
+
+function hashPasswordScrypt(password) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(String(password || ''), salt, 64, { N: 16384, r: 8, p: 1 }).toString('hex');
+  return `scrypt$${salt}$${derived}`;
+}
+
+function verifyPasswordAgainstHash(password, storedHash) {
+  const pwd = String(password || '');
+  const hash = String(storedHash || '').trim();
+  if (!pwd || !hash) return { ok: false, needsUpgrade: false };
+
+  if (hash.startsWith('scrypt$')) {
+    const parts = hash.split('$');
+    if (parts.length !== 3) return { ok: false, needsUpgrade: false };
+    const [, saltHex, keyHex] = parts;
+    if (!saltHex || !/^[a-f0-9]{128}$/i.test(keyHex)) return { ok: false, needsUpgrade: false };
+    try {
+      const derived = crypto.scryptSync(pwd, saltHex, 64, { N: 16384, r: 8, p: 1 });
+      const storedBuf = Buffer.from(keyHex, 'hex');
+      if (derived.length !== storedBuf.length) return { ok: false, needsUpgrade: false };
+      return { ok: crypto.timingSafeEqual(derived, storedBuf), needsUpgrade: false };
+    } catch (_) {
+      return { ok: false, needsUpgrade: false };
+    }
+  }
+
+  // Legacy unsalted SHA-256 migration path: verify once and immediately upgrade caller to scrypt
+  if (/^[a-f0-9]{64}$/i.test(hash)) {
+    const ok = safeEqual(sha256HexServer(pwd), hash.toLowerCase());
+    return { ok, needsUpgrade: ok };
+  }
+
+  return { ok: false, needsUpgrade: false };
+}
+
+function issueOneTimeSetupToken(userObj) {
+  const token = crypto.randomBytes(9).toString('base64url');
+  userObj.passwordHash = '';
+  userObj.mustSetPassword = true;
+  userObj.setupTokenHash = sha256HexServer(token);
+  userObj.setupTokenExp = Date.now() + SETUP_TOKEN_TTL_MS;
+  return token;
+}
+
+function verifyOneTimeSetupToken(submittedCode, userObj) {
+  if (!userObj || !userObj.setupTokenHash || !submittedCode) return false;
+  if (typeof userObj.setupTokenExp !== 'number' || userObj.setupTokenExp <= Date.now()) return false;
+  return safeEqual(sha256HexServer(submittedCode), String(userObj.setupTokenHash).toLowerCase());
 }
 
 const USERS_REDIS_KEY = 'fd_opt_users_v1';
@@ -83,12 +146,13 @@ function getStorageMode() {
 
 function ensureBuiltInAdmin(list) {
   const users = Array.isArray(list) ? list.slice() : [];
+  const envAdminPwd = String(process.env.ADMIN_PASSWORD || '').trim();
   const existingAdmin = users.find(u => u && String(u.username || '').toLowerCase() === DEFAULT_ADMIN_USERNAME);
   if (!existingAdmin) {
     users.unshift({
       username: DEFAULT_ADMIN_USERNAME,
       role: 'admin',
-      passwordHash: DEFAULT_ADMIN_PWD_HASH,
+      passwordHash: envAdminPwd ? hashPasswordScrypt(envAdminPwd) : BOOTSTRAP_ADMIN_LEGACY_HASH,
       mustSetPassword: false,
       builtIn: true,
       createdAt: '2026-12-25',
@@ -97,8 +161,8 @@ function ensureBuiltInAdmin(list) {
   } else {
     existingAdmin.builtIn = true;
     existingAdmin.role = 'admin';
-    if (!existingAdmin.passwordHash) {
-      existingAdmin.passwordHash = DEFAULT_ADMIN_PWD_HASH;
+    if (!existingAdmin.passwordHash && !existingAdmin.setupTokenHash) {
+      existingAdmin.passwordHash = envAdminPwd ? hashPasswordScrypt(envAdminPwd) : BOOTSTRAP_ADMIN_LEGACY_HASH;
       existingAdmin.mustSetPassword = false;
     }
   }
@@ -294,10 +358,10 @@ function getAuthConfig() {
     });
   }
 
-  const isConfigured = userMap.size > 0 || Boolean(sharedPassword) || Boolean(DEFAULT_ADMIN_PWD_HASH);
+  const isConfigured = userMap.size > 0 || Boolean(sharedPassword) || Boolean(BOOTSTRAP_ADMIN_LEGACY_HASH) || Boolean(process.env.ADMIN_PASSWORD);
   const configDigest = crypto
     .createHash('sha256')
-    .update(`${rawUsers}|${sharedPassword}|${DEFAULT_ADMIN_PWD_HASH}`, 'utf8')
+    .update(`${rawUsers}|${sharedPassword}|${process.env.ADMIN_PASSWORD ? 'env-admin' : BOOTSTRAP_ADMIN_LEGACY_HASH}|v2-scrypt`, 'utf8')
     .digest('hex')
     .slice(0, 16);
 
@@ -312,14 +376,18 @@ function parseCookies(cookieHeader) {
     if (idx <= 0) return;
     const key = part.slice(0, idx).trim();
     const val = part.slice(idx + 1).trim();
-    cookies[key] = decodeURIComponent(val);
+    try {
+      cookies[key] = decodeURIComponent(val);
+    } catch (_) {
+      cookies[key] = val;
+    }
   });
   return cookies;
 }
 
-function signSessionToken(username, configDigest, sessionId = '') {
+function signSessionToken(username, configDigest, sessionId = '', role = 'user') {
   const payload = Buffer.from(
-    JSON.stringify({ u: username, d: configDigest, sid: sessionId || '', exp: Date.now() + SESSION_TTL_MS }),
+    JSON.stringify({ u: username, r: role === 'admin' ? 'admin' : 'user', d: configDigest, sid: sessionId || '', exp: Date.now() + SESSION_TTL_MS }),
     'utf8'
   ).toString('base64url');
   const signature = crypto
@@ -342,7 +410,7 @@ function signEntryToken(username, configDigest) {
   return `${payload}.${signature}`;
 }
 
-function consumeEntryToken(token, configDigest) {
+async function consumeEntryTokenAsync(token, configDigest) {
   const now = Date.now();
   for (const [key, exp] of usedEntryTokens.entries()) {
     if (exp <= now) usedEntryTokens.delete(key);
@@ -352,6 +420,26 @@ function consumeEntryToken(token, configDigest) {
   if (!payload || !payload.jti || usedEntryTokens.has(payload.jti)) {
     return null;
   }
+
+  const redis = getUpstashConfig();
+  if (redis) {
+    try {
+      const ttlSec = Math.max(5, Math.ceil((payload.exp - now) / 1000));
+      const resp = await fetch(
+        `${redis.url}/set/${encodeURIComponent(`fd_entry_used:${payload.jti}`)}/1/EX/${ttlSec}/NX`,
+        { method: 'POST', headers: { Authorization: `Bearer ${redis.token}` }, cache: 'no-store' }
+      );
+      if (resp.ok) {
+        const data = await resp.json();
+        if (!data || data.result !== 'OK') {
+          return null;
+        }
+      }
+    } catch (_) {
+      // Fallback to in-memory map if Redis transient error occurs
+    }
+  }
+
   usedEntryTokens.set(payload.jti, payload.exp);
   return payload;
 }
@@ -411,28 +499,127 @@ function clearSessionCookies(req, res) {
   ]);
 }
 
-function checkRateLimit(ip) {
+async function checkRateLimitAsync(bucketKey, maxAttempts = 10, windowMs = 15 * 60 * 1000) {
+  const redis = getUpstashConfig();
+  if (redis) {
+    try {
+      const rKey = encodeURIComponent(`fd_rl:${bucketKey}`);
+      const resp = await fetch(`${redis.url}/get/${rKey}`, {
+        headers: { Authorization: `Bearer ${redis.token}` },
+        cache: 'no-store'
+      });
+      if (resp.ok) {
+        const data = await resp.json();
+        const count = parseInt(data && data.result, 10) || 0;
+        if (count >= maxAttempts) {
+          const ttlResp = await fetch(`${redis.url}/ttl/${rKey}`, {
+            headers: { Authorization: `Bearer ${redis.token}` },
+            cache: 'no-store'
+          }).catch(() => null);
+          const ttlData = ttlResp && ttlResp.ok ? await ttlResp.json().catch(() => null) : null;
+          const retryAfterSec = Math.max(10, parseInt(ttlData && ttlData.result, 10) || Math.ceil(windowMs / 1000));
+          return { blocked: true, retryAfterSec };
+        }
+        return { blocked: false };
+      }
+    } catch (_) {}
+  }
+
   const now = Date.now();
-  const windowMs = 15 * 60 * 1000;
-  const entry = loginAttempts.get(ip);
+  const entry = loginAttempts.get(bucketKey);
   if (!entry || entry.resetAt <= now) {
     return { blocked: false };
   }
-  if (entry.count >= 10) {
+  if (entry.count >= maxAttempts) {
     return { blocked: true, retryAfterSec: Math.ceil((entry.resetAt - now) / 1000) };
   }
   return { blocked: false };
 }
 
-function recordFailedAttempt(ip) {
+async function recordRateLimitAttemptAsync(bucketKey, windowMs = 15 * 60 * 1000) {
   const now = Date.now();
-  const windowMs = 15 * 60 * 1000;
-  const entry = loginAttempts.get(ip);
+  const entry = loginAttempts.get(bucketKey);
   if (!entry || entry.resetAt <= now) {
-    loginAttempts.set(ip, { count: 1, resetAt: now + windowMs });
+    loginAttempts.set(bucketKey, { count: 1, resetAt: now + windowMs });
   } else {
     entry.count += 1;
   }
+
+  const redis = getUpstashConfig();
+  if (redis) {
+    try {
+      const rKey = encodeURIComponent(`fd_rl:${bucketKey}`);
+      const windowSec = Math.max(60, Math.ceil(windowMs / 1000));
+      const incrResp = await fetch(`${redis.url}/incr/${rKey}`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${redis.token}` }
+      });
+      if (incrResp.ok) {
+        const d = await incrResp.json();
+        if (d && Number(d.result) === 1) {
+          await fetch(`${redis.url}/expire/${rKey}/${windowSec}`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${redis.token}` }
+          }).catch(() => {});
+        }
+      }
+    } catch (_) {}
+  }
+}
+
+async function clearRateLimitAsync(bucketKey) {
+  loginAttempts.delete(bucketKey);
+  const redis = getUpstashConfig();
+  if (redis) {
+    try {
+      await fetch(`${redis.url}/del/${encodeURIComponent(`fd_rl:${bucketKey}`)}`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${redis.token}` }
+      });
+    } catch (_) {}
+  }
+}
+
+function getRequestExpectedHost(req) {
+  return String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim().toLowerCase();
+}
+
+function verifySameOriginMiddleware(req, res, next) {
+  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return next();
+
+  const expectedHost = getRequestExpectedHost(req);
+  const originHeader = String(req.headers.origin || '').trim();
+  const refererHeader = String(req.headers.referer || '').trim();
+
+  const matchesHost = (rawUrl) => {
+    try {
+      return new URL(rawUrl).host.toLowerCase() === expectedHost;
+    } catch (_) {
+      return false;
+    }
+  };
+
+  if (originHeader) {
+    if (!expectedHost || !matchesHost(originHeader)) {
+      return res.status(403).json({ error: 'Cross-origin request rejected.' });
+    }
+  } else if (refererHeader) {
+    if (!expectedHost || !matchesHost(refererHeader)) {
+      return res.status(403).json({ error: 'Cross-origin referer rejected.' });
+    }
+  } else if (!req.path.startsWith('/api/login') && !req.path.startsWith('/api/signup')) {
+    return res.status(403).json({ error: 'Missing Origin header for state-changing request.' });
+  }
+
+  // Require JSON content-type on authenticated API mutation routes to block HTML <form> CSRF
+  const formAllowedPaths = new Set(['/api/login', '/api/signup', '/api/session/heartbeat', '/logout']);
+  if (req.path.startsWith('/api/') && !formAllowedPaths.has(req.path)) {
+    if (!req.is('application/json')) {
+      return res.status(415).json({ error: 'Content-Type application/json required.' });
+    }
+  }
+
+  return next();
 }
 
 let db;
@@ -521,9 +708,9 @@ function renderLoginPage({ configured, requireUsername = false, errorMessage = '
     <form id="loginForm" method="POST" action="/api/login" style="display:${isSignup ? 'none' : 'block'};">
       <label for="username">Username or Email</label>
       <input id="username" name="username" type="text" autocomplete="username" placeholder="Enter your username or email" ${requireUsername ? 'required' : ''}>
-      <label for="password">Password</label>
-      <input id="password" name="password" type="password" autocomplete="current-password" placeholder="Enter password (leave blank if first login / reset)">
-      <div class="hint">First-time user with no password yet? Leave password blank and sign in to create your own.</div>
+      <label for="password">Password or One-Time Setup Code</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required placeholder="Enter password or admin setup code">
+      <div class="hint">First-time user or reset password? Enter the one-time Setup Code from your admin to create your own password.</div>
       <button type="submit" class="primary-btn" ${configured ? '' : 'disabled'}>Sign In</button>
     </form>
 
@@ -540,7 +727,7 @@ function renderLoginPage({ configured, requireUsername = false, errorMessage = '
       <button type="submit" class="primary-btn" ${configured ? '' : 'disabled'}>Create Account &amp; Sign In</button>
     </form>
 
-    <div class="footer">Protected by server-side SHA-256 authentication • Upstash Redis</div>
+    <div class="footer">Protected by server-side salted scrypt authentication • Upstash Redis</div>
   </div>
   <script>
     function applyLoginTheme(theme) {
@@ -575,12 +762,25 @@ function renderLoginPage({ configured, requireUsername = false, errorMessage = '
 app.use(express.json({ limit: '15mb' }));
 app.use(express.urlencoded({ extended: false }));
 app.use((req, res, next) => {
+  const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   res.setHeader('Pragma', 'no-cache');
   res.setHeader('Expires', '0');
   res.setHeader('Surrogate-Control', 'no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader(
+    'Content-Security-Policy',
+    "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+  );
+  if (isHttps) {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
   next();
 });
+app.use(verifySameOriginMiddleware);
 
 // Health check endpoint (public for Render health checks)
 app.get('/api/health', (req, res) => {
@@ -616,7 +816,7 @@ app.get('/login', (req, res) => {
 
 app.post('/api/signup', async (req, res) => {
   const clientIp = req.ip || 'unknown';
-  const rate = checkRateLimit(clientIp);
+  const rate = await checkRateLimitAsync(`auth:${clientIp}`);
   const wantsHtml = (req.headers.accept || '').includes('text/html') && !req.is('application/json');
 
   if (rate.blocked) {
@@ -664,7 +864,7 @@ app.post('/api/signup', async (req, res) => {
     email,
     emailVerified: false,
     role: 'user',
-    passwordHash: sha256HexServer(pwd),
+    passwordHash: hashPasswordScrypt(pwd),
     mustSetPassword: false,
     builtIn: false,
     createdAt: new Date().toISOString().slice(0, 10),
@@ -675,7 +875,7 @@ app.post('/api/signup', async (req, res) => {
   users.push(newUser);
   await saveServerUsersAsync(users);
 
-  const sessionToken = signSessionToken(newUser.username.toLowerCase(), auth.configDigest, sessionId);
+  const sessionToken = signSessionToken(newUser.username.toLowerCase(), auth.configDigest, sessionId, 'user');
   const entryToken = signEntryToken(newUser.username.toLowerCase(), auth.configDigest);
   setLoginCookies(req, res, sessionToken, entryToken);
 
@@ -685,7 +885,7 @@ app.post('/api/signup', async (req, res) => {
 
 app.post('/api/login', async (req, res) => {
   const clientIp = req.ip || 'unknown';
-  const rate = checkRateLimit(clientIp);
+  const rate = await checkRateLimitAsync(`auth:${clientIp}`);
   const wantsHtml = (req.headers.accept || '').includes('text/html') && !req.is('application/json');
 
   if (rate.blocked) {
@@ -704,45 +904,58 @@ app.post('/api/login', async (req, res) => {
 
   let authenticatedUser = null;
   let authenticatedRole = 'user';
-  const submittedHash = sha256HexServer(password);
+  let userRecordNeedsSave = false;
   const serverUsers = await loadServerUsersAsync();
   const dbUser = serverUsers.find(u => u && String(u.username || '').toLowerCase() === username);
 
-  if (username === DEFAULT_ADMIN_USERNAME && safeEqual(submittedHash, DEFAULT_ADMIN_PWD_HASH)) {
-    authenticatedUser = DEFAULT_ADMIN_USERNAME;
-    authenticatedRole = 'admin';
-  } else if (dbUser) {
+  if (password && dbUser) {
     if (dbUser.mustSetPassword || !dbUser.passwordHash) {
-      if (!password) {
+      if (verifyOneTimeSetupToken(password, dbUser)) {
         authenticatedUser = dbUser.username.toLowerCase();
         authenticatedRole = dbUser.role === 'admin' ? 'admin' : 'user';
+        // Burn one-time setup code immediately; authenticated session now completes password creation
+        delete dbUser.setupTokenHash;
+        delete dbUser.setupTokenExp;
+        dbUser.mustSetPassword = true;
+        userRecordNeedsSave = true;
       }
-    } else if (password && safeEqual(submittedHash, dbUser.passwordHash)) {
-      authenticatedUser = dbUser.username.toLowerCase();
-      authenticatedRole = dbUser.role === 'admin' ? 'admin' : 'user';
+    } else {
+      const check = verifyPasswordAgainstHash(password, dbUser.passwordHash);
+      if (check.ok) {
+        authenticatedUser = dbUser.username.toLowerCase();
+        authenticatedRole = dbUser.role === 'admin' ? 'admin' : 'user';
+        if (check.needsUpgrade) {
+          dbUser.passwordHash = hashPasswordScrypt(password);
+          userRecordNeedsSave = true;
+        }
+      }
     }
   }
 
   if (!authenticatedUser && auth.userMap.size > 0 && username && auth.userMap.has(username)) {
-    if (safeEqual(password, auth.userMap.get(username))) {
+    if (password && safeEqual(password, auth.userMap.get(username))) {
       authenticatedUser = username;
       authenticatedRole = username === DEFAULT_ADMIN_USERNAME ? 'admin' : 'user';
     }
-  } else if (!authenticatedUser && auth.sharedPassword && password && safeEqual(password, auth.sharedPassword)) {
+  } else if (!authenticatedUser && auth.sharedPassword && password && username !== DEFAULT_ADMIN_USERNAME && safeEqual(password, auth.sharedPassword)) {
+    // Shared access password strictly grants standard 'user' access (never admin)
     authenticatedUser = username || 'authorized-user';
-    authenticatedRole = authenticatedUser === DEFAULT_ADMIN_USERNAME ? 'admin' : 'user';
+    authenticatedRole = 'user';
   }
 
   if (!authenticatedUser) {
-    recordFailedAttempt(clientIp);
+    await recordRateLimitAttemptAsync(`auth:${clientIp}`);
     if (wantsHtml) return res.redirect('/login?err=invalid');
     return res.status(401).json({ error: 'Invalid username or password.' });
   }
 
-  loginAttempts.delete(clientIp);
+  if (userRecordNeedsSave) {
+    await saveServerUsersAsync(serverUsers);
+  }
+  await clearRateLimitAsync(`auth:${clientIp}`);
   const sessionId = `sid_${crypto.randomBytes(8).toString('hex')}`;
   await recordUserLoginAsync(authenticatedUser, authenticatedRole, sessionId);
-  const sessionToken = signSessionToken(authenticatedUser, auth.configDigest, sessionId);
+  const sessionToken = signSessionToken(authenticatedUser, auth.configDigest, sessionId, authenticatedRole);
   const entryToken = signEntryToken(authenticatedUser, auth.configDigest);
   setLoginCookies(req, res, sessionToken, entryToken);
 
@@ -766,12 +979,12 @@ app.post('/api/logout', async (req, res) => {
   res.json({ success: true });
 });
 
-app.get('/logout', async (req, res) => {
+app.post('/logout', async (req, res) => {
   try {
     const auth = getAuthConfig();
     const cookies = parseCookies(req.headers.cookie);
     const session = verifySessionToken(cookies[SESSION_COOKIE_NAME], auth.configDigest);
-    const sid = (session && session.sid) || (req.query && req.query.sid) || '';
+    const sid = (session && session.sid) || (req.body && req.body.sid) || '';
     if (session && session.u && sid) {
       await recordUserLogoutAsync(session.u, String(sid));
     }
@@ -780,55 +993,64 @@ app.get('/logout', async (req, res) => {
   res.redirect('/login');
 });
 
-function requireAuth(req, res, next) {
-  const auth = getAuthConfig();
-  if (!auth.isConfigured) {
-    if (req.path.startsWith('/api/')) {
-      return res.status(503).json({ error: 'Server authentication not configured.' });
-    }
-    return res.redirect('/login?err=not_configured');
-  }
+app.get('/logout', (req, res) => {
+  res.status(200).send(`<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>Sign Out</title></head><body style="font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;background:#0f172a;color:#fff;"><form method="POST" action="/logout" style="background:#1e293b;padding:24px;border-radius:12px;text-align:center;"><p>Click below to sign out safely.</p><button type="submit" style="padding:10px 18px;border:0;border-radius:8px;background:#ef4444;color:#fff;font-weight:700;cursor:pointer;">Confirm Sign Out</button></form></body></html>`);
+});
 
-  const cookies = parseCookies(req.headers.cookie);
-  const session = verifySessionToken(cookies[SESSION_COOKIE_NAME], auth.configDigest);
-  if (!session) {
-    if (req.path.startsWith('/api/')) {
-      return res.status(401).json({ error: 'Authentication required.' });
-    }
-    const accept = req.headers.accept || '';
-    if (req.method === 'GET' && (accept.includes('text/html') || req.path === '/' || req.path === '/index.html')) {
-      return res.redirect('/login');
-    }
-    return res.status(401).type('text/plain').send('Authentication required.');
-  }
-
-  let decodedPath = req.path;
+async function requireAuth(req, res, next) {
   try {
-    decodedPath = decodeURIComponent(req.path);
-  } catch (_) {
-    return res.status(400).type('text/plain').send('Invalid request path.');
-  }
-
-  // Require a fresh single-use entry token on every top-level document visit (/ or /index.html)
-  const isDocumentEntry = (req.method === 'GET' || req.method === 'HEAD') &&
-    (decodedPath === '/' || decodedPath === '/index.html' || (!decodedPath.startsWith('/api/') && !decodedPath.includes('.')));
-
-  if (isDocumentEntry) {
-    const acceptHeader = req.headers.accept || '';
-    if (!acceptHeader.includes('text/html')) {
-      return res.status(401).type('text/plain').send('Login required for document access.');
+    const auth = getAuthConfig();
+    if (!auth.isConfigured) {
+      if (req.path.startsWith('/api/')) {
+        return res.status(503).json({ error: 'Server authentication not configured.' });
+      }
+      return res.redirect('/login?err=not_configured');
     }
-    const entry = consumeEntryToken(cookies[ENTRY_COOKIE_NAME], auth.configDigest);
-    if (!entry) {
-      clearSessionCookies(req, res);
-      return res.redirect('/login');
-    }
-    clearEntryCookie(req, res);
-  }
 
-  req.authUser = session.u;
-  req.authSessionId = session.sid || '';
-  return next();
+    const cookies = parseCookies(req.headers.cookie);
+    const session = verifySessionToken(cookies[SESSION_COOKIE_NAME], auth.configDigest);
+    if (!session) {
+      if (req.path.startsWith('/api/')) {
+        return res.status(401).json({ error: 'Authentication required.' });
+      }
+      const accept = req.headers.accept || '';
+      if (req.method === 'GET' && (accept.includes('text/html') || req.path === '/' || req.path === '/index.html')) {
+        return res.redirect('/login');
+      }
+      return res.status(401).type('text/plain').send('Authentication required.');
+    }
+
+    let decodedPath = req.path;
+    try {
+      decodedPath = decodeURIComponent(req.path);
+    } catch (_) {
+      return res.status(400).type('text/plain').send('Invalid request path.');
+    }
+
+    // Require a fresh single-use entry token on every top-level document visit (/ or /index.html)
+    const isDocumentEntry = (req.method === 'GET' || req.method === 'HEAD') &&
+      (decodedPath === '/' || decodedPath === '/index.html' || (!decodedPath.startsWith('/api/') && !decodedPath.includes('.')));
+
+    if (isDocumentEntry) {
+      const acceptHeader = req.headers.accept || '';
+      if (!acceptHeader.includes('text/html')) {
+        return res.status(401).type('text/plain').send('Login required for document access.');
+      }
+      const entry = await consumeEntryTokenAsync(cookies[ENTRY_COOKIE_NAME], auth.configDigest);
+      if (!entry) {
+        clearSessionCookies(req, res);
+        return res.redirect('/login');
+      }
+      clearEntryCookie(req, res);
+    }
+
+    req.authUser = session.u;
+    req.authRole = session.r === 'admin' ? 'admin' : 'user';
+    req.authSessionId = session.sid || '';
+    return next();
+  } catch (err) {
+    return next(err);
+  }
 }
 
 app.use(requireAuth);
@@ -838,7 +1060,7 @@ app.get('/api/me', async (req, res) => {
   if (!username) return res.status(401).json({ authenticated: false });
   const serverUsers = await loadServerUsersAsync();
   const dbUser = serverUsers.find(u => u && String(u.username || '').toLowerCase() === username);
-  const role = (username === DEFAULT_ADMIN_USERNAME || (dbUser && dbUser.role === 'admin')) ? 'admin' : 'user';
+  const role = (req.authRole === 'admin' && dbUser && dbUser.role === 'admin') ? 'admin' : (req.authRole === 'admin' && username === DEFAULT_ADMIN_USERNAME ? 'admin' : 'user');
   return res.json({
     authenticated: true,
     user: dbUser ? dbUser.username : username,
@@ -865,10 +1087,14 @@ app.post('/api/session/heartbeat', async (req, res) => {
 
 async function requireAdminUser(req, res, next) {
   try {
+    if (req.authRole !== 'admin') {
+      return res.status(403).json({ error: 'Admin access required.' });
+    }
     const username = String(req.authUser || '').trim().toLowerCase();
+    const auth = getAuthConfig();
     const serverUsers = await loadServerUsersAsync();
     const dbUser = serverUsers.find(u => u && String(u.username || '').toLowerCase() === username);
-    const isAdmin = username === DEFAULT_ADMIN_USERNAME || (dbUser && dbUser.role === 'admin');
+    const isAdmin = (dbUser && dbUser.role === 'admin') || (username === DEFAULT_ADMIN_USERNAME && auth.userMap.has(username));
     if (!isAdmin) return res.status(403).json({ error: 'Admin access required.' });
     return next();
   } catch (err) {
@@ -885,8 +1111,7 @@ app.post('/api/users', requireAdminUser, async (req, res) => {
   const body = req.body || {};
   const uname = String(body.username || '').trim();
   const role = body.role === 'admin' ? 'admin' : 'user';
-  const rawHash = typeof body.passwordHash === 'string' && /^[a-f0-9]{64}$/i.test(body.passwordHash) ? body.passwordHash.toLowerCase() : '';
-  const rawPwd = typeof body.password === 'string' ? body.password : '';
+  const rawPwd = typeof body.password === 'string' ? body.password.trim() : '';
   if (!/^[A-Za-z0-9._@-]{3,40}$/.test(uname)) {
     return res.status(400).json({ error: 'Username must be 3-40 valid characters.' });
   }
@@ -897,19 +1122,22 @@ app.post('/api/users', requireAdminUser, async (req, res) => {
   if (rawPwd && rawPwd.length < 6) {
     return res.status(400).json({ error: 'Password must be at least 6 characters.' });
   }
-  const passwordHash = rawHash || (rawPwd ? sha256HexServer(rawPwd) : '');
   const record = {
     username: uname,
     role,
-    passwordHash,
-    mustSetPassword: !passwordHash,
+    passwordHash: rawPwd ? hashPasswordScrypt(rawPwd) : '',
+    mustSetPassword: !rawPwd,
     builtIn: false,
     createdAt: new Date().toISOString().slice(0, 10),
     prefs: null
   };
+  let setupToken = '';
+  if (!rawPwd) {
+    setupToken = issueOneTimeSetupToken(record);
+  }
   users.push(record);
   await saveServerUsersAsync(users);
-  return res.json({ success: true, user: sanitizeUserForClient(record), storageMode: getStorageMode() });
+  return res.json({ success: true, user: sanitizeUserForClient(record), setupToken: setupToken || undefined, storageMode: getStorageMode() });
 });
 
 app.delete('/api/users/:username', requireAdminUser, async (req, res) => {
@@ -924,35 +1152,43 @@ app.delete('/api/users/:username', requireAdminUser, async (req, res) => {
 
 app.post('/api/users/reset-password', requireAdminUser, async (req, res) => {
   const targetName = String((req.body && req.body.username) || '').trim().toLowerCase();
+  if (!targetName) return res.status(400).json({ error: 'Username is required.' });
+  if (targetName === DEFAULT_ADMIN_USERNAME) {
+    return res.status(400).json({ error: 'Use Set Password or Change Password for the built-in admin account instead of resetting to a default.' });
+  }
   const users = await loadServerUsersAsync();
   const target = users.find(u => String(u.username || '').toLowerCase() === targetName);
   if (!target) return res.status(404).json({ error: 'User not found.' });
-  if (target.builtIn && targetName === DEFAULT_ADMIN_USERNAME) {
-    target.passwordHash = DEFAULT_ADMIN_PWD_HASH;
-    target.mustSetPassword = false;
-  } else {
-    target.passwordHash = '';
-    target.mustSetPassword = true;
-  }
+  const setupToken = issueOneTimeSetupToken(target);
   await saveServerUsersAsync(users);
-  return res.json({ success: true, user: sanitizeUserForClient(target), storageMode: getStorageMode() });
+  return res.json({ success: true, user: sanitizeUserForClient(target), setupToken, storageMode: getStorageMode() });
 });
 
 app.post('/api/users/change-password', async (req, res) => {
   const uname = String(req.authUser || '').trim().toLowerCase();
-  const rawHash = req.body && typeof req.body.passwordHash === 'string' && /^[a-f0-9]{64}$/i.test(req.body.passwordHash) ? req.body.passwordHash.toLowerCase() : '';
-  const rawPwd = req.body && typeof req.body.password === 'string' ? req.body.password : '';
-  if (!rawHash && rawPwd.length < 6) {
-    return res.status(400).json({ error: 'Password must be at least 6 characters.' });
+  const currentPwd = req.body && typeof req.body.currentPassword === 'string' ? req.body.currentPassword.trim() : '';
+  const rawPwd = req.body && typeof req.body.password === 'string' ? req.body.password.trim() : '';
+  if (rawPwd.length < 6) {
+    return res.status(400).json({ error: 'New password must be at least 6 characters.' });
   }
   const users = await loadServerUsersAsync();
-  let target = users.find(u => String(u.username || '').toLowerCase() === uname);
+  const target = users.find(u => String(u.username || '').toLowerCase() === uname);
   if (!target) {
-    target = { username: uname, role: 'user', passwordHash: '', mustSetPassword: false, builtIn: false, createdAt: new Date().toISOString().slice(0, 10), prefs: null };
-    users.push(target);
+    return res.status(404).json({ error: 'User record not found.' });
   }
-  target.passwordHash = rawHash || sha256HexServer(rawPwd);
+  if (!target.mustSetPassword) {
+    if (!currentPwd) {
+      return res.status(400).json({ error: 'Current password is required to change your password.' });
+    }
+    const check = verifyPasswordAgainstHash(currentPwd, target.passwordHash);
+    if (!check.ok) {
+      return res.status(403).json({ error: 'Current password is incorrect.' });
+    }
+  }
+  target.passwordHash = hashPasswordScrypt(rawPwd);
   target.mustSetPassword = false;
+  delete target.setupTokenHash;
+  delete target.setupTokenExp;
   await saveServerUsersAsync(users);
   return res.json({ success: true, storageMode: getStorageMode() });
 });
@@ -963,12 +1199,14 @@ app.post('/api/users/prefs', async (req, res) => {
   const prefs = {
     bankSelectionMode: body.bankSelectionMode === 'selected' ? 'selected' : 'unlimited',
     bankFilterMode: body.bankFilterMode === 'exclude' ? 'exclude' : 'include',
-    selectedTargetBanks: Array.isArray(body.selectedTargetBanks) ? body.selectedTargetBanks.slice(0, 60) : []
+    selectedTargetBanks: Array.isArray(body.selectedTargetBanks)
+      ? body.selectedTargetBanks.filter(b => typeof b === 'string' && b.trim()).map(b => b.trim().slice(0, 120)).slice(0, 60)
+      : []
   };
   const users = await loadServerUsersAsync();
   let target = users.find(u => String(u.username || '').toLowerCase() === uname);
   if (!target) {
-    target = { username: uname, role: uname === DEFAULT_ADMIN_USERNAME ? 'admin' : 'user', passwordHash: '', mustSetPassword: false, builtIn: false, createdAt: new Date().toISOString().slice(0, 10), prefs };
+    target = { username: uname, role: req.authRole === 'admin' ? 'admin' : 'user', passwordHash: '', mustSetPassword: false, builtIn: false, createdAt: new Date().toISOString().slice(0, 10), prefs };
     users.push(target);
   } else {
     target.prefs = prefs;
@@ -979,16 +1217,17 @@ app.post('/api/users/prefs', async (req, res) => {
 
 app.post('/api/users/set-password', requireAdminUser, async (req, res) => {
   const targetName = String((req.body && req.body.username) || '').trim().toLowerCase();
-  const rawHash = req.body && typeof req.body.passwordHash === 'string' && /^[a-f0-9]{64}$/i.test(req.body.passwordHash) ? req.body.passwordHash.toLowerCase() : '';
-  const rawPwd = req.body && typeof req.body.password === 'string' ? req.body.password : '';
-  if (!targetName || (!rawHash && rawPwd.length < 6)) {
+  const rawPwd = req.body && typeof req.body.password === 'string' ? req.body.password.trim() : '';
+  if (!targetName || rawPwd.length < 6) {
     return res.status(400).json({ error: 'Valid username and password (min 6 chars) required.' });
   }
   const users = await loadServerUsersAsync();
   const target = users.find(u => String(u.username || '').toLowerCase() === targetName);
   if (!target) return res.status(404).json({ error: 'User not found.' });
-  target.passwordHash = rawHash || sha256HexServer(rawPwd);
+  target.passwordHash = hashPasswordScrypt(rawPwd);
   target.mustSetPassword = false;
+  delete target.setupTokenHash;
+  delete target.setupTokenExp;
   await saveServerUsersAsync(users);
   return res.json({ success: true, user: sanitizeUserForClient(target), storageMode: getStorageMode() });
 });
@@ -1126,8 +1365,8 @@ app.post('/api/premature-rates', async (req, res) => {
   }
 });
 
-// API: Trigger rate sync
-app.post('/api/sync', (req, res) => {
+// API: Trigger rate sync (Admin only)
+app.post('/api/sync', requireAdminUser, (req, res) => {
   try {
     const { syncDatabase } = require('./sync_rates');
     const result = syncDatabase(DB_PATH);
@@ -1147,9 +1386,17 @@ app.get('/api/email-status', (req, res) => {
 
 app.post('/api/send-email', async (req, res) => {
   try {
+    const rlKey = `email:${req.authUser || req.ip || 'anon'}`;
+    const rate = await checkRateLimitAsync(rlKey, 5, 15 * 60 * 1000);
+    if (rate.blocked) {
+      return res.status(429).json({ error: `Email limit reached. Try again in ${rate.retryAfterSec}s.` });
+    }
     const { to, subject, text, pdfBase64, filename } = req.body || {};
     if (!to || typeof to !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to.trim())) {
       return res.status(400).json({ error: 'Valid recipient email address is required.' });
+    }
+    if (pdfBase64 && (typeof pdfBase64 !== 'string' || pdfBase64.length > 14000000)) {
+      return res.status(413).json({ error: 'PDF attachment exceeds 10MB limit.' });
     }
     const { configured, smtpHost, smtpPort, smtpUser, smtpPass, smtpFrom } = resolveSmtpConfig();
     if (!configured) {
@@ -1157,6 +1404,9 @@ app.post('/api/send-email', async (req, res) => {
         error: 'Email service is not configured on the server yet.'
       });
     }
+    await recordRateLimitAttemptAsync(rlKey, 15 * 60 * 1000);
+    const safeSubject = String(subject || 'FD Optimization Program — Action Checklist').replace(/[\r\n]+/g, ' ').slice(0, 160);
+    const safeFilename = String(filename || 'FD checklist.pdf').replace(/[^A-Za-z0-9._ -]/g, '_').slice(0, 80) || 'FD checklist.pdf';
     const nodemailer = require('nodemailer');
     const transporter = nodemailer.createTransport({
       host: smtpHost,
@@ -1170,10 +1420,10 @@ app.post('/api/send-email', async (req, res) => {
     const mailOptions = {
       from: smtpFrom || smtpUser,
       to: to.trim(),
-      subject: subject || 'FD Optimization Program — Action Checklist',
-      text: text || 'Please find attached your FD checklist.pdf report.',
+      subject: safeSubject,
+      text: String(text || 'Please find attached your FD checklist.pdf report.').slice(0, 5000),
       attachments: pdfBase64
-        ? [{ filename: filename || 'FD checklist.pdf', content: Buffer.from(pdfBase64, 'base64'), contentType: 'application/pdf' }]
+        ? [{ filename: safeFilename, content: Buffer.from(pdfBase64, 'base64'), contentType: 'application/pdf' }]
         : []
     };
     const info = await transporter.sendMail(mailOptions);
