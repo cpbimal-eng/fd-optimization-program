@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-25T00:11:05.008Z",
+  "timestamp": "2026-12-25T09:07:53.606Z",
   "totalPoolBanks": 44,
   "verifiedPoolCount": 44,
   "selectedCount": 30,
@@ -10,8 +10,12 @@
     "Public Sector Bank": 10
   },
   "all30Successful": true,
-  "enteredTop30": [],
-  "exitedTop30": [],
+  "enteredTop30": [
+    "Federal Bank"
+  ],
+  "exitedTop30": [
+    "Bandhan Bank"
+  ],
   "flaggedForReview": [
     {
       "name": "Bandhan Bank",
@@ -37,6 +41,11 @@
       "name": "Equitas Small Finance Bank",
       "category": "Small Finance Bank",
       "reason": "Blocked downgrade of verified PDF peak (8.75% -> 8.40%)"
+    },
+    {
+      "name": "Indian Bank",
+      "category": "Public Sector Bank",
+      "reason": "Quarantined senior_rate drop >= 0.15% (8.61% -> 7.90%)"
     },
     {
       "name": "Punjab & Sind Bank",
@@ -81,10 +90,10 @@
     "note": "44 active RBI banks verified"
   },
   "breakdown": {
-    "directCount": 28,
-    "playwrightCount": 6,
+    "directCount": 0,
+    "playwrightCount": 1,
     "searchCount": 0,
-    "aggregatorCount": 11
+    "aggregatorCount": 10
   },
   "updatedCount": 1,
   "failedBanks": [],
