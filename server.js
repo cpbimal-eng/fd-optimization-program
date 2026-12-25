@@ -58,10 +58,23 @@ function sha256HexServer(value) {
 const USERS_REDIS_KEY = 'fd_opt_users_v1';
 
 function getUpstashConfig() {
-  const url = String(process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || '').trim().replace(/\/+$/, '');
-  const token = String(process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN || '').trim();
+  let url = String(process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || '').trim().replace(/\/+$/, '');
+  let token = String(process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN || '').trim();
+  if (!url || !token) {
+    const keys = Object.keys(process.env);
+    const urlKey = keys.find(k => /(^|_)(UPSTASH_REDIS_REST_URL|KV_REST_API_URL)$/i.test(k) && process.env[k]);
+    const tokKey = keys.find(k => /(^|_)(UPSTASH_REDIS_REST_TOKEN|KV_REST_API_TOKEN)$/i.test(k) && process.env[k]);
+    if (urlKey && tokKey) {
+      url = String(process.env[urlKey]).trim().replace(/\/+$/, '');
+      token = String(process.env[tokKey]).trim();
+    }
+  }
   if (url && token) return { url, token };
   return null;
+}
+
+function getStorageEnvKeyNames() {
+  return Object.keys(process.env).filter(k => /(REDIS|UPSTASH|KV_|POSTGRES|SUPABASE|DATABASE)/i.test(k)).sort();
 }
 
 function getStorageMode() {
@@ -588,7 +601,7 @@ async function requireAdminUser(req, res, next) {
 
 app.get('/api/users', requireAdminUser, async (req, res) => {
   const users = (await loadServerUsersAsync()).map(sanitizeUserForClient);
-  return res.json({ users, storageMode: getStorageMode() });
+  return res.json({ users, storageMode: getStorageMode(), storageEnvKeys: getStorageEnvKeyNames() });
 });
 
 app.post('/api/users', requireAdminUser, async (req, res) => {

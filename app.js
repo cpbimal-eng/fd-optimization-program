@@ -9236,19 +9236,20 @@ function initAuthSystem() {
     });
   }
 
-  if (btnLogout) {
-    btnLogout.addEventListener("click", async () => {
-      currentAuthUser = null;
-      try { localStorage.removeItem(AUTH_SESSION_KEY); } catch (_) {}
-      if (isServerAuthMode) {
-        try { await fetch("/api/logout", { method: "POST", credentials: "same-origin" }); } catch (_) {}
-        window.location.href = "/login";
-        return;
-      }
-      updateAuthHeaderUi();
-      showLoginGate();
-    });
-  }
+  const btnAdminLogout = document.getElementById("btnAdminLogout");
+  const performLogout = async () => {
+    currentAuthUser = null;
+    try { localStorage.removeItem(AUTH_SESSION_KEY); } catch (_) {}
+    if (isServerAuthMode) {
+      try { await fetch("/api/logout", { method: "POST", credentials: "same-origin" }); } catch (_) {}
+      window.location.href = "/login";
+      return;
+    }
+    updateAuthHeaderUi();
+    showLoginGate();
+  };
+  if (btnLogout) btnLogout.addEventListener("click", performLogout);
+  if (btnAdminLogout) btnAdminLogout.addEventListener("click", performLogout);
 
   // If authenticated by Vercel/server-side auth (/api/me), skip the duplicate in-app login modal
   if (location.protocol === "http:" || location.protocol === "https:") {
