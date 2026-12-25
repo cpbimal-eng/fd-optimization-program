@@ -6,7 +6,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
-  <meta name="app-build" content="202612251330">
+  <meta name="app-build" content="202612252002">
   <title>FD Optimization Program - RBI &amp; DICGC Compliant</title>
   <script>
     (function () {
@@ -54,7 +54,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261225-76">
+  <link rel="stylesheet" href="styles.css?v=20261225-77">
   <!-- Self-hosted ExcelJS, SheetJS & JSZip so template downloads never fail on external CDN timeouts -->
   <script src="vendor/exceljs.min.js?v=4.4.0-2"></script>
   <script src="vendor/xlsx.bundle.js?v=1.2.0-2"></script>
@@ -285,40 +285,37 @@
     </div>
   </section>
 
-  <!-- STEP 3: SAFETY & RETURN PREFERENCES (IMMEDIATELY BELOW YOUR FIXED DEPOSITS) -->
+  <!-- STEP 3: DYNAMIC THREE-STRATEGY INVESTMENT PREFERENCE -->
   <section class="card m3-card" id="step3RiskSection">
     <div class="card-header">
       <div>
         <div class="card-title">3. <span data-i18n="lblRiskPreference">Safety &amp; Return Preferences</span> <span class="req">*</span></div>
-        <div class="card-subtitle" data-i18n="sec3Subtitle">Choose between complete DICGC government insurance safety and higher interest returns with limited uninsured exposure</div>
+        <div class="card-subtitle">Slide between three dynamically calculated FD allocation strategies — all derived from real bank data, ratings, DICGC limits, and your selected banks</div>
       </div>
     </div>
 
-    <div class="m3-radio-segment" role="radiogroup" aria-label="Safety and Return Preference">
-      <label class="m3-radio-card active" id="labelRiskSafe">
-        <input type="radio" name="riskMode" id="radioRiskSafe" value="safe" checked>
-        <div class="m3-radio-content">
-          <div class="m3-radio-title" data-i18n="optRiskSafeTitle">🛡️ 100% DICGC Safe</div>
-          <div class="m3-radio-desc" data-i18n="optRiskSafeDesc">Strict ₹5L per active holder per bank (₹0 uninsured risk)</div>
-        </div>
-      </label>
-      <label class="m3-radio-card" id="labelRiskPartial">
-        <input type="radio" name="riskMode" id="radioRiskPartial" value="partial_risk">
-        <div class="m3-radio-content">
-          <div class="m3-radio-title" data-i18n="optRiskPartialTitle">📈 Partial Risk (Higher Returns)</div>
-          <div class="m3-radio-desc" data-i18n="optRiskPartialDesc">Higher allocation in strong CRISIL AA-/+ &amp; PSU banks for maximum returns (weak banks stay ₹5L insured)</div>
-        </div>
-      </label>
-    </div>
-
-    <div class="risk-comparison-grid">
-      <div class="risk-comparison-card risk-safe-card">
-        <div class="risk-comp-title" data-i18n="riskSafeCompTitle">🛡️ 100% DICGC Safe — Protection First</div>
-        <p data-i18n="riskSafeCompDesc">Your entire eligible deposit amount stays protected within the applicable <strong>₹5,00,000 DICGC insurance limit</strong> per ownership capacity per bank. Because individual banks are capped once insured capacity fills, you may not always earn the single highest available market interest rate.</p>
+    <div class="strategy-slider-box" id="strategySliderBox">
+      <div class="strategy-slider-labels" role="radiogroup" aria-label="Dynamic FD Investment Strategy">
+        <button type="button" class="strategy-slider-label is-active" id="btnStratSafe" data-strategy="safe" aria-pressed="true">
+          <span class="strat-lbl-main">🛡️ Safe</span>
+          <span class="strat-lbl-sub">Capital Preservation</span>
+        </button>
+        <button type="button" class="strategy-slider-label" id="btnStratBalanced" data-strategy="balanced" aria-pressed="false">
+          <span class="strat-lbl-main">⚖️ Balanced</span>
+          <span class="strat-lbl-sub">Safety &amp; Returns</span>
+        </button>
+        <button type="button" class="strategy-slider-label" id="btnStratHighRisk" data-strategy="high_risk" aria-pressed="false">
+          <span class="strat-lbl-main">🚀 High-Risk, High-Return</span>
+          <span class="strat-lbl-sub">Return Optimisation</span>
+        </button>
       </div>
-      <div class="risk-comparison-card risk-partial-card">
-        <div class="risk-comp-title" data-i18n="riskPartialCompTitle">📈 Partial Risk (Higher Returns) — Yield First</div>
-        <p data-i18n="riskPartialCompDesc">Allows larger deposits at top-rated CRISIL AA-/+ &amp; Public Sector banks to maximize overall returns. Any amount above the <strong>₹5,00,000 DICGC limit</strong> per capacity carries partial uninsured risk if a bank fails, while weaker banks (&lt; CRISIL AA- or GNPA &ge; 4%) remain strictly ₹5L-capped.</p>
+      <div class="strategy-slider-track-wrap">
+        <input type="range" id="strategySliderInput" class="strategy-slider-input" min="0" max="2" step="1" value="0" aria-label="Select investment strategy: 0 Safe, 1 Balanced, 2 High-Risk High-Return">
+      </div>
+      <div class="strategy-active-card is-safe" id="strategyActiveCard">
+        <div class="strategy-active-title" id="strategyActiveTitle">🛡️ Safe — Capital Preservation</div>
+        <p class="strategy-active-desc" id="strategyActiveDesc">Prioritises highest-rated, financially strong banks and strict ₹5,00,000 DICGC protection per depositor capacity per insured bank. Interest rates are considered only after safety eligibility is satisfied.</p>
+        <div class="strategy-weight-pills" id="strategyWeightPills"></div>
       </div>
     </div>
 
@@ -858,7 +855,8 @@
 <!-- SCRIPTS -->
 <script src="banks_data.js?v=202612251330"></script>
 <script src="tenure_slab_utils.js?v=20261225-70"></script>
-<script src="app.js?v=20261225-98"></script>
+<script src="allocation_engine.js?v=20261225-01"></script>
+<script src="app.js?v=20261225-99"></script>
 
 </body>
 </html>

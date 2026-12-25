@@ -40,7 +40,7 @@ const state = {
   bankSelectionMode: "unlimited", // "unlimited" (All Banks) | "selected"
   bankFilterMode: "include", // "include" (only checked) | "exclude" (only unchecked)
   selectedTargetBanks: [],
-  riskMode: "safe", // "safe" (100% DICGC) | "partial_risk" (₹7.5L SFB / ₹9L Private / ∞ Public)
+  riskMode: "safe", // "safe" | "balanced" | "high_risk" (legacy "partial_risk" normalized to "balanced")
   reportDetailMode: "detailed", // "simple" | "detailed"
   executionDate: getTodayLocalIso(),
   inputMode: "", // "" | "upload" | "manual"
@@ -4148,8 +4148,8 @@ if (document.readyState === "loading") {
 function initEventListeners() {
   const fdCategorySelect = document.getElementById("fdCategorySelect");
   const customerDob = document.getElementById("customerDob");
-  const radioRiskSafe = document.getElementById("radioRiskSafe");
-  const radioRiskPartial = document.getElementById("radioRiskPartial");
+  const strategySliderInput = document.getElementById("strategySliderInput");
+  const strategyLabelBtns = Array.from(document.querySelectorAll(".strategy-slider-label"));
 
   const promptToggleHeader = document.getElementById("promptToggleHeader");
   const btnCopyPrompt = document.getElementById("btnCopyPrompt");
@@ -4347,10 +4347,7 @@ function initEventListeners() {
 
         if (fdCategorySelect) fdCategorySelect.value = "";
         if (customerDob) customerDob.value = "";
-        if (radioRiskSafe) radioRiskSafe.checked = true;
-        if (radioRiskPartial) radioRiskPartial.checked = false;
-        document.getElementById("labelRiskSafe")?.classList.add("active");
-        document.getElementById("labelRiskPartial")?.classList.remove("active");
+        if (typeof syncStrategySliderUi === "function") syncStrategySliderUi("safe");
         syncBankSelectionUi();
         document.querySelectorAll(".js-report-detailed-chk").forEach(c => { c.checked = true; });
         document.querySelectorAll(".js-report-simple-btn").forEach(b => {
@@ -4405,28 +4402,81 @@ function initEventListeners() {
     });
   }
 
-  // Safety & Return Preference Toggle (100% DICGC Safe vs Partial Risk Higher Returns)
+  // Three-Strategy Dynamic Slider (Safe | Balanced | High-Risk, High-Return)
+  const normalizeRiskKey = (mode) => {
+    if (typeof window.DynamicAllocationEngine !== "undefined" && window.DynamicAllocationEngine.normalizeStrategyKey) {
+      return window.DynamicAllocationEngine.normalizeStrategyKey(mode);
+    }
+    const m = String(mode || "").toLowerCase();
+    if (m === "high_risk") return "high_risk";
+    if (m === "balanced" || m === "partial_risk") return "balanced";
+    return "safe";
+  };
+
+  window.syncStrategySliderUi = (mode) => {
+    const key = normalizeRiskKey(mode);
+    state.riskMode = key;
+    const idx = key === "high_risk" ? 2 : (key === "balanced" ? 1 : 0);
+    if (strategySliderInput) strategySliderInput.value = String(idx);
+    strategyLabelBtns.forEach(btn => {
+      const isAct = btn.getAttribute("data-strategy") === key;
+      btn.classList.toggle("is-active", isAct);
+      btn.setAttribute("aria-pressed", isAct ? "true" : "false");
+    });
+    const card = document.getElementById("strategyActiveCard");
+    const titleEl = document.getElementById("strategyActiveTitle");
+    const descEl = document.getElementById("strategyActiveDesc");
+    const pillsEl = document.getElementById("strategyWeightPills");
+    const cfg = (typeof window.DynamicAllocationEngine !== "undefined" && window.DynamicAllocationEngine.STRATEGY_CONFIGS)
+      ? window.DynamicAllocationEngine.STRATEGY_CONFIGS[key]
+      : null;
+    if (card) {
+      card.classList.remove("is-safe", "is-balanced", "is-high_risk");
+      card.classList.add(`is-${key}`);
+    }
+    if (cfg && titleEl) titleEl.textContent = `${cfg.shortLabel} — ${cfg.label.split("—")[1]?.trim() || ""}`;
+    if (cfg && descEl) descEl.textContent = cfg.riskNotice;
+    if (cfg && pillsEl) {
+      const w = cfg.weights;
+      pillsEl.innerHTML = [
+        `Strength ${Math.round(w.financialStrength * 100)}%`,
+        `Ratings ${Math.round(w.creditRating * 100)}%`,
+        `DICGC ${Math.round(w.dicgcProtection * 100)}%`,
+        `FD Rate ${Math.round(w.fdRate * 100)}%`,
+        `Penalty ${Math.round(w.penalty * 100)}%`
+      ].map(t => `<span class="strategy-weight-pill">${escapeHtml(t)}</span>`).join("");
+    }
+  };
+
   const handleRiskModeChange = (mode) => {
-    state.riskMode = mode === "partial_risk" ? "partial_risk" : "safe";
-    const lblSafe = document.getElementById("labelRiskSafe");
-    const lblPartial = document.getElementById("labelRiskPartial");
-    if (lblSafe) lblSafe.classList.toggle("active", state.riskMode === "safe");
-    if (lblPartial) lblPartial.classList.toggle("active", state.riskMode === "partial_risk");
+    window.syncStrategySliderUi(mode);
     updateStrategyHints();
     updateDynamicPrompt();
     validateAllRequired();
+    if (state.portfolio && state.portfolio.length > 0 && state.fdType) {
+      runOptimization();
+      renderExecutiveReport();
+    }
   };
 
-  if (radioRiskSafe) {
-    radioRiskSafe.addEventListener("change", () => {
-      if (radioRiskSafe.checked) handleRiskModeChange("safe");
+  window.switchStrategyFromReport = (mode) => {
+    handleRiskModeChange(mode);
+  };
+
+  if (strategySliderInput) {
+    strategySliderInput.addEventListener("input", () => {
+      const val = parseInt(strategySliderInput.value, 10);
+      const key = val === 2 ? "high_risk" : (val === 1 ? "balanced" : "safe");
+      handleRiskModeChange(key);
     });
   }
-  if (radioRiskPartial) {
-    radioRiskPartial.addEventListener("change", () => {
-      if (radioRiskPartial.checked) handleRiskModeChange("partial_risk");
+  strategyLabelBtns.forEach(btn => {
+    btn.addEventListener("click", () => {
+      const key = btn.getAttribute("data-strategy") || "safe";
+      handleRiskModeChange(key);
     });
-  }
+  });
+  window.syncStrategySliderUi(state.riskMode);
 
   bindBankSelectionEvents();
   bindBankRatesModalEvents();
@@ -4903,9 +4953,11 @@ function updateStrategyHints() {
   const baseHint = isJoint
     ? `Detected ${activeCount} holders: up to ₹${perBankLakhs}L DICGC-insured per bank (₹5L × ${activeCount}).`
     : t("hintAutoSingle");
-  hintEl.textContent = state.riskMode === "partial_risk"
-    ? `${baseHint} Partial Risk enabled: strong SFBs up to ₹${perBankLakhs + 2.5}L, Private up to ₹${perBankLakhs + 4}L, PSU uncapped (weak/lower-rated banks kept at ₹${perBankLakhs}L insured cap).`
-    : baseHint;
+  hintEl.textContent = state.riskMode === "high_risk"
+    ? `${baseHint} High-Risk, High-Return active: prioritizes top FD rates within dynamic caps and minimum safety floors (uninsured exposure clearly disclosed).`
+    : (state.riskMode === "balanced" || state.riskMode === "partial_risk"
+      ? `${baseHint} Balanced active: mixes financial strength, DICGC protection, and competitive FD rates (weak/lower-rated banks kept at ₹${perBankLakhs}L insured cap).`
+      : baseHint);
 }
 
 function updateDobMetrics() {
@@ -5030,9 +5082,11 @@ Top Eligible Banks Right Now:
 ${ranked.length > 0 ? ranked.map((b, i) => `${i + 1}. ${b.bank} (${(b.rate * 100).toFixed(2)}%)`).join("\n") : (state.bankFilterMode === "exclude" ? "All banks are excluded — uncheck at least 1 bank under Excluded Banks." : "No banks selected yet — select at least 1 bank under Included Banks.")}
 
 Break & Move Rule: Only break existing active FDs when Net Pre-Tax Gain >= ₹1,500 after premature exit penalty.
-${state.riskMode === "partial_risk"
-  ? "Safety & Return Mode: Partial Risk (Higher Returns) — Strong AA-/+ SFBs up to ₹7,50,000, strong AA-/+ Private Banks up to ₹9,00,000, strong Public Sector Banks uncapped; lower-rated (< AA-) or poor-performing (GNPA >= 4% / CAR < 14%) banks strictly capped within ₹5,00,000 DICGC limit."
-  : "Safety & Return Mode: 100% DICGC Safe — Strict ₹5,00,000 DICGC limit per ownership capacity per bank."}`;
+${state.riskMode === "high_risk"
+  ? "Strategy: High-Risk, High-Return (Return Optimisation) — Rate-weighted dynamic allocation across eligible banks with minimum safety floors and exposure limits; uninsured exposure disclosed separately."
+  : (state.riskMode === "balanced" || state.riskMode === "partial_risk"
+    ? "Strategy: Balanced (Safety & Returns) — Dynamic suitability mix across strength, ratings, DICGC protection, premature penalty, and FD interest rate; weak banks capped within ₹5,00,000 DICGC limit."
+    : "Strategy: Safe (Capital Preservation) — Highest priority to financial strength, ratings, and strict ₹5,00,000 DICGC limit per ownership capacity per insured bank.")}`;
 }
 
 // ============================================================================
@@ -6951,24 +7005,26 @@ function getBankTierRule(bankObj, riskMode = state.riskMode) {
   const isSfb = cat.includes("small finance") || name.includes("small finance");
   const isPublic = cat.includes("public sector");
   const strength = getBankStrengthInfo(bankObj);
+  const modeKey = (riskMode === "high_risk") ? "high_risk" : ((riskMode === "balanced" || riskMode === "partial_risk") ? "balanced" : "safe");
 
-  // Enforce strict ₹5L DICGC insurance limit for 100% Safe mode AND for any bank with poor rating/performance
-  if (riskMode !== "partial_risk" || strength.isPoorBank) {
+  // Enforce strict ₹5L DICGC insurance limit for Safe mode AND for any bank with poor rating/performance
+  if (modeKey === "safe" || strength.isPoorBank) {
     return {
       tier: isSfb ? "sfb" : (isPublic ? "public" : "private"),
       riskAllowance: 0,
       isUnlimited: false,
-      cappedByPoorQuality: riskMode === "partial_risk" && strength.isPoorBank,
+      cappedByPoorQuality: modeKey !== "safe" && strength.isPoorBank,
       strength
     };
   }
+  const scale = modeKey === "high_risk" ? 2.0 : 1.0;
   if (isSfb) {
-    return { tier: "sfb", riskAllowance: 250000, isUnlimited: false, cappedByPoorQuality: false, strength };
+    return { tier: "sfb", riskAllowance: Math.round(250000 * scale), isUnlimited: false, cappedByPoorQuality: false, strength };
   }
   if (isPublic) {
-    return { tier: "public", riskAllowance: Infinity, isUnlimited: true, cappedByPoorQuality: false, strength };
+    return { tier: "public", riskAllowance: modeKey === "high_risk" ? Infinity : 1250000, isUnlimited: modeKey === "high_risk", cappedByPoorQuality: false, strength };
   }
-  return { tier: "private", riskAllowance: 400000, isUnlimited: false, cappedByPoorQuality: false, strength };
+  return { tier: "private", riskAllowance: Math.round(400000 * scale), isUnlimited: false, cappedByPoorQuality: false, strength };
 }
 
 function getSafestPublicOrNonSfbBank(rankedBanks) {
@@ -7165,7 +7221,7 @@ function getDynamicDicgcSplit(
   let remaining = amount;
 
   if (bankSplitLimit === "auto") {
-    const insuredWindow = state.riskMode === "partial_risk" ? DICGC_CAP : (DICGC_CAP * slotCount);
+    const insuredWindow = state.riskMode !== "safe" ? DICGC_CAP : (DICGC_CAP * slotCount);
     if (remaining <= insuredWindow) {
       const wholeBank = rankedBanks.find(b => getBankRemainingRoom(b) >= remaining);
       if (wholeBank) {
@@ -7896,7 +7952,9 @@ function updateAnalysisSummaryCards() {
     const modeLabel = holderCnt > 1
       ? `${holderCnt} Account Holders`
       : "1 Account Holder";
-    const riskLabel = state.riskMode === "partial_risk" ? t("optRiskPartialTitle") : t("optRiskSafeTitle");
+    const riskLabel = state.riskMode === "high_risk"
+      ? "🚀 High-Risk, High-Return"
+      : (state.riskMode === "balanced" || state.riskMode === "partial_risk" ? "⚖️ Balanced" : "🛡️ Safe");
     const bankScopeLabel = state.bankSelectionMode === "selected"
       ? (state.bankFilterMode === "exclude"
         ? `Excluded Banks (${getSelectedBankSet().size} excluded • ${getActiveTargetBanks(state.fdType).length} active)`
@@ -8081,7 +8139,7 @@ function getJustificationBullets(type, item) {
 
     if (strength.isPoorBank) {
       bullets.push(`${entry.baseName} (${strength.rating}, GNPA ${strength.gnpa.toFixed(1)}%): Strictly capped ≤ ₹5L DICGC limit.`);
-    } else if (state.riskMode === "partial_risk" && entry.totalAmt > insuredCap) {
+    } else if (state.riskMode !== "safe" && entry.totalAmt > insuredCap) {
       const uninsuredPart = entry.totalAmt - insuredCap;
       bullets.push(`${entry.baseName} (${strength.rating}, ${rateTxt}): ${formatInr(insuredCap)} DICGC-insured + ${formatInr(uninsuredPart)} yield boost.`);
     } else {
@@ -8131,9 +8189,9 @@ function buildJustBankAndSafetyCells(allocs, fallbackBank, fallbackAmt, fallback
       );
     } else if (entry.totalAmt > insuredCap) {
       const uninsured = entry.totalAmt - insuredCap;
-      if (state.riskMode === "partial_risk") {
+      if (state.riskMode !== "safe") {
         safetyLines.push(
-          `<div class="just-target-line"><strong>Partial Risk:</strong> ${formatInr(insuredCap)} DICGC-insured + ${formatInr(uninsured)} yield boost (${escapeHtml(strength.rating)}).</div>`
+          `<div class="just-target-line"><strong>${state.riskMode === "high_risk" ? "High-Risk, High-Return:" : "Balanced:"}</strong> ${formatInr(insuredCap)} DICGC-insured + ${formatInr(uninsured)} uninsured yield exposure (${escapeHtml(strength.rating)}).</div>`
         );
       } else {
         safetyLines.push(
@@ -8399,9 +8457,11 @@ function renderChecklistReport() {
     ? `${processedHoldersCount} Holder Names Processed (${actualAccountNames.join(", ")})`
     : `1 Holder — ${actualAccountNames[0] || "Account Holder"}`;
 
-  const riskModeSummaryText = state.riskMode === "partial_risk"
-    ? "Partial Risk (Higher Returns)"
-    : "100% DICGC Safe";
+  const riskModeSummaryText = state.riskMode === "high_risk"
+    ? "High-Risk, High-Return — Return Optimisation"
+    : (state.riskMode === "balanced" || state.riskMode === "partial_risk"
+      ? "Balanced — Safety & Returns"
+      : "Safe — Capital Preservation");
   const selectedScopeList = Array.from(getSelectedBankSet()).sort((a, b) => a.localeCompare(b));
   const activeFilteredCount = state.bankSelectionMode === "selected" ? getActiveTargetBanks(state.fdType).length : 0;
   const bankScopeSummaryText = state.bankSelectionMode === "selected"
@@ -8677,6 +8737,7 @@ function renderChecklistReport() {
     ${renderSec2Block(res.sec2BreakMove, sec2Title, res.sec1Matured.length > 0 ? "6pt" : "2pt")}
     ${renderSec3Block(res.sec3Verify)}
     ${notesHtml}
+    ${renderThreeStrategyComparisonSection(res)}
     ${isSimpleReport ? "" : renderJustificationTableSection(res)}
     ${inputVerificationPageHtml}
   `;
@@ -8698,6 +8759,179 @@ function renderChecklistReport() {
   `;
 
   container.innerHTML = reportHtml;
+}
+
+function renderThreeStrategyComparisonSection(res) {
+  if (typeof window.DynamicAllocationEngine === "undefined" || !res) return "";
+  const totalInv = Math.round(
+    (res.sec1Matured || []).reduce((s, r) => s + (Number(r.amount) || 0), 0) +
+    (res.totalReallocatedPrincipal || 0)
+  );
+  if (totalInv <= 0) return "";
+
+  const activeRanked = getActiveTargetBanks(state.fdType) || [];
+  const rawPool = activeRanked.map(rb => findRbiBankRecord(rb.bank) || rb).filter(Boolean);
+  if (rawPool.length === 0) return "";
+
+  // Compute representative tenure from actionable FDs (fallback 365 days)
+  const tenures = [...(res.sec2BreakMove || []).map(x => Number(x.remainingDays) || 0), ...(res.sec1Matured || []).map(x => Number(x.tenureDays) || 365)].filter(d => d > 0);
+  const avgTenureDays = tenures.length > 0 ? Math.max(90, Math.round(tenures.reduce((a, b) => a + b, 0) / tenures.length)) : 365;
+  const payoutFreq = normalizePayoutFrequency(((res.sec2BreakMove && res.sec2BreakMove[0]) || (res.sec1Matured && res.sec1Matured[0]) || {}).payoutFrequency) || "End of the tenure";
+  const holderCount = Math.max(1, getPortfolioActualHoldersSummary().length || 1);
+
+  // Aggregate existing retained deposits per bank (so DICGC exposure reflects retained holdings)
+  const existingByBank = {};
+  (res.sec4Retain || []).forEach(r => {
+    if (r && r.type && String(r.type).toUpperCase() === "DEPOSIT" && r.companyName && r.amount > 0) {
+      const k = stripJointSuffix(r.companyName).toLowerCase();
+      existingByBank[k] = (existingByBank[k] || 0) + Number(r.amount);
+    }
+  });
+
+  const comparison = window.DynamicAllocationEngine.compareAllThreeStrategies({
+    totalInvestment: totalInv,
+    tenureDays: avgTenureDays,
+    fdType: state.fdType,
+    payoutFrequency: payoutFreq,
+    holderCapacities: holderCount,
+    existingDepositsByBank: existingByBank,
+    banks: rawPool,
+    ownershipInfoAvailable: holderCount >= 1,
+    getRateForBankFn: (bankObj, fdType, tDays) => {
+      if (typeof TenureSlabUtils !== "undefined" && Array.isArray(bankObj.tenure_slabs) && bankObj.tenure_slabs.length > 0) {
+        const picked = TenureSlabUtils.selectApplicableSlabForTenure(bankObj.tenure_slabs, tDays, fdType, bankObj);
+        if (picked && typeof picked.rate === "number" && picked.rate > 0) return picked.rate;
+      }
+      return getCategoryRateForBank(bankObj, fdType);
+    },
+    computeInterestFn: (principal, nominalRate, tDays, freq) => {
+      const eff = getEffectiveFrequencyMultiplierAndRate(nominalRate, freq, tDays);
+      const yrs = Math.max(1, tDays) / 365;
+      const interest = eff.compoundFactor > 1
+        ? principal * (eff.compoundFactor - 1)
+        : principal * eff.effectiveAnnualRate * yrs;
+      return { interest, maturityValue: principal + interest };
+    }
+  });
+
+  const activeKey = window.DynamicAllocationEngine.normalizeStrategyKey(state.riskMode);
+  const sSafe = comparison.safe;
+  const sBal = comparison.balanced;
+  const sHigh = comparison.high_risk;
+  const activeStrat = comparison[activeKey];
+  const strategies = [sSafe, sBal, sHigh];
+
+  const colHdr = (s) => `
+    <th class="${s.strategyKey === activeKey ? "is-active-col" : ""}">
+      <div>${escapeHtml(s.config.shortLabel)}</div>
+      <button type="button" class="btn-strat-switch ${s.strategyKey === activeKey ? "is-selected" : ""}" onclick="switchStrategyFromReport('${s.strategyKey}')">
+        ${s.strategyKey === activeKey ? "Selected ✓" : "Switch"}
+      </button>
+    </th>
+  `;
+  const cell = (s, val) => `<td class="${s.strategyKey === activeKey ? "is-active-col" : ""}">${val}</td>`;
+
+  const compTableHtml = `
+    <table class="strat-comp-table">
+      <thead>
+        <tr>
+          <th style="width:26%;">Metric</th>
+          ${strategies.map(colHdr).join("")}
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td><strong>Safety Priority</strong></td>${strategies.map(s => cell(s, escapeHtml(s.config.safetyPriority))).join("")}</tr>
+        <tr><td><strong>Return Priority</strong></td>${strategies.map(s => cell(s, escapeHtml(s.config.returnPriority))).join("")}</tr>
+        <tr><td><strong>Diversification</strong></td>${strategies.map(s => cell(s, `${s.diversificationScore}/100`)).join("")}</tr>
+        <tr><td><strong>Risk Exposure</strong></td>${strategies.map(s => cell(s, `${escapeHtml(s.riskLabel)} (${s.riskScore}/100)`)).join("")}</tr>
+        <tr><td><strong>Weighted FD Rate</strong></td>${strategies.map(s => cell(s, `${(s.weightedAvgRate * 100).toFixed(2)}% p.a.`)).join("")}</tr>
+        <tr><td><strong>Expected Interest</strong></td>${strategies.map(s => cell(s, `<strong>${formatInr(s.totalInterest)}</strong>`)).join("")}</tr>
+        <tr><td><strong>Maturity Value</strong></td>${strategies.map(s => cell(s, `<strong>${formatInr(s.totalMaturityValue)}</strong>`)).join("")}</tr>
+        <tr><td><strong>Insured (Principal+Int)</strong></td>${strategies.map(s => cell(s, formatInr(s.totalInsured))).join("")}</tr>
+        <tr><td><strong>Uninsured Exposure</strong></td>${strategies.map(s => cell(s, `<span style="color:${s.totalUninsured > 0 ? "#B45309" : "#166534"};font-weight:700;">${formatInr(s.totalUninsured)}</span>`)).join("")}</tr>
+        <tr><td><strong>Number of Banks</strong></td>${strategies.map(s => cell(s, `${s.bankCount}`)).join("")}</tr>
+      </tbody>
+    </table>
+  `;
+
+  const allocRowsHtml = activeStrat.rows.map(r => `
+    <tr>
+      <td><strong>${escapeHtml(r.bank)}</strong><br><span class="rep-cell-muted">${escapeHtml(r.rating)}</span></td>
+      <td>${formatInr(r.amount)} (${r.sharePct.toFixed(1)}%)</td>
+      <td>${(r.rate * 100).toFixed(2)}%</td>
+      <td>${formatInr(r.expectedInterest)}</td>
+      <td>${formatInr(r.maturityValue)}</td>
+      <td>${formatInr(r.insuredAmount)}<br><span class="rep-cell-muted">${r.insuranceUtilizationPct.toFixed(0)}% used</span></td>
+      <td style="color:${r.uninsuredAmount > 0 ? "#B45309" : "#166534"};font-weight:700;">${formatInr(r.uninsuredAmount)}</td>
+    </tr>
+  `).join("");
+
+  const barChartHtml = activeStrat.rows.map(r => `
+    <div class="strat-bar-row">
+      <span><strong>${escapeHtml(r.bank)}</strong></span>
+      <div class="strat-bar-track"><div class="strat-bar-fill" style="width:${Math.max(2, Math.min(100, r.sharePct))}%;"></div></div>
+      <span><strong>${formatInr(r.amount)}</strong> (${r.sharePct.toFixed(1)}%)</span>
+    </div>
+  `).join("");
+
+  const explainHtml = activeStrat.rows.map(r => `
+    <div class="strat-explain-card">${escapeHtml(r.explanation)}</div>
+  `).join("");
+
+  const excludedHtml = activeStrat.excludedBanks.length === 0
+    ? `<div>All ${rawPool.length} eligible selected banks passed minimum safety floors.</div>`
+    : activeStrat.excludedBanks.map(e => `<div>• <strong>${escapeHtml(e.bank)}</strong>: ${escapeHtml(e.reason)}</div>`).join("");
+
+  const w = activeStrat.config.weights;
+  const noticeHtml = (activeStrat.poolNotice || []).map(n => `<div style="margin-bottom:6px;padding:6px 8px;background:#FFFBEB;border:1px solid #FCD34D;border-radius:6px;font-size:10px;color:#92400E;">⚠️ ${escapeHtml(n)}</div>`).join("");
+
+  return `
+    <div class="strat-report-section" id="threeStrategyComparisonSection">
+      <div class="strat-report-heading">📊 Dynamic Three-Strategy FD Allocation Comparison</div>
+      <div class="strat-report-sub">
+        Investment: <strong>${formatInr(totalInv)}</strong> • Tenure: <strong>${avgTenureDays} days</strong> • Category: <strong>${escapeHtml(state.fdType)}</strong> • Payout: <strong>${escapeHtml(payoutFreq)}</strong> • Bank Pool: <strong>${rawPool.length} banks</strong> (respects your Included/Excluded selection).
+      </div>
+      ${compTableHtml}
+      ${noticeHtml}
+      <div class="strat-report-heading" style="margin-top:8px;">Active Strategy Breakdown — ${escapeHtml(activeStrat.config.label)}</div>
+      <div class="strat-bar-list">${barChartHtml}</div>
+      <table class="strat-comp-table" style="table-layout:auto;">
+        <thead>
+          <tr>
+            <th>Bank</th>
+            <th>Allocation</th>
+            <th>FD Rate</th>
+            <th>Expected Interest</th>
+            <th>Maturity Value</th>
+            <th>DICGC Insured</th>
+            <th>Uninsured</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${allocRowsHtml}
+          <tr style="background:#F1F5F9;font-weight:800;">
+            <td>Total (${activeStrat.bankCount} banks)</td>
+            <td>${formatInr(activeStrat.totalAllocated)}</td>
+            <td>${(activeStrat.weightedAvgRate * 100).toFixed(2)}% avg</td>
+            <td>${formatInr(activeStrat.totalInterest)}</td>
+            <td>${formatInr(activeStrat.totalMaturityValue)}</td>
+            <td>${formatInr(activeStrat.totalInsured)}</td>
+            <td>${formatInr(activeStrat.totalUninsured)}</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="strat-report-heading" style="margin-top:8px;">Why Each Bank Was Selected</div>
+      <div class="strat-explain-list">${explainHtml}</div>
+      <details class="strat-transparency">
+        <summary>🔎 Calculation Transparency, Weights, Eligibility &amp; Assumptions</summary>
+        <div style="margin-top:6px;">
+          <div><strong>Weights (${escapeHtml(activeStrat.config.shortLabel)}):</strong> Strength ${Math.round(w.financialStrength * 100)}% • Ratings ${Math.round(w.creditRating * 100)}% • DICGC ${Math.round(w.dicgcProtection * 100)}% • FD Rate ${Math.round(w.fdRate * 100)}% • Penalty ${Math.round(w.penalty * 100)}% (score exponent ${activeStrat.config.scoreExponent}).</div>
+          <div style="margin-top:6px;"><strong>Eligibility / Excluded Banks (${activeStrat.excludedBanks.length}):</strong>${excludedHtml}</div>
+          <div style="margin-top:6px;"><strong>Assumptions &amp; Limitations:</strong>${activeStrat.assumptions.map(a => `<div>• ${escapeHtml(a)}</div>`).join("")}</div>
+        </div>
+      </details>
+    </div>
+  `;
 }
 
 // ============================================================================
@@ -8820,7 +9054,7 @@ async function shareReport() {
     const holderCountForShare = Math.max(1, actualHoldersForShare.length || 1);
     const summaryText = [
       reportTitle,
-      `Holders: ${holderCountForShare} (${actualHoldersForShare.join(", ") || "Primary Holder"}) | Safety Preference: ${state.riskMode === "partial_risk" ? "Partial Risk (Higher Returns)" : "100% DICGC Safe"}`,
+      `Holders: ${holderCountForShare} (${actualHoldersForShare.join(", ") || "Primary Holder"}) | Strategy: ${state.riskMode === "high_risk" ? "High-Risk, High-Return" : (state.riskMode === "balanced" || state.riskMode === "partial_risk" ? "Balanced" : "Safe")}`,
       fmt("emailNetGain", { gain: formatInr(res.totalNetGain) }),
       fmt("emailTotalCap", { amt: formatInr(res.totalReallocatedPrincipal) }),
       "",

@@ -4847,6 +4847,305 @@ td.just-col-outcome .rep-cell-navy-bold {
   box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
 }
 
+/* ==========================================================================
+   THREE-STRATEGY SLIDER & DYNAMIC ALLOCATION COMPARISON
+   ========================================================================== */
+.strategy-slider-box {
+  background: #F8FAFC;
+  border: 1.5px solid #CBD5E1;
+  border-radius: 16px;
+  padding: 16px 18px;
+  margin-bottom: 18px;
+}
+
+.strategy-slider-labels {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.strategy-slider-label {
+  border: 1.5px solid #E2E8F0;
+  background: #FFFFFF;
+  border-radius: 12px;
+  padding: 10px 8px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 2px;
+  transition: all 0.18s ease;
+}
+
+.strategy-slider-label .strat-lbl-main {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #334155;
+}
+
+.strategy-slider-label .strat-lbl-sub {
+  font-size: 11px;
+  font-weight: 600;
+  color: #64748B;
+}
+
+.strategy-slider-label.is-active[data-strategy="safe"] {
+  background: #ECFDF5;
+  border-color: #059669;
+  box-shadow: 0 3px 10px rgba(5, 150, 105, 0.18);
+}
+.strategy-slider-label.is-active[data-strategy="safe"] .strat-lbl-main { color: #065F46; }
+
+.strategy-slider-label.is-active[data-strategy="balanced"] {
+  background: #EFF6FF;
+  border-color: #2563EB;
+  box-shadow: 0 3px 10px rgba(37, 99, 235, 0.18);
+}
+.strategy-slider-label.is-active[data-strategy="balanced"] .strat-lbl-main { color: #1E40AF; }
+
+.strategy-slider-label.is-active[data-strategy="high_risk"] {
+  background: #FFFBEB;
+  border-color: #D97706;
+  box-shadow: 0 3px 10px rgba(217, 119, 6, 0.22);
+}
+.strategy-slider-label.is-active[data-strategy="high_risk"] .strat-lbl-main { color: #92400E; }
+
+.strategy-slider-track-wrap {
+  padding: 6px 8% 12px;
+}
+
+.strategy-slider-input {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 10px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #10B981 0%, #3B82F6 50%, #F59E0B 100%);
+  outline: none;
+  cursor: pointer;
+}
+
+.strategy-slider-input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  border: 3px solid #1E3A8A;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.3);
+  cursor: pointer;
+}
+
+.strategy-slider-input::-moz-range-thumb {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  border: 3px solid #1E3A8A;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.3);
+  cursor: pointer;
+}
+
+.strategy-active-card {
+  border-radius: 12px;
+  padding: 12px 14px;
+  border: 1.5px solid #A7F3D0;
+  background: #ECFDF5;
+  color: #064E3B;
+}
+
+.strategy-active-card.is-balanced {
+  border-color: #BFDBFE;
+  background: #EFF6FF;
+  color: #1E3A8A;
+}
+
+.strategy-active-card.is-high_risk {
+  border-color: #FCD34D;
+  background: #FFFBEB;
+  color: #78350F;
+}
+
+.strategy-active-title {
+  font-size: 14px;
+  font-weight: 800;
+  margin-bottom: 4px;
+}
+
+.strategy-active-desc {
+  font-size: 12.5px;
+  line-height: 1.45;
+  margin: 0 0 8px;
+}
+
+.strategy-weight-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.strategy-weight-pill {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  color: #0F172A;
+}
+
+.strat-report-section {
+  margin-top: 12pt;
+  border: 1px solid #CBD5E1;
+  border-radius: 10px;
+  padding: 12px 14px;
+  background: #FFFFFF;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+}
+
+.strat-report-heading {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #0F172A;
+  margin: 0 0 4px;
+}
+
+.strat-report-sub {
+  font-size: 10.5px;
+  color: #475569;
+  margin: 0 0 10px;
+}
+
+.strat-comp-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 10.5px;
+  margin-bottom: 10px;
+  table-layout: fixed;
+}
+
+.strat-comp-table th,
+.strat-comp-table td {
+  border: 1px solid #E2E8F0;
+  padding: 6px 6px;
+  text-align: left;
+  vertical-align: top;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+}
+
+.strat-comp-table th {
+  background: #F1F5F9;
+  color: #0F172A;
+  font-weight: 800;
+}
+
+.strat-comp-table th.is-active-col,
+.strat-comp-table td.is-active-col {
+  background: #EFF6FF;
+}
+
+.btn-strat-switch {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 2px 7px;
+  font-size: 9.5px;
+  font-weight: 700;
+  border-radius: 999px;
+  border: 1px solid #2563EB;
+  background: #FFFFFF;
+  color: #1D4ED8;
+  cursor: pointer;
+}
+
+.btn-strat-switch.is-selected {
+  background: #1D4ED8;
+  color: #FFFFFF;
+}
+
+.strat-bar-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0 10px;
+}
+
+.strat-bar-row {
+  display: grid;
+  grid-template-columns: minmax(90px, 175px) 1fr auto;
+  gap: 8px;
+  align-items: center;
+  font-size: 10.5px;
+}
+
+.strat-bar-track {
+  height: 12px;
+  background: #E2E8F0;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.strat-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #0D9488, #2563EB);
+}
+
+.strat-explain-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.strat-explain-card {
+  border-left: 3px solid #2563EB;
+  background: #F8FAFC;
+  border-radius: 6px;
+  padding: 7px 10px;
+  font-size: 10px;
+  line-height: 1.42;
+  color: #1E293B;
+}
+
+.strat-transparency {
+  margin-top: 10px;
+  border: 1px solid #E2E8F0;
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: #F8FAFC;
+  font-size: 10px;
+  color: #334155;
+}
+
+.strat-transparency summary {
+  font-weight: 800;
+  cursor: pointer;
+  color: #0F172A;
+}
+
+@media (max-width: 640px) {
+  .strategy-slider-labels {
+    grid-template-columns: 1fr;
+  }
+  .strategy-slider-track-wrap {
+    padding: 4px 2% 10px;
+  }
+  .strat-bar-row {
+    grid-template-columns: 1fr auto;
+  }
+  .strat-bar-track {
+    grid-column: 1 / -1;
+  }
+  .strat-comp-table {
+    font-size: 9.5px;
+  }
+}
+
 .btn-admin-mini {
   padding: 3px 8px;
   font-size: 11px;

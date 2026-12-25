@@ -1,0 +1,633 @@
+/**
+ * Dynamic FD Allocation Engine — Three Investment Strategies
+ * Modular, data-driven allocation calculator implementing:
+ *   1. Safe (Capital Preservation)
+ *   2. Balanced (Safety & Returns)
+ *   3. High-Risk, High-Return (Return Optimisation)
+ *
+ * All allocations are computed dynamically from actual RBI_ALL_BANKS data,
+ * configurable scoring weights, eligibility floors, DICGC ₹5L limits, and
+ * iterative water-filling math. Zero predefined percentages or fixed splits.
+ */
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) {
+    module.exports = factory();
+  } else {
+    root.DynamicAllocationEngine = factory();
+  }
+})(typeof globalThis !== "undefined" ? globalThis : this, function () {
+  "use strict";
+
+  const DICGC_LIMIT_PER_CAPACITY = 500000;
+  const DEFAULT_MIN_BOOKING = 1000;
+
+  // Independently configurable scoring & risk-limit models (weights sum to 1.00)
+  const STRATEGY_CONFIGS = {
+    safe: {
+      key: "safe",
+      index: 0,
+      label: "Safe — Capital Preservation",
+      shortLabel: "🛡️ Safe",
+      safetyPriority: "Highest",
+      returnPriority: "Lower",
+      objective: "Protect invested capital and maximize DICGC-insured safety while earning reasonable FD returns.",
+      riskNotice: "Prioritises highest-rated, financially strong banks and strict ₹5,00,000 DICGC protection per depositor capacity per insured bank (including accrued interest where headroom allows). Interest rates are considered only after safety eligibility is satisfied.",
+      weights: {
+        financialStrength: 0.35,
+        creditRating: 0.30,
+        dicgcProtection: 0.20,
+        fdRate: 0.10,
+        penalty: 0.05
+      },
+      scoreExponent: 2.2,
+      minStrengthScore: 68,
+      minRatingScore: 70, // At least CRISIL A / equivalent
+      minCarPercent: 14.0,
+      maxGnpaPercent: 5.0,
+      requireRatingData: false,
+      allowUninsuredAboveDicgc: false,
+      capMultipliers: {
+        // Maximum multiple of DICGC capacity per bank before forcing spillover
+        strongPublic: 1.0,
+        strongPrivate: 1.0,
+        strongSfb: 1.0,
+        weakBank: 1.0
+      },
+      maxSingleBankShareWhenOverDicgc: 0.25
+    },
+    balanced: {
+      key: "balanced",
+      index: 1,
+      label: "Balanced — Safety & Returns",
+      shortLabel: "⚖️ Balanced",
+      safetyPriority: "High",
+      returnPriority: "Medium",
+      objective: "Achieve a balanced mix of financial strength, DICGC protection, competitive FD interest rates, and diversification.",
+      riskNotice: "Balances bank strength, credit ratings, DICGC protection, premature closure penalties, and competitive FD rates. Strong well-rated banks may carry moderate exposure above ₹5,00,000; weaker banks stay strictly ₹5,00,000-capped.",
+      weights: {
+        financialStrength: 0.25,
+        creditRating: 0.20,
+        dicgcProtection: 0.15,
+        fdRate: 0.30,
+        penalty: 0.10
+      },
+      scoreExponent: 2.0,
+      minStrengthScore: 62,
+      minRatingScore: 65,
+      minCarPercent: 12.5,
+      maxGnpaPercent: 5.5,
+      requireRatingData: false,
+      allowUninsuredAboveDicgc: true,
+      capMultipliers: {
+        strongPublic: 2.5,
+        strongPrivate: 1.8,
+        strongSfb: 1.5,
+        weakBank: 1.0
+      },
+      maxSingleBankShareWhenOverDicgc: 0.35
+    },
+    high_risk: {
+      key: "high_risk",
+      index: 2,
+      label: "High-Risk, High-Return — Return Optimisation",
+      shortLabel: "🚀 High-Risk, High-Return",
+      safetyPriority: "Lower relative priority",
+      returnPriority: "Highest",
+      objective: "Improve potential FD interest income and maturity value while retaining minimum financial safety safeguards and bank exposure limits.",
+      riskNotice: "⚠️ Higher-Risk Disclosure: This strategy gives greater weight to competitive FD interest rates and may place larger uninsured amounts above the ₹5,00,000 DICGC limit per capacity. It does NOT guarantee higher actual returns or protection against every possible loss. Banks failing minimum safety thresholds are still excluded.",
+      weights: {
+        financialStrength: 0.10,
+        creditRating: 0.10,
+        dicgcProtection: 0.05,
+        fdRate: 0.65,
+        penalty: 0.10
+      },
+      scoreExponent: 3.0,
+      minStrengthScore: 55,
+      minRatingScore: 60,
+      minCarPercent: 11.5,
+      maxGnpaPercent: 7.0,
+      requireRatingData: false,
+      allowUninsuredAboveDicgc: true,
+      capMultipliers: {
+        strongPublic: 5.0,
+        strongPrivate: 3.5,
+        strongSfb: 2.5,
+        weakBank: 1.0
+      },
+      maxSingleBankShareWhenOverDicgc: 0.45
+    }
+  };
+
+  const RATING_SCORE_MAP = {
+    "CRISIL AAA": 100, "ICRA AAA": 100, "CARE AAA": 100, "IND AAA": 100, "AAA": 100,
+    "CRISIL AA+": 92, "ICRA AA+": 92, "CARE AA+": 92, "IND AA+": 92, "AA+": 92,
+    "CRISIL AA": 85, "ICRA AA": 85, "CARE AA": 85, "IND AA": 85, "AA": 85,
+    "CRISIL AA-": 78, "ICRA AA-": 78, "CARE AA-": 78, "IND AA-": 78, "AA-": 78,
+    "CRISIL A+": 70, "ICRA A+": 70, "CARE A+": 70, "IND A+": 70, "A+": 70,
+    "CRISIL A": 63, "ICRA A": 63, "CARE A": 63, "IND A": 63, "A": 63,
+    "CRISIL A-": 56, "ICRA A-": 56, "CARE A-": 56, "IND A-": 56, "A-": 56,
+    "CRISIL BBB+": 48, "BBB+": 48,
+    "CRISIL BBB": 42, "BBB": 42
+  };
+
+  function normalizeStrategyKey(mode) {
+    const m = String(mode || "").trim().toLowerCase();
+    if (m === "high_risk" || m === "high-risk" || m === "high" || m === "2") return "high_risk";
+    if (m === "balanced" || m === "partial_risk" || m === "partial" || m === "1") return "balanced";
+    return "safe";
+  }
+
+  function parseRatingInfo(bankObj) {
+    const raw = String((bankObj && (bankObj.crisil_rating || bankObj.credit_rating || bankObj.rating)) || "").trim();
+    if (!raw || /^(n\/a|na|not\s*available|unknown|—|-)$/i.test(raw)) {
+      return { label: "Not Available", available: false, score: 50 };
+    }
+    const upper = raw.toUpperCase().replace(/\s+/g, " ");
+    let score = RATING_SCORE_MAP[upper];
+    if (score === undefined) {
+      const m = upper.match(/\b(AAA|AA\+|AA-|AA|A\+|A-|A|BBB\+|BBB)\b/);
+      score = m ? (RATING_SCORE_MAP[m[1]] || 50) : 50;
+    }
+    return { label: raw, available: true, score };
+  }
+
+  function parsePenaltyPercent(bankObj) {
+    const raw = String((bankObj && bankObj.penalty) || "").trim();
+    if (!raw || /^(n\/a|na|not\s*available|unknown|—|-)$/i.test(raw)) {
+      return { label: "Not Available", available: false, penaltyPct: null, score: 50 };
+    }
+    const lower = raw.toLowerCase();
+    if (/\b0(?:\.0+)?\s*%|\bnil\b|\bzero\b|\bno\s*penalty\b/.test(lower)) {
+      return { label: raw, available: true, penaltyPct: 0, score: 100 };
+    }
+    const m = raw.match(/(\d+(?:\.\d+)?)\s*%/);
+    if (!m) return { label: raw, available: true, penaltyPct: null, score: 55 };
+    const pct = parseFloat(m[1]);
+    const score = Math.max(0, Math.min(100, Math.round(100 - pct * 40)));
+    return { label: raw, available: true, penaltyPct: pct, score };
+  }
+
+  function evaluateBankData(bankObj) {
+    const name = String((bankObj && (bankObj.name || bankObj.bank)) || "").trim();
+    const category = String((bankObj && bankObj.category) || "Commercial Bank");
+    const catLower = category.toLowerCase();
+    const isSfb = catLower.includes("small finance") || name.toLowerCase().includes("small finance");
+    const isPublic = catLower.includes("public sector");
+    const ratingInfo = parseRatingInfo(bankObj);
+    const penaltyInfo = parsePenaltyPercent(bankObj);
+
+    const hasCar = typeof bankObj.car_percent === "number" && !Number.isNaN(bankObj.car_percent);
+    const hasGnpa = typeof bankObj.gnpa_percent === "number" && !Number.isNaN(bankObj.gnpa_percent);
+    const car = hasCar ? bankObj.car_percent : null;
+    const gnpa = hasGnpa ? bankObj.gnpa_percent : null;
+
+    const dicgcRaw = String((bankObj && bankObj.dicgc) || "").trim();
+    const dicgcEligible = dicgcRaw ? !/^no\b/i.test(dicgcRaw) : false;
+    const dicgcLabel = dicgcRaw || "Not Available";
+
+    const missingFields = [];
+    if (!ratingInfo.available) missingFields.push("Credit Rating");
+    if (!hasCar) missingFields.push("CAR %");
+    if (!hasGnpa) missingFields.push("GNPA %");
+    if (!penaltyInfo.available) missingFields.push("Premature Penalty");
+    if (!dicgcRaw) missingFields.push("DICGC Status");
+
+    // Financial strength score strictly derived from real available indicators (never awards artificial bonus for missing data)
+    let strengthParts = [];
+    if (ratingInfo.available) strengthParts.push({ w: 0.45, v: ratingInfo.score });
+    else strengthParts.push({ w: 0.45, v: 45 }); // Conservative neutral-low score when missing
+
+    if (hasCar) {
+      const carScore = Math.max(0, Math.min(100, (car - 8) * 6.5));
+      strengthParts.push({ w: 0.30, v: carScore });
+    } else {
+      strengthParts.push({ w: 0.30, v: 45 });
+    }
+
+    if (hasGnpa) {
+      const gnpaScore = Math.max(0, Math.min(100, 100 - gnpa * 14));
+      strengthParts.push({ w: 0.25, v: gnpaScore });
+    } else {
+      strengthParts.push({ w: 0.25, v: 45 });
+    }
+
+    const strengthScore = Math.round(strengthParts.reduce((s, p) => s + p.w * p.v, 0) * 10) / 10;
+    const isStrongTier = ratingInfo.available && ratingInfo.score >= 76 && (!hasGnpa || gnpa < 4.0) && (!hasCar || car >= 14.0);
+
+    const minBooking = typeof bankObj.min_booking === "number" && bankObj.min_booking > 0 ? bankObj.min_booking : DEFAULT_MIN_BOOKING;
+    const maxBooking = typeof bankObj.max_booking === "number" && bankObj.max_booking > 0 ? bankObj.max_booking : Infinity;
+
+    return {
+      name,
+      category,
+      isSfb,
+      isPublic,
+      isPrivate: !isSfb && !isPublic,
+      ratingInfo,
+      car,
+      gnpa,
+      hasCar,
+      hasGnpa,
+      penaltyInfo,
+      dicgcEligible,
+      dicgcLabel,
+      strengthScore,
+      isStrongTier,
+      missingFields,
+      minBooking,
+      maxBooking,
+      raw: bankObj
+    };
+  }
+
+  function defaultComputeInterest(principal, nominalRate, tenureDays, payoutFreq) {
+    const p = Number(principal) || 0;
+    const r = Number(nominalRate) || 0;
+    const days = Math.max(1, Number(tenureDays) || 365);
+    const years = days / 365;
+    if (p <= 0 || r <= 0) return { interest: 0, maturityValue: p };
+    const f = String(payoutFreq || "End of the tenure").toLowerCase();
+    if (f.includes("monthly")) {
+      const eff = 12 * (Math.pow(1 + r / 4, 1 / 3) - 1);
+      const interest = p * eff * years;
+      return { interest, maturityValue: p + interest };
+    }
+    if (f.includes("quarterly")) {
+      const interest = p * r * years;
+      return { interest, maturityValue: p + interest };
+    }
+    if (f.includes("half")) {
+      const eff = 2 * (Math.pow(1 + r / 4, 2) - 1);
+      const interest = p * eff * years;
+      return { interest, maturityValue: p + interest };
+    }
+    if (f.includes("annual")) {
+      const eff = Math.pow(1 + r / 4, 4) - 1;
+      const interest = p * eff * years;
+      return { interest, maturityValue: p + interest };
+    }
+    const maturityValue = p * Math.pow(1 + r / 4, 4 * years);
+    return { interest: maturityValue - p, maturityValue };
+  }
+
+  function getDicgcRemainingPrincipalAndCap(ev, dicgcCapacityPerBank, existingDepositAmt, cfg, totalInvestment) {
+    const existing = Math.max(0, Number(existingDepositAmt) || 0);
+    const insuredCapTotal = ev.dicgcEligible ? dicgcCapacityPerBank : 0;
+    const insuredRemaining = Math.max(0, insuredCapTotal - existing);
+
+    let tierKey = "weakBank";
+    if (ev.isStrongTier) {
+      tierKey = ev.isPublic ? "strongPublic" : (ev.isSfb ? "strongSfb" : "strongPrivate");
+    }
+    const mult = cfg.capMultipliers[tierKey] || 1.0;
+
+    let maxTotalExposure;
+    if (!cfg.allowUninsuredAboveDicgc) {
+      maxTotalExposure = insuredCapTotal;
+    } else {
+      const multCap = insuredCapTotal > 0 ? insuredCapTotal * mult : Math.max(DICGC_LIMIT_PER_CAPACITY, totalInvestment * 0.2);
+      const shareCap = totalInvestment > insuredCapTotal
+        ? Math.max(insuredCapTotal, Math.round(totalInvestment * cfg.maxSingleBankShareWhenOverDicgc))
+        : insuredCapTotal;
+      maxTotalExposure = ev.isStrongTier ? Math.max(multCap, shareCap) : insuredCapTotal;
+    }
+
+    const availableCap = Math.max(0, Math.min(ev.maxBooking, maxTotalExposure - existing));
+    return { insuredCapTotal, existing, insuredRemaining, maxTotalExposure, availableCap };
+  }
+
+  function allocateForStrategy(strategyKey, params) {
+    const key = normalizeStrategyKey(strategyKey);
+    const cfg = STRATEGY_CONFIGS[key];
+    const totalInvestment = Math.max(0, Math.round(Number(params.totalInvestment) || 0));
+    const tenureDays = Math.max(1, Math.round(Number(params.tenureDays) || 365));
+    const fdType = String(params.fdType || "senior citizen FD");
+    const payoutFreq = String(params.payoutFrequency || "End of the tenure");
+    const holderCapacities = Math.max(1, Math.round(Number(params.holderCapacities) || 1));
+    const dicgcCapacityPerBank = DICGC_LIMIT_PER_CAPACITY * holderCapacities;
+    const existingByBank = (params.existingDepositsByBank && typeof params.existingDepositsByBank === "object")
+      ? params.existingDepositsByBank
+      : {};
+    const bankPool = Array.isArray(params.banks) ? params.banks : [];
+    const getRateFn = typeof params.getRateForBankFn === "function" ? params.getRateForBankFn : null;
+    const computeInterestFn = typeof params.computeInterestFn === "function" ? params.computeInterestFn : defaultComputeInterest;
+    const ownershipInfoAvailable = params.ownershipInfoAvailable !== false;
+
+    const eligible = [];
+    const excluded = [];
+
+    for (const rawBank of bankPool) {
+      if (!rawBank) continue;
+      const ev = evaluateBankData(rawBank);
+      const rate = getRateFn
+        ? Number(getRateFn(rawBank, fdType, tenureDays)) || 0
+        : Number(fdType.toLowerCase().includes("senior") ? rawBank.senior_rate : rawBank.general_rate) || 0;
+
+      if (rate <= 0) {
+        excluded.push({ bank: ev.name, category: ev.category, reason: "No valid FD rate available for selected category/tenure." });
+        continue;
+      }
+
+      const failReasons = [];
+      if (ev.strengthScore < cfg.minStrengthScore) {
+        failReasons.push(`strength score ${ev.strengthScore}/100 below ${cfg.label} floor (${cfg.minStrengthScore})`);
+      }
+      if (ev.ratingInfo.available && ev.ratingInfo.score < cfg.minRatingScore) {
+        failReasons.push(`rating ${ev.ratingInfo.label} below minimum threshold`);
+      }
+      if (ev.hasCar && ev.car < cfg.minCarPercent) {
+        failReasons.push(`CAR ${ev.car.toFixed(1)}% below ${cfg.minCarPercent.toFixed(1)}% floor`);
+      }
+      if (ev.hasGnpa && ev.gnpa > cfg.maxGnpaPercent) {
+        failReasons.push(`GNPA ${ev.gnpa.toFixed(1)}% above ${cfg.maxGnpaPercent.toFixed(1)}% ceiling`);
+      }
+      if (failReasons.length > 0) {
+        excluded.push({ bank: ev.name, category: ev.category, rate, reason: failReasons.join("; ") });
+        continue;
+      }
+
+      const existingAmt = Number(existingByBank[ev.name.toLowerCase()] || existingByBank[ev.name] || 0);
+      const capInfo = getDicgcRemainingPrincipalAndCap(ev, dicgcCapacityPerBank, existingAmt, cfg, totalInvestment);
+      if (capInfo.availableCap < ev.minBooking) {
+        excluded.push({
+          bank: ev.name,
+          category: ev.category,
+          rate,
+          reason: `Insufficient remaining capacity under ${cfg.shortLabel} (available ₹${Math.round(capInfo.availableCap).toLocaleString("en-IN")}; existing ₹${Math.round(existingAmt).toLocaleString("en-IN")})`
+        });
+        continue;
+      }
+
+      eligible.push({ ev, rate, capInfo });
+    }
+
+    // If strict eligibility excluded everything for a huge pool, keep safe fallback using highest-strength banks with explicit warning
+    const poolNotice = [];
+    if (eligible.length === 0 && bankPool.length > 0) {
+      poolNotice.push("No banks met strict eligibility floors for this strategy; relaxed to highest-strength available banks with ₹5L DICGC cap disclosure.");
+      for (const rawBank of bankPool) {
+        const ev = evaluateBankData(rawBank);
+        const rate = getRateFn
+          ? Number(getRateFn(rawBank, fdType, tenureDays)) || 0
+          : Number(rawBank.senior_rate || rawBank.general_rate) || 0;
+        if (rate <= 0) continue;
+        const existingAmt = Number(existingByBank[ev.name.toLowerCase()] || 0);
+        const capInfo = getDicgcRemainingPrincipalAndCap(ev, dicgcCapacityPerBank, existingAmt, STRATEGY_CONFIGS.safe, totalInvestment);
+        eligible.push({ ev, rate, capInfo });
+      }
+    }
+
+    // Normalize FD rates across eligible pool for dynamic scoring
+    const rates = eligible.map(e => e.rate);
+    const minRate = rates.length ? Math.min(...rates) : 0;
+    const maxRate = rates.length ? Math.max(...rates) : 0;
+    const rateSpan = Math.max(0.0025, maxRate - minRate);
+
+    const w = cfg.weights;
+    for (const item of eligible) {
+      const rateScore = Math.max(0, Math.min(100, ((item.rate - minRate) / rateSpan) * 100));
+      const dicgcScore = item.ev.dicgcEligible
+        ? (item.capInfo.insuredRemaining > 0 ? 100 : 40)
+        : 0;
+      const totalScore = (
+        w.financialStrength * item.ev.strengthScore +
+        w.creditRating * item.ev.ratingInfo.score +
+        w.dicgcProtection * dicgcScore +
+        w.fdRate * rateScore +
+        w.penalty * item.ev.penaltyInfo.score
+      );
+      item.rateScore = Math.round(rateScore * 10) / 10;
+      item.dicgcScore = dicgcScore;
+      item.score = Math.max(1, Math.round(totalScore * 10) / 10);
+      item.weightRaw = Math.pow(item.score / 100, cfg.scoreExponent);
+    }
+
+    // Sort descending by composite strategy score
+    eligible.sort((a, b) => b.score - a.score || b.rate - a.rate);
+
+    // Determine target number of banks dynamically (avoid micro-splits while ensuring strong diversification)
+    const minBanksForSafety = Math.min(eligible.length, totalInvestment > dicgcCapacityPerBank ? Math.ceil(totalInvestment / dicgcCapacityPerBank) : Math.min(3, eligible.length));
+    const maxActiveBanks = Math.min(eligible.length, Math.max(minBanksForSafety, key === "safe" ? 8 : (key === "balanced" ? 6 : 5)));
+    const selectedPool = eligible.slice(0, maxActiveBanks);
+
+    // Iterative water-filling proportional allocation respecting exact caps
+    const allocMap = new Map();
+    selectedPool.forEach(item => allocMap.set(item.ev.name, 0));
+
+    let remaining = totalInvestment;
+    let active = selectedPool.slice();
+    let guard = 0;
+
+    while (remaining > 0.5 && active.length > 0 && guard < 40) {
+      guard++;
+      const totalW = active.reduce((s, it) => s + it.weightRaw, 0) || active.length;
+      let cappedAny = false;
+      const nextActive = [];
+
+      for (const it of active) {
+        const cur = allocMap.get(it.ev.name) || 0;
+        const room = Math.max(0, it.capInfo.availableCap - cur);
+        if (room <= 0.5) continue;
+        const share = remaining * (totalW > 0 ? it.weightRaw / totalW : 1 / active.length);
+        if (share >= room) {
+          allocMap.set(it.ev.name, cur + room);
+          remaining -= room;
+          cappedAny = true;
+        } else {
+          nextActive.push(it);
+        }
+      }
+
+      if (!cappedAny) {
+        for (const it of nextActive) {
+          const cur = allocMap.get(it.ev.name) || 0;
+          const share = remaining * (totalW > 0 ? it.weightRaw / totalW : 1 / nextActive.length);
+          allocMap.set(it.ev.name, cur + share);
+        }
+        remaining = 0;
+        break;
+      }
+      active = nextActive;
+    }
+
+    // If selectedPool couldn't absorb everything under caps, expand to remaining eligible banks in score order
+    if (remaining > 0.5 && eligible.length > selectedPool.length) {
+      for (const it of eligible.slice(selectedPool.length)) {
+        if (remaining <= 0.5) break;
+        const cur = allocMap.get(it.ev.name) || 0;
+        const room = Math.max(0, it.capInfo.availableCap - cur);
+        if (room <= 0.5) continue;
+        const take = Math.min(remaining, room);
+        allocMap.set(it.ev.name, cur + take);
+        remaining -= take;
+        selectedPool.push(it);
+      }
+    }
+
+    // Final residual (only occurs if total eligible capacity across ALL selected banks < totalInvestment)
+    let exceededAllCaps = false;
+    if (remaining > 0.5 && selectedPool.length > 0) {
+      exceededAllCaps = true;
+      // Distribute overflow proportionally among strongest banks (explicitly flagged uninsured)
+      const fallbackTargets = selectedPool.slice().sort((a, b) => b.ev.strengthScore - a.ev.strengthScore);
+      const best = fallbackTargets[0];
+      allocMap.set(best.ev.name, (allocMap.get(best.ev.name) || 0) + remaining);
+      poolNotice.push(`Total investment exceeds combined ₹5L-scaled caps of the selected banks; ₹${Math.round(remaining).toLocaleString("en-IN")} overflow placed in strongest eligible bank (${best.ev.name}) and clearly marked uninsured.`);
+      remaining = 0;
+    }
+
+    // Integer rupee rounding with exact residual adjustment so sum === totalInvestment exactly
+    const allocations = [];
+    for (const it of selectedPool) {
+      const rawAmt = allocMap.get(it.ev.name) || 0;
+      const amt = Math.round(rawAmt);
+      if (amt <= 0) continue;
+      allocations.push({ item: it, amount: amt });
+    }
+    const sumRounded = allocations.reduce((s, a) => s + a.amount, 0);
+    const diff = totalInvestment - sumRounded;
+    if (diff !== 0 && allocations.length > 0) {
+      allocations[0].amount = Math.max(0, allocations[0].amount + diff);
+    }
+
+    // Compute exact interest, maturity, DICGC insured/uninsured (principal + interest), and explanations
+    let totalInterest = 0;
+    let totalMaturityValue = 0;
+    let totalInsured = 0;
+    let totalUninsured = 0;
+    let hhi = 0;
+    let weightedRateSum = 0;
+    let weightedRiskSum = 0;
+
+    const rows = allocations.map(({ item, amount }) => {
+      const { ev, rate, capInfo, score } = item;
+      const { interest, maturityValue } = computeInterestFn(amount, rate, tenureDays, payoutFreq);
+      const roundedInterest = Math.round(interest);
+      const roundedMaturity = amount + roundedInterest;
+      const sharePct = totalInvestment > 0 ? (amount / totalInvestment) * 100 : 0;
+
+      // DICGC covers eligible principal + accrued interest up to ₹5L per capacity per insured bank
+      const totalBankExposureWithInterest = capInfo.existing + amount + roundedInterest;
+      const insuredTotal = ev.dicgcEligible ? Math.min(capInfo.insuredCapTotal, amount + roundedInterest, Math.max(0, capInfo.insuredCapTotal - capInfo.existing)) : 0;
+      const uninsuredTotal = Math.max(0, (amount + roundedInterest) - insuredTotal);
+      const insuredPrincipalOnly = ev.dicgcEligible ? Math.min(amount, Math.max(0, capInfo.insuredCapTotal - capInfo.existing)) : 0;
+      const remainingCapAfter = ev.dicgcEligible ? Math.max(0, capInfo.insuredCapTotal - totalBankExposureWithInterest) : 0;
+      const utilizationPct = capInfo.insuredCapTotal > 0 ? Math.min(100, (Math.min(capInfo.insuredCapTotal, totalBankExposureWithInterest) / capInfo.insuredCapTotal) * 100) : 0;
+
+      totalInterest += roundedInterest;
+      totalMaturityValue += roundedMaturity;
+      totalInsured += insuredTotal;
+      totalUninsured += uninsuredTotal;
+      hhi += Math.pow(sharePct / 100, 2);
+      weightedRateSum += rate * amount;
+      // Risk score 0 (safest) .. 100 (highest risk)
+      const bankRisk = Math.max(0, Math.min(100, (100 - ev.strengthScore) * 0.65 + (uninsuredTotal > 0 ? 30 : 0) + (ev.isSfb ? 15 : (ev.isPrivate ? 5 : 0))));
+      weightedRiskSum += bankRisk * amount;
+
+      const missingNote = ev.missingFields.length > 0
+        ? `Missing data: ${ev.missingFields.join(", ")} (marked Not Available; no favorable assumption applied).`
+        : "All key rating, CAR, GNPA, penalty, and DICGC fields available.";
+
+      const dicgcNote = !ev.dicgcEligible
+        ? "DICGC eligibility not confirmed — entire exposure treated conservatively."
+        : (uninsuredTotal > 0
+          ? `₹${insuredTotal.toLocaleString("en-IN")} insured within ₹${capInfo.insuredCapTotal.toLocaleString("en-IN")} DICGC limit; ₹${uninsuredTotal.toLocaleString("en-IN")} uninsured (principal + expected interest).`
+          : `100% insured within ₹${capInfo.insuredCapTotal.toLocaleString("en-IN")} DICGC limit (remaining capacity ₹${remainingCapAfter.toLocaleString("en-IN")}).`);
+
+      const explanation = [
+        `Selected with strategy score ${score}/100 under ${cfg.label}.`,
+        `Rating: ${ev.ratingInfo.label}; CAR: ${ev.hasCar ? ev.car.toFixed(1) + "%" : "Not Available"}; GNPA: ${ev.hasGnpa ? ev.gnpa.toFixed(1) + "%" : "Not Available"}; Penalty: ${ev.penaltyInfo.label}.`,
+        `FD Rate: ${(rate * 100).toFixed(2)}% p.a. (${tenureDays} days, ${payoutFreq}) yielding ~₹${roundedInterest.toLocaleString("en-IN")} interest (maturity ~₹${roundedMaturity.toLocaleString("en-IN")}).`,
+        `Allocated ₹${amount.toLocaleString("en-IN")} (${sharePct.toFixed(1)}% of investment) proportionally by suitability score within exposure limit.`,
+        dicgcNote,
+        missingNote
+      ].join(" ");
+
+      return {
+        bank: ev.name,
+        category: ev.category,
+        amount,
+        sharePct: Math.round(sharePct * 10) / 10,
+        rate,
+        expectedInterest: roundedInterest,
+        maturityValue: roundedMaturity,
+        insuredAmount: Math.round(insuredTotal),
+        insuredPrincipalOnly: Math.round(insuredPrincipalOnly),
+        uninsuredAmount: Math.round(uninsuredTotal),
+        existingDeposit: Math.round(capInfo.existing),
+        remainingDicgcCapacity: Math.round(remainingCapAfter),
+        insuranceUtilizationPct: Math.round(utilizationPct * 10) / 10,
+        score,
+        rating: ev.ratingInfo.label,
+        carPercent: ev.hasCar ? ev.car : null,
+        gnpaPercent: ev.hasGnpa ? ev.gnpa : null,
+        penalty: ev.penaltyInfo.label,
+        dicgcStatus: ev.dicgcLabel,
+        missingFields: ev.missingFields,
+        explanation
+      };
+    });
+
+    const diversificationScore = rows.length > 0 ? Math.round((1 - hhi) * 100) : 0;
+    const weightedAvgRate = totalInvestment > 0 ? (weightedRateSum / totalInvestment) : 0;
+    const riskScore = totalInvestment > 0 ? Math.round(weightedRiskSum / totalInvestment) : 0;
+    const riskLabel = riskScore <= 22 ? "Low" : (riskScore <= 40 ? "Moderate" : "Elevated");
+
+    return {
+      strategyKey: key,
+      config: cfg,
+      totalInvestment,
+      totalAllocated: rows.reduce((s, r) => s + r.amount, 0),
+      totalInterest: Math.round(totalInterest),
+      totalMaturityValue: Math.round(totalMaturityValue),
+      totalInsured: Math.round(totalInsured),
+      totalUninsured: Math.round(totalUninsured),
+      bankCount: rows.length,
+      weightedAvgRate,
+      diversificationScore,
+      riskScore,
+      riskLabel,
+      holderCapacities,
+      dicgcCapacityPerBank,
+      ownershipInfoAvailable,
+      exceededAllCaps,
+      poolNotice,
+      rows,
+      excludedBanks: excluded,
+      assumptions: [
+        "All internal algorithm scores (0–100) are suitability metrics, NOT official bank credit ratings or independent financial advice.",
+        "Calculated expected interest and maturity values are estimates using quarterly compounding / selected payout frequency; confirm exact terms on the bank's booking page.",
+        `DICGC insurance limit applied at ₹5,00,000 per depositor capacity per insured bank (${holderCapacities} capacity = ₹${dicgcCapacityPerBank.toLocaleString("en-IN")} per bank), aggregating deposits across branches and including expected interest.`,
+        ownershipInfoAvailable
+          ? "Existing deposits entered in your portfolio were aggregated when checking bank-level DICGC headroom."
+          : "Existing deposit or ownership details were incomplete — insurance coverage calculation may be incomplete.",
+        "Missing bank indicators (rating, CAR %, GNPA %, penalty) are marked 'Not Available' with no favorable assumptions."
+      ]
+    };
+  }
+
+  function compareAllThreeStrategies(params) {
+    return {
+      safe: allocateForStrategy("safe", params),
+      balanced: allocateForStrategy("balanced", params),
+      high_risk: allocateForStrategy("high_risk", params),
+      inputs: {
+        totalInvestment: Math.max(0, Math.round(Number(params.totalInvestment) || 0)),
+        tenureDays: Math.max(1, Math.round(Number(params.tenureDays) || 365)),
+        fdType: String(params.fdType || "senior citizen FD"),
+        payoutFrequency: String(params.payoutFrequency || "End of the tenure"),
+        bankPoolCount: Array.isArray(params.banks) ? params.banks.length : 0
+      }
+    };
+  }
+
+  return {
+    DICGC_LIMIT_PER_CAPACITY,
+    STRATEGY_CONFIGS,
+    normalizeStrategyKey,
+    evaluateBankData,
+    allocateForStrategy,
+    compareAllThreeStrategies
+  };
+});
