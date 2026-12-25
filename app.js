@@ -9736,25 +9736,34 @@ function initAuthSystem() {
   });
 
   const btnModalTheme = document.getElementById("btnAuthModalThemeToggle");
+  const btnAppTheme = document.getElementById("btnAppThemeToggle");
   const authModalEl = document.getElementById("authLoginModal");
-  const applyModalLoginTheme = (theme) => {
+  window.applyAppTheme = (theme) => {
     const isDark = theme === "dark";
+    document.documentElement.classList.toggle("dark-mode", isDark);
+    document.body.classList.toggle("dark-mode", isDark);
     if (authModalEl) authModalEl.classList.toggle("is-dark-mode", isDark);
-    if (btnModalTheme) {
-      btnModalTheme.textContent = isDark ? "☀️ Light Mode" : "🌙 Dark Mode";
-      btnModalTheme.setAttribute("aria-pressed", isDark ? "true" : "false");
-    }
+    [btnModalTheme, btnAppTheme].forEach(btn => {
+      if (!btn) return;
+      btn.textContent = isDark ? "☀️ Light Mode" : "🌙 Dark Mode";
+      btn.setAttribute("aria-pressed", isDark ? "true" : "false");
+    });
+  };
+  const toggleGlobalAppTheme = () => {
+    const next = document.documentElement.classList.contains("dark-mode") ? "light" : "dark";
+    try { localStorage.setItem("fd_opt_theme_v1", next); } catch (_) {}
+    window.applyAppTheme(next);
   };
   try {
-    applyModalLoginTheme(localStorage.getItem("fd_opt_theme_v1") === "dark" ? "dark" : "light");
+    window.applyAppTheme(localStorage.getItem("fd_opt_theme_v1") === "dark" ? "dark" : "light");
   } catch (_) {}
-  if (btnModalTheme) {
-    btnModalTheme.addEventListener("click", () => {
-      const next = authModalEl && authModalEl.classList.contains("is-dark-mode") ? "light" : "dark";
-      try { localStorage.setItem("fd_opt_theme_v1", next); } catch (_) {}
-      applyModalLoginTheme(next);
-    });
-  }
+  if (btnModalTheme) btnModalTheme.addEventListener("click", toggleGlobalAppTheme);
+  if (btnAppTheme) btnAppTheme.addEventListener("click", toggleGlobalAppTheme);
+  window.addEventListener("storage", (e) => {
+    if (e.key === "fd_opt_theme_v1") {
+      window.applyAppTheme(e.newValue === "dark" ? "dark" : "light");
+    }
+  });
 
   const tabLocalIn = document.getElementById("tabLocalSignIn");
   const tabLocalUp = document.getElementById("tabLocalSignUp");

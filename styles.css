@@ -5220,6 +5220,331 @@ td.just-col-outcome .rep-cell-navy-bold {
   color: #93C5FD;
 }
 
+/* ==========================================================================
+   FULL-APP DARK MODE (Synced with Login Screen via fd_opt_theme_v1)
+   ========================================================================== */
+html.dark-mode,
+body.dark-mode {
+  --m3-surface: #0B1120;
+  --m3-surface-container-lowest: #111827;
+  --m3-surface-container-low: #172033;
+  --m3-surface-container: #1E293B;
+  --m3-surface-container-high: #263349;
+  --m3-on-surface: #F1F5F9;
+  --m3-on-surface-variant: #CBD5E1;
+  --m3-outline: #64748B;
+  --m3-outline-variant: #334155;
+  --text-dark: #F1F5F9;
+  --text-muted: #CBD5E1;
+  --border-color: #334155;
+  color-scheme: dark;
+  background-color: #0B1120 !important;
+  color: #F1F5F9 !important;
+}
+
+html.dark-mode body.dark-mode,
+body.dark-mode .app-container {
+  background-color: #0B1120;
+  color: #F1F5F9;
+}
+
+body.dark-mode .header-hero {
+  background: linear-gradient(135deg, #091326 0%, #102447 55%, #064E4A 100%) !important;
+  border: 1px solid #1E3A5F;
+}
+
+body.dark-mode .simple-intro-banner {
+  background: rgba(15, 23, 42, 0.72) !important;
+  border-color: rgba(148, 163, 184, 0.35) !important;
+}
+
+body.dark-mode .card,
+body.dark-mode .m3-card,
+body.dark-mode .kpi-card,
+body.dark-mode .modal-content,
+body.dark-mode .m3-report-bottom-bar,
+body.dark-mode .m3-slim-accordion,
+body.dark-mode .m3-slim-toggle,
+body.dark-mode .attached-card {
+  background: #111827 !important;
+  border-color: #334155 !important;
+  color: #F1F5F9 !important;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45) !important;
+}
+
+body.dark-mode .card-title,
+body.dark-mode .bank-selection-title,
+body.dark-mode .m3-radio-title,
+body.dark-mode .m3-report-bottom-title,
+body.dark-mode .admin-section-title,
+body.dark-mode .strat-report-heading,
+body.dark-mode .kpi-num,
+body.dark-mode .kpi-title {
+  color: #F8FAFC !important;
+}
+
+body.dark-mode .card-subtitle,
+body.dark-mode .bank-selection-sub,
+body.dark-mode .m3-radio-desc,
+body.dark-mode .m3-report-bottom-sub,
+body.dark-mode .kpi-desc,
+body.dark-mode .upload-status-line,
+body.dark-mode .manual-toolbar-note,
+body.dark-mode .rep-cell-muted,
+body.dark-mode .strat-report-sub {
+  color: #94A3B8 !important;
+}
+
+body.dark-mode .form-label,
+body.dark-mode .auth-label,
+body.dark-mode .selected-banks-label,
+body.dark-mode .stat-label {
+  color: #E2E8F0 !important;
+}
+
+body.dark-mode .form-select,
+body.dark-mode .form-input,
+body.dark-mode .data-table-input,
+body.dark-mode .form-select-table,
+body.dark-mode .row-bank-trigger,
+body.dark-mode .auth-input,
+body.dark-mode .bank-search-input,
+body.dark-mode .br-search-input {
+  background: #0F172A !important;
+  border-color: #475569 !important;
+  color: #F8FAFC !important;
+}
+
+body.dark-mode .form-select option,
+body.dark-mode .form-select-table option,
+body.dark-mode .auth-input option {
+  background: #0F172A;
+  color: #F8FAFC;
+}
+
+body.dark-mode .m3-radio-card {
+  background: #172033 !important;
+  border-color: #334155 !important;
+  color: #F1F5F9 !important;
+}
+
+body.dark-mode .m3-radio-card.active {
+  background: #1E3A5F !important;
+  border-color: #60A5FA !important;
+}
+
+body.dark-mode .compact-upload-bar {
+  background: #172033 !important;
+  border-color: #475569 !important;
+  color: #E2E8F0 !important;
+}
+
+body.dark-mode .manual-toolbar,
+body.dark-mode .stat-item,
+body.dark-mode .bank-selection-section,
+body.dark-mode .selected-banks-box,
+body.dark-mode .strategy-slider-box,
+body.dark-mode .admin-create-box,
+body.dark-mode .admin-users-box,
+body.dark-mode .strat-transparency,
+body.dark-mode .strat-explain-card {
+  background: #172033 !important;
+  border-color: #334155 !important;
+  color: #E2E8F0 !important;
+}
+
+body.dark-mode .strategy-slider-label {
+  background: #0F172A !important;
+  border-color: #334155 !important;
+}
+
+body.dark-mode .strategy-slider-label .strat-lbl-main {
+  color: #E2E8F0 !important;
+}
+
+body.dark-mode .strategy-slider-label .strat-lbl-sub {
+  color: #94A3B8 !important;
+}
+
+body.dark-mode .strategy-slider-label.is-active[data-strategy="safe"] {
+  background: #064E3B !important;
+  border-color: #34D399 !important;
+}
+body.dark-mode .strategy-slider-label.is-active[data-strategy="safe"] .strat-lbl-main {
+  color: #A7F3D0 !important;
+}
+
+body.dark-mode .strategy-slider-label.is-active[data-strategy="balanced"] {
+  background: #1E3A8A !important;
+  border-color: #60A5FA !important;
+}
+body.dark-mode .strategy-slider-label.is-active[data-strategy="balanced"] .strat-lbl-main {
+  color: #BFDBFE !important;
+}
+
+body.dark-mode .strategy-slider-label.is-active[data-strategy="high_risk"] {
+  background: #78350F !important;
+  border-color: #FBBF24 !important;
+}
+body.dark-mode .strategy-slider-label.is-active[data-strategy="high_risk"] .strat-lbl-main {
+  color: #FDE68A !important;
+}
+
+body.dark-mode .strategy-active-card.is-safe {
+  background: #063A2E !important;
+  border-color: #10B981 !important;
+  color: #D1FAE5 !important;
+}
+
+body.dark-mode .strategy-active-card.is-balanced {
+  background: #172554 !important;
+  border-color: #3B82F6 !important;
+  color: #DBEAFE !important;
+}
+
+body.dark-mode .strategy-active-card.is-high_risk {
+  background: #451A03 !important;
+  border-color: #F59E0B !important;
+  color: #FEF3C7 !important;
+}
+
+body.dark-mode .strategy-weight-pill {
+  background: rgba(15, 23, 42, 0.85) !important;
+  border-color: rgba(148, 163, 184, 0.35) !important;
+  color: #F8FAFC !important;
+}
+
+body.dark-mode .selected-banks-list,
+body.dark-mode .bank-rates-scroll,
+body.dark-mode .modal-body {
+  background: #0F172A !important;
+  border-color: #334155 !important;
+  color: #F1F5F9 !important;
+}
+
+body.dark-mode .bank-check-item {
+  border-color: #1E293B !important;
+  color: #E2E8F0 !important;
+}
+
+body.dark-mode .bank-check-item:hover {
+  background: #1E293B !important;
+}
+
+body.dark-mode .data-table td,
+body.dark-mode .data-table td.td-current-fd,
+body.dark-mode .data-table td.td-new-fd {
+  background: #0F172A !important;
+  border-color: #334155 !important;
+  color: #F1F5F9 !important;
+}
+
+body.dark-mode .manual-date-picker-wrap {
+  background: #1E293B !important;
+  border-color: #475569 !important;
+}
+
+body.dark-mode .indian-currency-subtext {
+  color: #38BDF8 !important;
+}
+
+body.dark-mode .btn-outline {
+  background: #1E293B !important;
+  border-color: #475569 !important;
+  color: #F1F5F9 !important;
+}
+
+body.dark-mode .btn-outline:hover {
+  background: #334155 !important;
+}
+
+body.dark-mode .report-preview-frame,
+body.dark-mode .report-paper,
+body.dark-mode .report-page,
+body.dark-mode .strat-report-section {
+  background: #111827 !important;
+  border-color: #334155 !important;
+  color: #F1F5F9 !important;
+}
+
+body.dark-mode .report-page td,
+body.dark-mode .strat-comp-table td {
+  background: #0F172A !important;
+  border-color: #334155 !important;
+  color: #E2E8F0 !important;
+}
+
+body.dark-mode .report-page th,
+body.dark-mode .strat-comp-table th {
+  background: #1E293B !important;
+  border-color: #334155 !important;
+  color: #F8FAFC !important;
+}
+
+body.dark-mode .strat-comp-table th.is-active-col,
+body.dark-mode .strat-comp-table td.is-active-col {
+  background: #172554 !important;
+}
+
+body.dark-mode .admin-history-row td,
+body.dark-mode .admin-history-subtable td {
+  background: #0F172A !important;
+  border-color: #334155 !important;
+  color: #E2E8F0 !important;
+}
+
+body.dark-mode .admin-history-summary,
+body.dark-mode .strat-transparency summary {
+  color: #F8FAFC !important;
+}
+
+body.dark-mode .admin-history-subtable th {
+  background: #1E293B !important;
+  border-color: #334155 !important;
+  color: #93C5FD !important;
+}
+
+body.dark-mode .btn-admin-expand {
+  background: #1E293B !important;
+  border-color: #475569 !important;
+  color: #F8FAFC !important;
+}
+
+body.dark-mode .btn-admin-mini {
+  background: #1E293B !important;
+  border-color: #475569 !important;
+  color: #F1F5F9 !important;
+}
+
+body.dark-mode .br-slabs-panel,
+body.dark-mode .br-slabs-table td {
+  background: #0F172A !important;
+  border-color: #334155 !important;
+  color: #E2E8F0 !important;
+}
+
+body.dark-mode .br-slabs-table th {
+  background: #1E293B !important;
+  color: #93C5FD !important;
+}
+
+@media print {
+  html.dark-mode,
+  body.dark-mode,
+  body.dark-mode .report-paper,
+  body.dark-mode .report-page,
+  body.dark-mode .report-page td,
+  body.dark-mode .report-page th,
+  body.dark-mode .strat-report-section,
+  body.dark-mode .strat-comp-table td,
+  body.dark-mode .strat-comp-table th {
+    background: #FFFFFF !important;
+    color: #000000 !important;
+    border-color: #CBD5E1 !important;
+    box-shadow: none !important;
+  }
+}
+
 .btn-admin-mini {
   padding: 3px 8px;
   font-size: 11px;

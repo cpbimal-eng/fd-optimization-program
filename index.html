@@ -6,7 +6,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
-  <meta name="app-build" content="202612252023">
+  <meta name="app-build" content="202612252026">
   <title>FD Optimization Program - RBI &amp; DICGC Compliant</title>
   <script>
     (function () {
@@ -29,6 +29,11 @@
             if (k && !keepKeys[k]) toRemove.push(k);
           }
           toRemove.forEach(function (k) { localStorage.removeItem(k); });
+        } catch (_) {}
+        try {
+          if (localStorage.getItem("fd_opt_theme_v1") === "dark") {
+            document.documentElement.classList.add("dark-mode");
+          }
         } catch (_) {}
         if (location.protocol === "http:" || location.protocol === "https:") {
           var localBuild = (document.querySelector('meta[name="app-build"]') || {}).content || "";
@@ -54,7 +59,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261225-78">
+  <link rel="stylesheet" href="styles.css?v=20261225-79">
   <!-- Self-hosted ExcelJS, SheetJS & JSZip so template downloads never fail on external CDN timeouts -->
   <script src="vendor/exceljs.min.js?v=4.4.0-2"></script>
   <script src="vendor/xlsx.bundle.js?v=1.2.0-2"></script>
@@ -102,6 +107,7 @@
         <button type="button" class="badge-tag badge-action" id="btnOpenChangePassword" style="display: none;">🔑 Password</button>
         <button type="button" class="badge-tag badge-danger" id="btnAuthLogout" style="display: none;">🚪 Logout</button>
         <button type="button" class="badge-tag badge-rates" id="btnViewBankRates" data-i18n="btnViewBankRates">📊 Latest Bank Rates</button>
+        <button type="button" class="badge-tag badge-action" id="btnAppThemeToggle" aria-label="Toggle dark or light mode">🌙 Dark Mode</button>
         <button type="button" class="badge-tag badge-action" id="btnOpenDisclaimer" data-i18n="btnDisclaimer">⚖️ Disclaimer</button>
         <button type="button" class="badge-tag badge-danger" id="btnWipeSession" data-i18n="btnReset">🔒 Reset</button>
       </div>
@@ -857,7 +863,7 @@
 <script src="banks_data.js?v=202612251330"></script>
 <script src="tenure_slab_utils.js?v=20261225-70"></script>
 <script src="allocation_engine.js?v=20261225-02"></script>
-<script src="app.js?v=20261225-102"></script>
+<script src="app.js?v=20261225-103"></script>
 
 </body>
 </html>
