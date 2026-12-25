@@ -6146,15 +6146,49 @@ function getFirstManualRowError(idx) {
   return null;
 }
 
+window.scrollAndFocusHolderAccount = function(tr) {
+  if (!tr) return;
+  const holderInput = tr.querySelector('input[data-field="holder_0"], input[data-holder-idx="0"]');
+  if (!holderInput) return;
+  const holderTd = holderInput.closest("td") || holderInput;
+  const scrollWrap = tr.closest(".table-responsive");
+  if (scrollWrap && scrollWrap.scrollWidth > scrollWrap.clientWidth) {
+    const wrapRect = scrollWrap.getBoundingClientRect();
+    const cellRect = holderTd.getBoundingClientRect();
+    const targetLeft = scrollWrap.scrollLeft + (cellRect.left - wrapRect.left) - 16;
+    scrollWrap.scrollTo({ left: Math.max(0, targetLeft), behavior: "smooth" });
+  } else if (typeof holderTd.scrollIntoView === "function") {
+    holderTd.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
+  }
+  setTimeout(() => {
+    try {
+      holderInput.focus({ preventScroll: true });
+    } catch (_) {
+      holderInput.focus();
+    }
+  }, 60);
+};
+
 window.handleManualCellKeydown = function(ev, idx, fieldKey, el) {
   if (!ev) return;
   if (ev.key === "Enter" && (fieldKey === "startDate" || fieldKey === "maturityDate")) {
     window.handleMaskedDateBlur(idx, fieldKey, el);
+    const tr = el ? el.closest("tr") : null;
+    const item = state.portfolio[idx];
+    if (fieldKey === "startDate" && item && item.startDate && el && !el.classList.contains("input-date-error")) {
+      const matInput = tr ? tr.querySelector('input[data-field="maturityDate"]') : null;
+      if (matInput) matInput.focus();
+    } else if (fieldKey === "maturityDate" && item && item.maturityDate && el && !el.classList.contains("input-date-error")) {
+      window.scrollAndFocusHolderAccount(tr);
+    }
     return;
   }
   if (ev.key !== "Tab" || ev.shiftKey) return;
   const item = state.portfolio[idx];
   if (!item) return;
+  if (fieldKey === "startDate" || fieldKey === "maturityDate") {
+    window.handleMaskedDateBlur(idx, fieldKey, el);
+  }
   const msg = validateManualFieldValue(idx, fieldKey, el.value, item);
   if (msg) {
     ev.preventDefault();
@@ -6162,6 +6196,10 @@ window.handleManualCellKeydown = function(ev, idx, fieldKey, el) {
     return;
   }
   clearManualTabError(el);
+  if (fieldKey === "maturityDate") {
+    ev.preventDefault();
+    window.scrollAndFocusHolderAccount(el ? el.closest("tr") : null);
+  }
 };
 
 function getRowAllHoldersValid(holders) {
@@ -6563,6 +6601,13 @@ window.handleNativeDatePick = function(idx, field, pickerEl) {
   if (slot) slot.innerHTML = errHtml;
   updatePortfolioStats();
   validateAllRequired();
+  if (field === "startDate" && iso && !hasErr) {
+    const tr = pickerEl.closest("tr");
+    const matInput = tr ? tr.querySelector('input[data-field="maturityDate"]') : null;
+    if (matInput) matInput.focus();
+  } else if (field === "maturityDate" && iso && !hasErr) {
+    window.scrollAndFocusHolderAccount(pickerEl.closest("tr"));
+  }
 };
 
 window.handleMaskedDateInput = function(idx, field, el, ev) {
@@ -6629,11 +6674,22 @@ window.handleMaskedDateInput = function(idx, field, el, ev) {
     }
     if (field === "maturityDate" && iso) {
       item.maturityStatus = iso <= todayIso ? "Matured" : "On Going";
-      if (iso <= todayIso) {
+      const mismatch = Boolean(item.startDate && new Date(iso) <= new Date(item.startDate));
+      const matured = iso <= todayIso;
+      if (matured) {
         showShareConfirmModal(
           "⚠️ FD Already Matured",
           "FD is already matured. Only for running FDs this program can be used — please enter a Maturity Date after today's date."
         );
+      }
+      if (!matured && !mismatch) {
+        el.classList.remove("input-date-error");
+        const slot = td ? td.querySelector(".date-err-slot") : null;
+        if (slot) slot.innerHTML = "";
+        updatePortfolioStats();
+        validateAllRequired();
+        window.scrollAndFocusHolderAccount(tr);
+        return;
       }
     }
     updatePortfolioStats();
