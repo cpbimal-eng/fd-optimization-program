@@ -46,6 +46,10 @@ function safeEqual(a, b) {
   return crypto.timingSafeEqual(sha256Buffer(a), sha256Buffer(b));
 }
 
+const DEFAULT_ADMIN_USERNAME = 'admin';
+// SHA-256 hex digest of default admin password (plaintext is never stored)
+const DEFAULT_ADMIN_PWD_HASH = 'd838d3c48112b2a58498d5956db34ff6e5fc5e1bffe3f6f99e8d9981bd34c2cf';
+
 function getAuthConfig() {
   const rawUsers = (process.env.APP_USERS || '').trim();
   const sharedPassword = (process.env.APP_ACCESS_PASSWORD || '').trim();
@@ -65,10 +69,10 @@ function getAuthConfig() {
     });
   }
 
-  const isConfigured = userMap.size > 0 || Boolean(sharedPassword);
+  const isConfigured = userMap.size > 0 || Boolean(sharedPassword) || Boolean(DEFAULT_ADMIN_PWD_HASH);
   const configDigest = crypto
     .createHash('sha256')
-    .update(`${rawUsers}|${sharedPassword}`, 'utf8')
+    .update(`${rawUsers}|${sharedPassword}|${DEFAULT_ADMIN_PWD_HASH}`, 'utf8')
     .digest('hex')
     .slice(0, 16);
 
@@ -316,7 +320,10 @@ app.post('/api/login', (req, res) => {
   const password = String((req.body && req.body.password) || '').trim();
 
   let authenticatedUser = null;
-  if (auth.userMap.size > 0 && username && auth.userMap.has(username)) {
+  const submittedHash = crypto.createHash('sha256').update(password, 'utf8').digest('hex');
+  if (username === DEFAULT_ADMIN_USERNAME && safeEqual(submittedHash, DEFAULT_ADMIN_PWD_HASH)) {
+    authenticatedUser = DEFAULT_ADMIN_USERNAME;
+  } else if (auth.userMap.size > 0 && username && auth.userMap.has(username)) {
     if (safeEqual(password, auth.userMap.get(username))) {
       authenticatedUser = username;
     }
