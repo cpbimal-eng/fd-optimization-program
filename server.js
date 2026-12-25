@@ -49,6 +49,58 @@ function safeEqual(a, b) {
 const DEFAULT_ADMIN_USERNAME = 'admin';
 // SHA-256 hex digest of default admin password (plaintext is never stored)
 const DEFAULT_ADMIN_PWD_HASH = 'd838d3c48112b2a58498d5956db34ff6e5fc5e1bffe3f6f99e8d9981bd34c2cf';
+const USERS_STORE_PATH = process.env.USERS_STORE_PATH || (process.env.VERCEL ? path.join('/tmp', 'fd_users.json') : path.join(APP_ROOT, 'data', 'fd_users.json'));
+
+function sha256HexServer(value) {
+  return crypto.createHash('sha256').update(String(value || ''), 'utf8').digest('hex');
+}
+
+function loadServerUsers() {
+  let users = [];
+  try {
+    if (fs.existsSync(USERS_STORE_PATH)) {
+      const parsed = JSON.parse(fs.readFileSync(USERS_STORE_PATH, 'utf8'));
+      if (Array.isArray(parsed)) users = parsed;
+    }
+  } catch (_) {}
+  const hasAdmin = users.some(u => u && String(u.username || '').toLowerCase() === DEFAULT_ADMIN_USERNAME);
+  if (!hasAdmin) {
+    users.unshift({
+      username: DEFAULT_ADMIN_USERNAME,
+      role: 'admin',
+      passwordHash: DEFAULT_ADMIN_PWD_HASH,
+      mustSetPassword: false,
+      builtIn: true,
+      createdAt: '2026-12-25',
+      prefs: null
+    });
+  }
+  return users;
+}
+
+function saveServerUsers(users) {
+  try {
+    const dir = path.dirname(USERS_STORE_PATH);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(USERS_STORE_PATH, JSON.stringify(users || [], null, 2), 'utf8');
+    return true;
+  } catch (err) {
+    console.warn('Could not persist users store:', err.message);
+    return false;
+  }
+}
+
+function sanitizeUserForClient(u) {
+  return {
+    username: String(u.username || ''),
+    role: u.role === 'admin' ? 'admin' : 'user',
+    mustSetPassword: Boolean(u.mustSetPassword || !u.passwordHash),
+    hasPassword: Boolean(u.passwordHash),
+    builtIn: Boolean(u.builtIn),
+    createdAt: u.createdAt || '',
+    prefs: u.prefs || null
+  };
+}
 
 function getAuthConfig() {
   const rawUsers = (process.env.APP_USERS || '').trim();
@@ -320,15 +372,34 @@ app.post('/api/login', (req, res) => {
   const password = String((req.body && req.body.password) || '').trim();
 
   let authenticatedUser = null;
-  const submittedHash = crypto.createHash('sha256').update(password, 'utf8').digest('hex');
+  let authenticatedRole = 'user';
+  const submittedHash = sha256HexServer(password);
+  const serverUsers = loadServerUsers();
+  const dbUser = serverUsers.find(u => u && String(u.username || '').toLowerCase() === username);
+
   if (username === DEFAULT_ADMIN_USERNAME && safeEqual(submittedHash, DEFAULT_ADMIN_PWD_HASH)) {
     authenticatedUser = DEFAULT_ADMIN_USERNAME;
-  } else if (auth.userMap.size > 0 && username && auth.userMap.has(username)) {
+    authenticatedRole = 'admin';
+  } else if (dbUser) {
+    if (dbUser.mustSetPassword || !dbUser.passwordHash) {
+      if (!password) {
+        authenticatedUser = dbUser.username.toLowerCase();
+        authenticatedRole = dbUser.role === 'admin' ? 'admin' : 'user';
+      }
+    } else if (password && safeEqual(submittedHash, dbUser.passwordHash)) {
+      authenticatedUser = dbUser.username.toLowerCase();
+      authenticatedRole = dbUser.role === 'admin' ? 'admin' : 'user';
+    }
+  }
+
+  if (!authenticatedUser && auth.userMap.size > 0 && username && auth.userMap.has(username)) {
     if (safeEqual(password, auth.userMap.get(username))) {
       authenticatedUser = username;
+      authenticatedRole = username === DEFAULT_ADMIN_USERNAME ? 'admin' : 'user';
     }
-  } else if (auth.sharedPassword && password && safeEqual(password, auth.sharedPassword)) {
+  } else if (!authenticatedUser && auth.sharedPassword && password && safeEqual(password, auth.sharedPassword)) {
     authenticatedUser = username || 'authorized-user';
+    authenticatedRole = authenticatedUser === DEFAULT_ADMIN_USERNAME ? 'admin' : 'user';
   }
 
   if (!authenticatedUser) {
@@ -411,13 +482,128 @@ function requireAuth(req, res, next) {
 app.use(requireAuth);
 
 app.get('/api/me', (req, res) => {
-  const user = req.authUser || '';
-  if (!user) return res.status(401).json({ authenticated: false });
+  const username = String(req.authUser || '').trim().toLowerCase();
+  if (!username) return res.status(401).json({ authenticated: false });
+  const serverUsers = loadServerUsers();
+  const dbUser = serverUsers.find(u => u && String(u.username || '').toLowerCase() === username);
+  const role = (username === DEFAULT_ADMIN_USERNAME || (dbUser && dbUser.role === 'admin')) ? 'admin' : 'user';
   return res.json({
     authenticated: true,
-    user,
-    role: user === DEFAULT_ADMIN_USERNAME ? 'admin' : 'user'
+    user: dbUser ? dbUser.username : username,
+    role,
+    mustSetPassword: Boolean(dbUser && (dbUser.mustSetPassword || !dbUser.passwordHash)),
+    prefs: (dbUser && dbUser.prefs) ? dbUser.prefs : null
   });
+});
+
+function requireAdminUser(req, res, next) {
+  const username = String(req.authUser || '').trim().toLowerCase();
+  const serverUsers = loadServerUsers();
+  const dbUser = serverUsers.find(u => u && String(u.username || '').toLowerCase() === username);
+  const isAdmin = username === DEFAULT_ADMIN_USERNAME || (dbUser && dbUser.role === 'admin');
+  if (!isAdmin) return res.status(403).json({ error: 'Admin access required.' });
+  return next();
+}
+
+app.get('/api/users', requireAdminUser, (req, res) => {
+  const users = loadServerUsers().map(sanitizeUserForClient);
+  return res.json({ users });
+});
+
+app.post('/api/users', requireAdminUser, (req, res) => {
+  const body = req.body || {};
+  const uname = String(body.username || '').trim();
+  const role = body.role === 'admin' ? 'admin' : 'user';
+  const rawHash = typeof body.passwordHash === 'string' && /^[a-f0-9]{64}$/i.test(body.passwordHash) ? body.passwordHash.toLowerCase() : '';
+  const rawPwd = typeof body.password === 'string' ? body.password : '';
+  if (!/^[A-Za-z0-9._@-]{3,40}$/.test(uname)) {
+    return res.status(400).json({ error: 'Username must be 3-40 valid characters.' });
+  }
+  const users = loadServerUsers();
+  if (users.some(u => String(u.username || '').toLowerCase() === uname.toLowerCase())) {
+    return res.status(409).json({ error: `User "${uname}" already exists.` });
+  }
+  if (rawPwd && rawPwd.length < 6) {
+    return res.status(400).json({ error: 'Password must be at least 6 characters.' });
+  }
+  const passwordHash = rawHash || (rawPwd ? sha256HexServer(rawPwd) : '');
+  const record = {
+    username: uname,
+    role,
+    passwordHash,
+    mustSetPassword: !passwordHash,
+    builtIn: false,
+    createdAt: new Date().toISOString().slice(0, 10),
+    prefs: null
+  };
+  users.push(record);
+  saveServerUsers(users);
+  return res.json({ success: true, user: sanitizeUserForClient(record) });
+});
+
+app.delete('/api/users/:username', requireAdminUser, (req, res) => {
+  const target = String(req.params.username || '').trim().toLowerCase();
+  if (!target || target === DEFAULT_ADMIN_USERNAME) {
+    return res.status(400).json({ error: 'Cannot delete built-in admin account.' });
+  }
+  const users = loadServerUsers().filter(u => u.builtIn || String(u.username || '').toLowerCase() !== target);
+  saveServerUsers(users);
+  return res.json({ success: true });
+});
+
+app.post('/api/users/reset-password', requireAdminUser, (req, res) => {
+  const targetName = String((req.body && req.body.username) || '').trim().toLowerCase();
+  const users = loadServerUsers();
+  const target = users.find(u => String(u.username || '').toLowerCase() === targetName);
+  if (!target) return res.status(404).json({ error: 'User not found.' });
+  if (target.builtIn && targetName === DEFAULT_ADMIN_USERNAME) {
+    target.passwordHash = DEFAULT_ADMIN_PWD_HASH;
+    target.mustSetPassword = false;
+  } else {
+    target.passwordHash = '';
+    target.mustSetPassword = true;
+  }
+  saveServerUsers(users);
+  return res.json({ success: true, user: sanitizeUserForClient(target) });
+});
+
+app.post('/api/users/change-password', (req, res) => {
+  const uname = String(req.authUser || '').trim().toLowerCase();
+  const rawHash = req.body && typeof req.body.passwordHash === 'string' && /^[a-f0-9]{64}$/i.test(req.body.passwordHash) ? req.body.passwordHash.toLowerCase() : '';
+  const rawPwd = req.body && typeof req.body.password === 'string' ? req.body.password : '';
+  if (!rawHash && rawPwd.length < 6) {
+    return res.status(400).json({ error: 'Password must be at least 6 characters.' });
+  }
+  const users = loadServerUsers();
+  let target = users.find(u => String(u.username || '').toLowerCase() === uname);
+  if (!target) {
+    target = { username: uname, role: 'user', passwordHash: '', mustSetPassword: false, builtIn: false, createdAt: new Date().toISOString().slice(0, 10), prefs: null };
+    users.push(target);
+  }
+  target.passwordHash = rawHash || sha256HexServer(rawPwd);
+  target.mustSetPassword = false;
+  saveServerUsers(users);
+  return res.json({ success: true });
+});
+
+app.post('/api/users/prefs', (req, res) => {
+  const uname = String(req.authUser || '').trim().toLowerCase();
+  const body = req.body || {};
+  const prefs = {
+    bankSelectionMode: body.bankSelectionMode === 'selected' ? 'selected' : 'unlimited',
+    bankFilterMode: body.bankFilterMode === 'exclude' ? 'exclude' : 'include',
+    selectedTargetBanks: Array.isArray(body.selectedTargetBanks) ? body.selectedTargetBanks.slice(0, 60) : []
+  };
+  const users = loadServerUsers();
+  let target = users.find(u => String(u.username || '').toLowerCase() === uname);
+  if (!target) {
+    target = { username: uname, role: uname === DEFAULT_ADMIN_USERNAME ? 'admin' : 'user', passwordHash: '', mustSetPassword: false, builtIn: false, createdAt: new Date().toISOString().slice(0, 10), prefs };
+    users.push(target);
+  } else {
+    target.prefs = prefs;
+  }
+  saveServerUsers(users);
+  return res.json({ success: true, prefs });
 });
 
 // Serve only explicit frontend static files after authentication (never expose server.js/configs)

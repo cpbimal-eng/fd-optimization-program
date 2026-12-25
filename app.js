@@ -8810,15 +8810,24 @@ function loadAllUserBankPrefs() {
 function saveCurrentUserBankPrefs() {
   if (!currentAuthUser || !currentAuthUser.username) return;
   const key = currentAuthUser.username.toLowerCase();
-  const allPrefs = loadAllUserBankPrefs();
-  allPrefs[key] = {
+  const prefObj = {
     bankSelectionMode: state.bankSelectionMode || "unlimited",
     bankFilterMode: state.bankFilterMode || "include",
     selectedTargetBanks: Array.isArray(state.selectedTargetBanks) ? state.selectedTargetBanks.slice() : []
   };
+  const allPrefs = loadAllUserBankPrefs();
+  allPrefs[key] = prefObj;
   try {
     localStorage.setItem(AUTH_PREFS_KEY, JSON.stringify(allPrefs));
   } catch (_) {}
+  if (isServerAuthMode) {
+    fetch("/api/users/prefs", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(prefObj)
+    }).catch(() => {});
+  }
 }
 
 function applyUserBankPrefs(username) {
@@ -8896,20 +8905,39 @@ function renderAdminUsersTable() {
   }).join("");
 }
 
-window.adminResetUserPassword = function(username) {
+window.adminResetUserPassword = async function(username) {
   const users = loadAuthUsers();
   const target = users.find(u => u.username.toLowerCase() === String(username || "").toLowerCase());
-  if (!target) return;
-  target.passwordHash = "";
-  target.mustSetPassword = true;
-  saveAuthUsers(users);
+  if (target) {
+    target.passwordHash = "";
+    target.mustSetPassword = true;
+    saveAuthUsers(users);
+  }
+  if (isServerAuthMode) {
+    try {
+      await fetch("/api/users/reset-password", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username })
+      });
+    } catch (_) {}
+  }
   renderAdminUsersTable();
 };
 
-window.adminDeleteUser = function(username) {
+window.adminDeleteUser = async function(username) {
   const users = loadAuthUsers();
   const filtered = users.filter(u => u.builtIn || u.username.toLowerCase() !== String(username || "").toLowerCase());
   saveAuthUsers(filtered);
+  if (isServerAuthMode) {
+    try {
+      await fetch(`/api/users/${encodeURIComponent(username)}`, {
+        method: "DELETE",
+        credentials: "same-origin"
+      });
+    } catch (_) {}
+  }
   renderAdminUsersTable();
 };
 
@@ -9067,6 +9095,21 @@ function initAuthSystem() {
         createdAt: new Date().toISOString().slice(0, 10)
       });
       saveAuthUsers(users);
+      if (isServerAuthMode) {
+        try {
+          const resp = await fetch("/api/users", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ username: uname, role, passwordHash })
+          });
+          if (!resp.ok) {
+            const errBody = await resp.json().catch(() => ({}));
+            showMsg(errBody.error || "Could not save user on server.", false);
+            return;
+          }
+        } catch (_) {}
+      }
       if (uEl) uEl.value = "";
       if (pEl) pEl.value = "";
       renderAdminUsersTable();
@@ -9100,6 +9143,16 @@ function initAuthSystem() {
       target.passwordHash = await sha256Hex(p1);
       target.mustSetPassword = false;
       saveAuthUsers(users);
+      if (isServerAuthMode) {
+        try {
+          await fetch("/api/users/change-password", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ passwordHash: target.passwordHash })
+          });
+        } catch (_) {}
+      }
       (document.getElementById("chgPwdNew1") || {}).value = "";
       (document.getElementById("chgPwdNew2") || {}).value = "";
       showMsg("Password updated (SHA-256 hashed).", true);
@@ -9141,7 +9194,39 @@ function initAuthSystem() {
             users.push(match);
             saveAuthUsers(users);
           }
+          if (data.prefs && typeof data.prefs === "object") {
+            const allPrefs = loadAllUserBankPrefs();
+            allPrefs[String(data.user).toLowerCase()] = data.prefs;
+            try { localStorage.setItem(AUTH_PREFS_KEY, JSON.stringify(allPrefs)); } catch (_) {}
+          }
+          if (data.role === "admin") {
+            fetch("/api/users", { credentials: "same-origin", cache: "no-store" })
+              .then(r => (r.ok ? r.json() : null))
+              .then(uData => {
+                if (uData && Array.isArray(uData.users)) {
+                  const merged = uData.users.map(u => ({
+                    username: u.username,
+                    role: u.role,
+                    passwordHash: u.hasPassword ? "server-hashed" : "",
+                    mustSetPassword: Boolean(u.mustSetPassword),
+                    builtIn: Boolean(u.builtIn),
+                    createdAt: u.createdAt || ""
+                  }));
+                  saveAuthUsers(merged);
+                  renderAdminUsersTable();
+                }
+              }).catch(() => {});
+          }
           completeUserLogin(match, match.role === "admin");
+          if (data.mustSetPassword) {
+            const msg = document.getElementById("chgPwdMsg");
+            if (msg) {
+              msg.textContent = "Please create your own password before continuing.";
+              msg.className = "auth-status-msg is-ok";
+              msg.style.display = "block";
+            }
+            setModalVisible("changePwdModal", true);
+          }
           return;
         }
         restoreLocalOrShowLogin();
