@@ -3330,7 +3330,34 @@ table.rep-crisil-table td.crisil-col-rating {
   border-radius: 6px;
   background: #FFFFFF;
   overflow: hidden;
-  max-width: 680px;
+  max-width: 920px;
+}
+
+.br-slab-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  padding: 7px 10px;
+  background: #F8FAFC;
+  border-bottom: 1px solid #E2E8F0;
+  font-size: 11.5px;
+  color: #334155;
+}
+
+.br-slab-cond {
+  padding: 5px 10px;
+  background: #FFFBEB;
+  border-bottom: 1px solid #FDE68A;
+  font-size: 11px;
+  color: #78350F;
+}
+
+.br-slab-footnote {
+  padding: 5px 10px;
+  background: #F8FAFC;
+  border-top: 1px solid #E2E8F0;
+  font-size: 10.5px;
+  color: #64748B;
 }
 
 .br-slab-header {

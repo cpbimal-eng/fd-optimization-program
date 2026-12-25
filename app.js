@@ -3513,7 +3513,10 @@ function renderBankRatesDirectoryTable() {
   });
 
   if (summaryEl) {
-    summaryEl.textContent = `Last Updated: ${newestVer.fullIst} • Top ${sourceList.length} RBI-Scheduled Banks (10 Small Finance • 10 Private • 10 Public)`;
+    const sfbCount = sourceList.filter(b => b.category === "Small Finance Bank").length;
+    const pvtCount = sourceList.filter(b => b.category === "Private Sector Bank").length;
+    const pubCount = sourceList.filter(b => b.category === "Public Sector Bank").length;
+    summaryEl.textContent = `Last Updated: ${newestVer.fullIst} • All ${sourceList.length} RBI-Scheduled Banks (${sfbCount} Small Finance • ${pvtCount} Private • ${pubCount} Public)`;
   }
   const aggCount = enriched.filter(x => /aggregator/i.test(String(x.bank.rate_source || ""))).length;
   if (metaBarEl) {
@@ -3582,33 +3585,65 @@ function renderBankRatesDirectoryTable() {
       ? `<button type="button" class="br-expand-btn" aria-expanded="false" aria-controls="${slabRowId}" title="Show all ${rawSlabs.length} tenure slabs" onclick="toggleBankSlabRow('${slabRowId}', this)">+</button>`
       : "";
     const slabDetailHtml = hasSlabs
-      ? `
+      ? (() => {
+          const condText = bank.conditions ? cleanUiDashText(bank.conditions) : "";
+          const perfParts = [];
+          if (bank.crisil_rating) perfParts.push(bank.crisil_rating);
+          if (typeof bank.car_percent === "number") perfParts.push(`CAR ${bank.car_percent}%`);
+          if (typeof bank.gnpa_percent === "number") perfParts.push(`GNPA ${bank.gnpa_percent}%`);
+          const srcLabel = isAggregator ? `Aggregator: ${providerName}${aggDateLabel ? ` (${aggDateLabel})` : ""}` : "Official Bank Website";
+          return `
         <tr class="br-slab-detail-row" id="${slabRowId}" style="display: none;">
           <td colspan="10">
             <div class="br-slab-wrap">
-              <div class="br-slab-header">All Tenure Slabs — ${escapeHtml(bank.name || "")} (${rawSlabs.length} slabs)</div>
+              <div class="br-slab-header">All Tenure Slabs &amp; Details — ${escapeHtml(bank.name || "")} (${rawSlabs.length} slabs)</div>
+              <div class="br-slab-summary">
+                <span><strong>Peak Senior:</strong> ${fmtPct(bank.senior_rate)}</span>
+                <span><strong>Peak General:</strong> ${fmtPct(bank.general_rate)}</span>
+                <span><strong>Peak NRO:</strong> ${fmtPct(bank.nro_rate)}</span>
+                <span><strong>Peak NRE (NRI):</strong> ${fmtPct(bank.nri_rate)}</span>
+                <span><strong>Penalty:</strong> ${escapeHtml(bank.penalty || "—")}</span>
+                ${perfParts.length ? `<span><strong>Health:</strong> ${escapeHtml(perfParts.join(" • "))}</span>` : ""}
+                <span><strong>Source:</strong> ${escapeHtml(srcLabel)}</span>
+              </div>
+              ${condText ? `<div class="br-slab-cond"><strong>Premature Conditions:</strong> ${escapeHtml(condText)}</div>` : ""}
               <table class="br-slab-subtable">
                 <thead>
                   <tr>
                     <th>Tenure Slab</th>
                     <th style="text-align: right;">General %</th>
                     <th style="text-align: right;">Senior Citizen %</th>
+                    <th style="text-align: right;">NRO %</th>
+                    <th style="text-align: right;">NRE (NRI) %</th>
                   </tr>
                 </thead>
                 <tbody>
-                  ${rawSlabs.map(s => `
+                  ${rawSlabs.map(s => {
+                    const nroVal = (typeof s.nroRate === "number" && Number.isFinite(s.nroRate)) ? s.nroRate : s.generalRate;
+                    const nroDerived = !(typeof s.nroRate === "number" && Number.isFinite(s.nroRate));
+                    const hasExplicitNri = typeof s.nriRate === "number" && Number.isFinite(s.nriRate);
+                    const nriAllowed = hasExplicitNri || (Number(s.maxDays) || 0) >= 365;
+                    const nriText = hasExplicitNri
+                      ? fmtPct(s.nriRate)
+                      : (nriAllowed ? `${fmtPct(s.generalRate)}*` : "N/A (< 1 yr)");
+                    return `
                     <tr>
                       <td>${escapeHtml(cleanUiDashText(s.label || `${s.minDays}–${s.maxDays} days`))}</td>
                       <td style="text-align: right;">${fmtPct(s.generalRate)}</td>
                       <td style="text-align: right; font-weight: 700; color: #0F766E;">${fmtPct(s.seniorRate)}</td>
+                      <td style="text-align: right;">${escapeHtml(nroVal != null ? `${fmtPct(nroVal)}${nroDerived ? "*" : ""}` : "—")}</td>
+                      <td style="text-align: right; color: ${nriAllowed ? "#0F172A" : "#64748B"};">${escapeHtml(nriText)}</td>
                     </tr>
-                  `).join("")}
+                  `;
+                  }).join("")}
                 </tbody>
               </table>
+              <div class="br-slab-footnote">* Follows General card rate where bank does not publish a separate per-slab NRO/NRE table. NRE deposits require minimum 1 year (365 days) tenure per RBI rules.</div>
             </div>
           </td>
         </tr>
-      `
+      `;
+        })()
       : "";
 
     return catRowHtml + `
