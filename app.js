@@ -7020,8 +7020,9 @@ function getBankTierRule(bankObj, riskMode = state.riskMode) {
   if (isSfb) {
     return { tier: "sfb", riskAllowance: Math.round(250000 * scale), isUnlimited: false, cappedByPoorQuality: false, strength };
   }
+  // Never give any single bank Infinity/unlimited capacity — prevents dumping an entire ₹19 Cr FD into 1 bank!
   if (isPublic) {
-    return { tier: "public", riskAllowance: modeKey === "high_risk" ? Infinity : 1250000, isUnlimited: modeKey === "high_risk", cappedByPoorQuality: false, strength };
+    return { tier: "public", riskAllowance: modeKey === "high_risk" ? 2000000 : 1250000, isUnlimited: false, cappedByPoorQuality: false, strength };
   }
   return { tier: "private", riskAllowance: Math.round(400000 * scale), isUnlimited: false, cappedByPoorQuality: false, strength };
 }
@@ -7236,9 +7237,24 @@ function getDynamicDicgcSplit(
     }
 
     if (remaining > 0) {
-      const psuFallback = getSafestPublicOrNonSfbBank(rankedBanks);
-      const took = allocateIntoBank(psuFallback, remaining, true);
-      remaining -= took;
+      // Never dump huge overflow (e.g. ₹17 Cr) into ONE single bank!
+      // Spread remaining uninsured overflow evenly across the strongest eligible banks (preferring strong PSU & Private banks).
+      const strongPublic = rankedBanks.filter(b => getBankTierRule(b).tier === "public" && !getBankStrengthInfo(b).isPoorBank);
+      const strongNonSfb = rankedBanks.filter(b => getBankTierRule(b).tier !== "sfb" && !getBankStrengthInfo(b).isPoorBank);
+      const strongAll = rankedBanks.filter(b => !getBankStrengthInfo(b).isPoorBank);
+      const overflowPool = strongPublic.length >= 3
+        ? strongPublic
+        : (strongNonSfb.length >= 3 ? strongNonSfb : (strongAll.length >= 2 ? strongAll : rankedBanks));
+      const ovTargets = overflowPool.slice().sort((a, b) => b.strengthScore - a.strengthScore || b.rate - a.rate);
+      const totalPaise = Math.round(remaining * 100);
+      const perBankPaise = Math.floor(totalPaise / ovTargets.length);
+      let remPaise = totalPaise - perBankPaise * ovTargets.length;
+      for (const ob of ovTargets) {
+        const take = (perBankPaise + (remPaise > 0 ? 1 : 0)) / 100;
+        if (remPaise > 0) remPaise--;
+        if (take > 0) allocateIntoBank(ob, take, true);
+      }
+      remaining = 0;
     }
   } else {
     const requestedN = Math.min(rankedBanks.length, Math.max(1, parseInt(bankSplitLimit, 10) || 1));
@@ -7273,8 +7289,16 @@ function getDynamicDicgcSplit(
         overflowTotal -= took;
       }
       if (overflowTotal > 0) {
-        const psuFallback = getSafestPublicOrNonSfbBank(rankedBanks);
-        allocateIntoBank(psuFallback, overflowTotal, true);
+        const strongNonSfb = rankedBanks.filter(b => getBankTierRule(b).tier !== "sfb" && !getBankStrengthInfo(b).isPoorBank);
+        const ovTargets = strongNonSfb.length >= 2 ? strongNonSfb : rankedBanks;
+        const totalPaise = Math.round(overflowTotal * 100);
+        const perBankPaise = Math.floor(totalPaise / ovTargets.length);
+        let remPaise = totalPaise - perBankPaise * ovTargets.length;
+        for (const ob of ovTargets) {
+          const take = (perBankPaise + (remPaise > 0 ? 1 : 0)) / 100;
+          if (remPaise > 0) remPaise--;
+          if (take > 0) allocateIntoBank(ob, take, true);
+        }
         overflowTotal = 0;
       }
     }

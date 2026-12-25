@@ -406,9 +406,13 @@
     // Sort descending by composite strategy score
     eligible.sort((a, b) => b.score - a.score || b.rate - a.rate);
 
-    // Determine target number of banks dynamically (avoid micro-splits while ensuring strong diversification)
+    // Determine target number of banks dynamically (avoid micro-splits for small amounts,
+    // and ensure strong diversification + stay under ₹3 Cr retail FD threshold for large amounts!)
+    const RETAIL_THRESHOLD = 30000000;
     const minBanksForSafety = Math.min(eligible.length, totalInvestment > dicgcCapacityPerBank ? Math.ceil(totalInvestment / dicgcCapacityPerBank) : Math.min(3, eligible.length));
-    const maxActiveBanks = Math.min(eligible.length, Math.max(minBanksForSafety, key === "safe" ? 8 : (key === "balanced" ? 6 : 5)));
+    const minBanksForRetailLimit = totalInvestment > RETAIL_THRESHOLD ? Math.min(eligible.length, Math.ceil(totalInvestment / (RETAIL_THRESHOLD * 0.95))) : 1;
+    const baseMax = key === "safe" ? 8 : (key === "balanced" ? 6 : 5);
+    const maxActiveBanks = Math.min(eligible.length, Math.max(baseMax, minBanksForSafety, minBanksForRetailLimit));
     const selectedPool = eligible.slice(0, maxActiveBanks);
 
     // Iterative water-filling proportional allocation respecting exact caps
@@ -465,15 +469,78 @@
       }
     }
 
-    // Final residual (only occurs if total eligible capacity across ALL selected banks < totalInvestment)
+    // Final residual (occurs when total investment > combined ₹5L-scaled caps of eligible banks, e.g., ₹19 Crore)
+    // Distribute overflow proportionally by financial strength across the strongest eligible banks — NEVER dump all into 1 bank!
     let exceededAllCaps = false;
     if (remaining > 0.5 && selectedPool.length > 0) {
       exceededAllCaps = true;
-      // Distribute overflow proportionally among strongest banks (explicitly flagged uninsured)
-      const fallbackTargets = selectedPool.slice().sort((a, b) => b.ev.strengthScore - a.ev.strengthScore);
-      const best = fallbackTargets[0];
-      allocMap.set(best.ev.name, (allocMap.get(best.ev.name) || 0) + remaining);
-      poolNotice.push(`Total investment exceeds combined ₹5L-scaled caps of the selected banks; ₹${Math.round(remaining).toLocaleString("en-IN")} overflow placed in strongest eligible bank (${best.ev.name}) and clearly marked uninsured.`);
+      const strongNonSfb = selectedPool.filter(it => it.ev.isStrongTier && !it.ev.isSfb);
+      const strongAll = selectedPool.filter(it => it.ev.isStrongTier);
+      const overflowTargets = (strongNonSfb.length >= 3
+        ? strongNonSfb
+        : (strongAll.length >= 3 ? strongAll : selectedPool)
+      ).slice().sort((a, b) => {
+        if (key === "high_risk") return b.score - a.score || b.rate - a.rate;
+        return b.ev.strengthScore - a.ev.strengthScore || b.score - a.score;
+      });
+
+      const targetCount = overflowTargets.length;
+      const maxPerBankShare = key === "safe" ? 0.20 : (key === "balanced" ? 0.25 : 0.30);
+      const maxBankOverflowTotal = Math.max(
+        Math.ceil(totalInvestment / targetCount) + 1000,
+        targetCount >= 5 ? Math.floor(totalInvestment * maxPerBankShare) : totalInvestment
+      );
+
+      let ovRem = remaining;
+      let ovActive = overflowTargets.slice();
+      let ovGuard = 0;
+      while (ovRem > 0.5 && ovActive.length > 0 && ovGuard < 30) {
+        ovGuard++;
+        const ovWeights = ovActive.map(it => {
+          const base = key === "high_risk" ? it.score : (key === "safe" ? it.ev.strengthScore : (it.ev.strengthScore * 0.6 + it.score * 0.4));
+          return Math.pow(Math.max(10, base) / 100, key === "high_risk" ? 2.5 : 1.8);
+        });
+        const totalOvW = ovWeights.reduce((s, v) => s + v, 0) || ovActive.length;
+        let cappedAny = false;
+        const nextOv = [];
+        for (let oi = 0; oi < ovActive.length; oi++) {
+          const it = ovActive[oi];
+          const cur = allocMap.get(it.ev.name) || 0;
+          const room = Math.max(0, Math.min(it.ev.maxBooking, maxBankOverflowTotal) - cur);
+          if (room <= 0.5) continue;
+          const share = ovRem * (ovWeights[oi] / totalOvW);
+          if (share >= room) {
+            allocMap.set(it.ev.name, cur + room);
+            ovRem -= room;
+            cappedAny = true;
+          } else {
+            nextOv.push(it);
+          }
+        }
+        if (!cappedAny) {
+          const remW = nextOv.map(it => Math.pow(Math.max(10, key === "high_risk" ? it.score : it.ev.strengthScore) / 100, 1.8));
+          const remSum = remW.reduce((s, v) => s + v, 0) || nextOv.length;
+          for (let oi = 0; oi < nextOv.length; oi++) {
+            const it = nextOv[oi];
+            const cur = allocMap.get(it.ev.name) || 0;
+            allocMap.set(it.ev.name, cur + ovRem * (remW[oi] / remSum));
+          }
+          ovRem = 0;
+          break;
+        }
+        ovActive = nextOv;
+      }
+      if (ovRem > 0.5) {
+        const perBank = ovRem / overflowTargets.length;
+        for (const it of overflowTargets) {
+          allocMap.set(it.ev.name, (allocMap.get(it.ev.name) || 0) + perBank);
+        }
+      }
+      const overflowAmt = Math.round(remaining);
+      poolNotice.push(`Total investment exceeds combined ₹5L-scaled caps of eligible banks; ₹${overflowAmt.toLocaleString("en-IN")} uninsured overflow distributed proportionally across ${targetCount} strongest eligible banks to prevent single-bank concentration.`);
+      if (totalInvestment >= 30000000) {
+        poolNotice.push(`Note for large deposits (≥ ₹3 Crore): Retail FD card rates apply below ₹3 Crore per bank. Banks allocated above ₹3 Crore may offer bulk/negotiable rates instead of retail rates.`);
+      }
       remaining = 0;
     }
 
