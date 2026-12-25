@@ -1,15 +1,15 @@
 {
-  "timestamp": "2026-12-24T17:15:16.379Z",
+  "timestamp": "2026-12-25T00:11:05.008Z",
   "totalPoolBanks": 44,
-  "verifiedPoolCount": 43,
+  "verifiedPoolCount": 44,
   "selectedCount": 30,
-  "verifiedCount": 29,
+  "verifiedCount": 30,
   "categoryCounts": {
     "Small Finance Bank": 10,
     "Private Sector Bank": 10,
     "Public Sector Bank": 10
   },
-  "all30Successful": false,
+  "all30Successful": true,
   "enteredTop30": [],
   "exitedTop30": [],
   "flaggedForReview": [
@@ -24,9 +24,14 @@
       "reason": "Blocked shrinking slab table (15 -> 11 slabs)"
     },
     {
+      "name": "Canara Bank",
+      "category": "Public Sector Bank",
+      "reason": "Quarantined senior_rate drop >= 0.15% (8.88% -> 8.60%)"
+    },
+    {
       "name": "Central Bank of India",
       "category": "Public Sector Bank",
-      "reason": "Quarantined senior_rate drop >= 0.15% (8.40% -> 7.25%)"
+      "reason": "Blocked shrinking slab table (16 -> 10 slabs)"
     },
     {
       "name": "Equitas Small Finance Bank",
@@ -76,22 +81,13 @@
     "note": "44 active RBI banks verified"
   },
   "breakdown": {
-    "directCount": 0,
-    "playwrightCount": 0,
+    "directCount": 28,
+    "playwrightCount": 6,
     "searchCount": 0,
-    "aggregatorCount": 10
+    "aggregatorCount": 11
   },
-  "updatedCount": 0,
-  "failedBanks": [
-    {
-      "name": "AU Small Finance Bank",
-      "category": "Small Finance Bank",
-      "method": "Unreachable",
-      "rateStatus": "Unreachable (200)",
-      "penaltyStatus": "Unreachable (200)",
-      "aiError": "Gemini HTTP 429 (gemini-3-flash-preview): { \"error\": { \"code\": 429, \"message\": \"You exceeded your current quota, please check your plan and billing details. For m"
-    }
-  ],
+  "updatedCount": 1,
+  "failedBanks": [],
   "emailResult": {
     "status": "Skipped",
     "to": "cpbimal@gmail.com",
