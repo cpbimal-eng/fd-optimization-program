@@ -55,16 +55,23 @@ function sha256HexServer(value) {
   return crypto.createHash('sha256').update(String(value || ''), 'utf8').digest('hex');
 }
 
-function loadServerUsers() {
-  let users = [];
-  try {
-    if (fs.existsSync(USERS_STORE_PATH)) {
-      const parsed = JSON.parse(fs.readFileSync(USERS_STORE_PATH, 'utf8'));
-      if (Array.isArray(parsed)) users = parsed;
-    }
-  } catch (_) {}
-  const hasAdmin = users.some(u => u && String(u.username || '').toLowerCase() === DEFAULT_ADMIN_USERNAME);
-  if (!hasAdmin) {
+const USERS_REDIS_KEY = 'fd_opt_users_v1';
+
+function getUpstashConfig() {
+  const url = String(process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || '').trim().replace(/\/+$/, '');
+  const token = String(process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN || '').trim();
+  if (url && token) return { url, token };
+  return null;
+}
+
+function getStorageMode() {
+  return getUpstashConfig() ? 'upstash-redis' : (process.env.VERCEL ? 'ephemeral-tmp' : 'local-file');
+}
+
+function ensureBuiltInAdmin(list) {
+  const users = Array.isArray(list) ? list.slice() : [];
+  const existingAdmin = users.find(u => u && String(u.username || '').toLowerCase() === DEFAULT_ADMIN_USERNAME);
+  if (!existingAdmin) {
     users.unshift({
       username: DEFAULT_ADMIN_USERNAME,
       role: 'admin',
@@ -74,20 +81,88 @@ function loadServerUsers() {
       createdAt: '2026-12-25',
       prefs: null
     });
+  } else {
+    existingAdmin.builtIn = true;
+    existingAdmin.role = 'admin';
+    if (!existingAdmin.passwordHash) {
+      existingAdmin.passwordHash = DEFAULT_ADMIN_PWD_HASH;
+      existingAdmin.mustSetPassword = false;
+    }
   }
   return users;
+}
+
+function loadServerUsers() {
+  let users = [];
+  try {
+    if (fs.existsSync(USERS_STORE_PATH)) {
+      const parsed = JSON.parse(fs.readFileSync(USERS_STORE_PATH, 'utf8'));
+      if (Array.isArray(parsed)) users = parsed;
+    }
+  } catch (_) {}
+  return ensureBuiltInAdmin(users);
 }
 
 function saveServerUsers(users) {
   try {
     const dir = path.dirname(USERS_STORE_PATH);
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(USERS_STORE_PATH, JSON.stringify(users || [], null, 2), 'utf8');
+    fs.writeFileSync(USERS_STORE_PATH, JSON.stringify(ensureBuiltInAdmin(users), null, 2), 'utf8');
     return true;
   } catch (err) {
     console.warn('Could not persist users store:', err.message);
     return false;
   }
+}
+
+async function loadServerUsersAsync() {
+  const redis = getUpstashConfig();
+  if (redis) {
+    try {
+      const resp = await fetch(`${redis.url}/get/${encodeURIComponent(USERS_REDIS_KEY)}`, {
+        headers: { Authorization: `Bearer ${redis.token}` },
+        cache: 'no-store'
+      });
+      if (resp.ok) {
+        const data = await resp.json();
+        if (data && typeof data.result === 'string' && data.result) {
+          const parsed = JSON.parse(data.result);
+          if (Array.isArray(parsed)) return ensureBuiltInAdmin(parsed);
+        }
+        return ensureBuiltInAdmin([]);
+      }
+    } catch (err) {
+      console.warn('Upstash Redis read failed, falling back to local store:', err.message);
+    }
+  }
+  return loadServerUsers();
+}
+
+async function saveServerUsersAsync(users) {
+  const normalized = ensureBuiltInAdmin(users);
+  saveServerUsers(normalized);
+  const redis = getUpstashConfig();
+  if (redis) {
+    try {
+      const resp = await fetch(`${redis.url}/set/${encodeURIComponent(USERS_REDIS_KEY)}`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${redis.token}`,
+          'Content-Type': 'text/plain'
+        },
+        body: JSON.stringify(normalized)
+      });
+      if (!resp.ok) {
+        console.warn('Upstash Redis write returned HTTP', resp.status);
+        return false;
+      }
+      return true;
+    } catch (err) {
+      console.warn('Upstash Redis write failed:', err.message);
+      return false;
+    }
+  }
+  return true;
 }
 
 function sanitizeUserForClient(u) {
@@ -353,7 +428,7 @@ app.get('/login', (req, res) => {
   }));
 });
 
-app.post('/api/login', (req, res) => {
+app.post('/api/login', async (req, res) => {
   const clientIp = req.ip || 'unknown';
   const rate = checkRateLimit(clientIp);
   const wantsHtml = (req.headers.accept || '').includes('text/html') && !req.is('application/json');
@@ -375,7 +450,7 @@ app.post('/api/login', (req, res) => {
   let authenticatedUser = null;
   let authenticatedRole = 'user';
   const submittedHash = sha256HexServer(password);
-  const serverUsers = loadServerUsers();
+  const serverUsers = await loadServerUsersAsync();
   const dbUser = serverUsers.find(u => u && String(u.username || '').toLowerCase() === username);
 
   if (username === DEFAULT_ADMIN_USERNAME && safeEqual(submittedHash, DEFAULT_ADMIN_PWD_HASH)) {
@@ -482,10 +557,10 @@ function requireAuth(req, res, next) {
 
 app.use(requireAuth);
 
-app.get('/api/me', (req, res) => {
+app.get('/api/me', async (req, res) => {
   const username = String(req.authUser || '').trim().toLowerCase();
   if (!username) return res.status(401).json({ authenticated: false });
-  const serverUsers = loadServerUsers();
+  const serverUsers = await loadServerUsersAsync();
   const dbUser = serverUsers.find(u => u && String(u.username || '').toLowerCase() === username);
   const role = (username === DEFAULT_ADMIN_USERNAME || (dbUser && dbUser.role === 'admin')) ? 'admin' : 'user';
   return res.json({
@@ -493,25 +568,30 @@ app.get('/api/me', (req, res) => {
     user: dbUser ? dbUser.username : username,
     role,
     mustSetPassword: Boolean(dbUser && (dbUser.mustSetPassword || !dbUser.passwordHash)),
-    prefs: (dbUser && dbUser.prefs) ? dbUser.prefs : null
+    prefs: (dbUser && dbUser.prefs) ? dbUser.prefs : null,
+    storageMode: getStorageMode()
   });
 });
 
-function requireAdminUser(req, res, next) {
-  const username = String(req.authUser || '').trim().toLowerCase();
-  const serverUsers = loadServerUsers();
-  const dbUser = serverUsers.find(u => u && String(u.username || '').toLowerCase() === username);
-  const isAdmin = username === DEFAULT_ADMIN_USERNAME || (dbUser && dbUser.role === 'admin');
-  if (!isAdmin) return res.status(403).json({ error: 'Admin access required.' });
-  return next();
+async function requireAdminUser(req, res, next) {
+  try {
+    const username = String(req.authUser || '').trim().toLowerCase();
+    const serverUsers = await loadServerUsersAsync();
+    const dbUser = serverUsers.find(u => u && String(u.username || '').toLowerCase() === username);
+    const isAdmin = username === DEFAULT_ADMIN_USERNAME || (dbUser && dbUser.role === 'admin');
+    if (!isAdmin) return res.status(403).json({ error: 'Admin access required.' });
+    return next();
+  } catch (err) {
+    return res.status(500).json({ error: 'Failed to verify admin access.' });
+  }
 }
 
-app.get('/api/users', requireAdminUser, (req, res) => {
-  const users = loadServerUsers().map(sanitizeUserForClient);
-  return res.json({ users });
+app.get('/api/users', requireAdminUser, async (req, res) => {
+  const users = (await loadServerUsersAsync()).map(sanitizeUserForClient);
+  return res.json({ users, storageMode: getStorageMode() });
 });
 
-app.post('/api/users', requireAdminUser, (req, res) => {
+app.post('/api/users', requireAdminUser, async (req, res) => {
   const body = req.body || {};
   const uname = String(body.username || '').trim();
   const role = body.role === 'admin' ? 'admin' : 'user';
@@ -520,7 +600,7 @@ app.post('/api/users', requireAdminUser, (req, res) => {
   if (!/^[A-Za-z0-9._@-]{3,40}$/.test(uname)) {
     return res.status(400).json({ error: 'Username must be 3-40 valid characters.' });
   }
-  const users = loadServerUsers();
+  const users = await loadServerUsersAsync();
   if (users.some(u => String(u.username || '').toLowerCase() === uname.toLowerCase())) {
     return res.status(409).json({ error: `User "${uname}" already exists.` });
   }
@@ -538,23 +618,23 @@ app.post('/api/users', requireAdminUser, (req, res) => {
     prefs: null
   };
   users.push(record);
-  saveServerUsers(users);
-  return res.json({ success: true, user: sanitizeUserForClient(record) });
+  await saveServerUsersAsync(users);
+  return res.json({ success: true, user: sanitizeUserForClient(record), storageMode: getStorageMode() });
 });
 
-app.delete('/api/users/:username', requireAdminUser, (req, res) => {
+app.delete('/api/users/:username', requireAdminUser, async (req, res) => {
   const target = String(req.params.username || '').trim().toLowerCase();
   if (!target || target === DEFAULT_ADMIN_USERNAME) {
     return res.status(400).json({ error: 'Cannot delete built-in admin account.' });
   }
-  const users = loadServerUsers().filter(u => u.builtIn || String(u.username || '').toLowerCase() !== target);
-  saveServerUsers(users);
-  return res.json({ success: true });
+  const users = (await loadServerUsersAsync()).filter(u => u.builtIn || String(u.username || '').toLowerCase() !== target);
+  await saveServerUsersAsync(users);
+  return res.json({ success: true, storageMode: getStorageMode() });
 });
 
-app.post('/api/users/reset-password', requireAdminUser, (req, res) => {
+app.post('/api/users/reset-password', requireAdminUser, async (req, res) => {
   const targetName = String((req.body && req.body.username) || '').trim().toLowerCase();
-  const users = loadServerUsers();
+  const users = await loadServerUsersAsync();
   const target = users.find(u => String(u.username || '').toLowerCase() === targetName);
   if (!target) return res.status(404).json({ error: 'User not found.' });
   if (target.builtIn && targetName === DEFAULT_ADMIN_USERNAME) {
@@ -564,18 +644,18 @@ app.post('/api/users/reset-password', requireAdminUser, (req, res) => {
     target.passwordHash = '';
     target.mustSetPassword = true;
   }
-  saveServerUsers(users);
-  return res.json({ success: true, user: sanitizeUserForClient(target) });
+  await saveServerUsersAsync(users);
+  return res.json({ success: true, user: sanitizeUserForClient(target), storageMode: getStorageMode() });
 });
 
-app.post('/api/users/change-password', (req, res) => {
+app.post('/api/users/change-password', async (req, res) => {
   const uname = String(req.authUser || '').trim().toLowerCase();
   const rawHash = req.body && typeof req.body.passwordHash === 'string' && /^[a-f0-9]{64}$/i.test(req.body.passwordHash) ? req.body.passwordHash.toLowerCase() : '';
   const rawPwd = req.body && typeof req.body.password === 'string' ? req.body.password : '';
   if (!rawHash && rawPwd.length < 6) {
     return res.status(400).json({ error: 'Password must be at least 6 characters.' });
   }
-  const users = loadServerUsers();
+  const users = await loadServerUsersAsync();
   let target = users.find(u => String(u.username || '').toLowerCase() === uname);
   if (!target) {
     target = { username: uname, role: 'user', passwordHash: '', mustSetPassword: false, builtIn: false, createdAt: new Date().toISOString().slice(0, 10), prefs: null };
@@ -583,11 +663,11 @@ app.post('/api/users/change-password', (req, res) => {
   }
   target.passwordHash = rawHash || sha256HexServer(rawPwd);
   target.mustSetPassword = false;
-  saveServerUsers(users);
-  return res.json({ success: true });
+  await saveServerUsersAsync(users);
+  return res.json({ success: true, storageMode: getStorageMode() });
 });
 
-app.post('/api/users/prefs', (req, res) => {
+app.post('/api/users/prefs', async (req, res) => {
   const uname = String(req.authUser || '').trim().toLowerCase();
   const body = req.body || {};
   const prefs = {
@@ -595,33 +675,32 @@ app.post('/api/users/prefs', (req, res) => {
     bankFilterMode: body.bankFilterMode === 'exclude' ? 'exclude' : 'include',
     selectedTargetBanks: Array.isArray(body.selectedTargetBanks) ? body.selectedTargetBanks.slice(0, 60) : []
   };
-  const users = loadServerUsers();
+  const users = await loadServerUsersAsync();
   let target = users.find(u => String(u.username || '').toLowerCase() === uname);
   if (!target) {
-    // Do NOT overwrite auth config for env-var/shared users; store prefs only
     target = { username: uname, role: uname === DEFAULT_ADMIN_USERNAME ? 'admin' : 'user', passwordHash: '', mustSetPassword: false, builtIn: false, createdAt: new Date().toISOString().slice(0, 10), prefs };
     users.push(target);
   } else {
     target.prefs = prefs;
   }
-  saveServerUsers(users);
-  return res.json({ success: true, prefs });
+  await saveServerUsersAsync(users);
+  return res.json({ success: true, prefs, storageMode: getStorageMode() });
 });
 
-app.post('/api/users/set-password', requireAdminUser, (req, res) => {
+app.post('/api/users/set-password', requireAdminUser, async (req, res) => {
   const targetName = String((req.body && req.body.username) || '').trim().toLowerCase();
   const rawHash = req.body && typeof req.body.passwordHash === 'string' && /^[a-f0-9]{64}$/i.test(req.body.passwordHash) ? req.body.passwordHash.toLowerCase() : '';
   const rawPwd = req.body && typeof req.body.password === 'string' ? req.body.password : '';
   if (!targetName || (!rawHash && rawPwd.length < 6)) {
     return res.status(400).json({ error: 'Valid username and password (min 6 chars) required.' });
   }
-  const users = loadServerUsers();
+  const users = await loadServerUsersAsync();
   const target = users.find(u => String(u.username || '').toLowerCase() === targetName);
   if (!target) return res.status(404).json({ error: 'User not found.' });
   target.passwordHash = rawHash || sha256HexServer(rawPwd);
   target.mustSetPassword = false;
-  saveServerUsers(users);
-  return res.json({ success: true, user: sanitizeUserForClient(target) });
+  await saveServerUsersAsync(users);
+  return res.json({ success: true, user: sanitizeUserForClient(target), storageMode: getStorageMode() });
 });
 
 // Serve only explicit frontend static files after authentication (never expose server.js/configs)

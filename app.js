@@ -8871,6 +8871,26 @@ function setModalVisible(id, visible) {
   el.setAttribute("aria-hidden", visible ? "false" : "true");
 }
 
+function updateAdminStorageBanner(storageMode) {
+  const el = document.getElementById("adminStorageStatus");
+  if (!el) return;
+  if (storageMode === "upstash-redis") {
+    el.style.display = "block";
+    el.style.background = "#F0FDF4";
+    el.style.borderColor = "#86EFAC";
+    el.style.color = "#166534";
+    el.innerHTML = "☁️ <strong>Persistent Database Connected (Upstash Redis):</strong> All users, hashed passwords, and bank preferences are permanently saved across all sessions, cold starts, and devices.";
+  } else if (storageMode === "ephemeral-tmp") {
+    el.style.display = "block";
+    el.style.background = "#FFFBEB";
+    el.style.borderColor = "#FCD34D";
+    el.style.color = "#92400E";
+    el.innerHTML = "⚠️ <strong>Temporary /tmp storage active:</strong> Connect <strong>Upstash Redis</strong> in Vercel Dashboard → Storage (auto-adds <code>UPSTASH_REDIS_REST_URL</code> &amp; <code>UPSTASH_REDIS_REST_TOKEN</code>) so users never disappear across cold starts or redeploys.";
+  } else {
+    el.style.display = "none";
+  }
+}
+
 function renderAdminUsersTable() {
   const tbody = document.getElementById("adminUsersTableBody");
   const countEl = document.getElementById("adminUserCount");
@@ -9105,6 +9125,7 @@ function initAuthSystem() {
               createdAt: u.createdAt || ""
             }));
             saveAuthUsers(merged);
+            if (uData.storageMode) updateAdminStorageBanner(uData.storageMode);
             renderAdminUsersTable();
           }
         }).catch(() => {});
