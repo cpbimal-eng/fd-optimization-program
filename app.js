@@ -5917,17 +5917,45 @@ function formatIsoToDdmmyyyy(val) {
 function parseDdmmyyyyToIso(val) {
   const str = String(val || "").trim();
   if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
-  const m = str.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  let m = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2}|\d{4})$/);
+  if (!m) {
+    m = str.match(/^(\d{2})(\d{2})(\d{2}|\d{4})$/);
+  }
   if (!m) return "";
   const day = parseInt(m[1], 10);
   const month = parseInt(m[2], 10);
-  const year = parseInt(m[3], 10);
+  const yearRaw = m[3];
+  const year = yearRaw.length === 2 ? parseInt("20" + yearRaw, 10) : parseInt(yearRaw, 10);
   if (month < 1 || month > 12 || day < 1 || day > 31 || year < 1900 || year > 2100) return "";
   const testDate = new Date(year, month - 1, day);
   if (testDate.getFullYear() !== year || testDate.getMonth() !== month - 1 || testDate.getDate() !== day) {
     return "";
   }
   return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+function getNextDayIso(isoStr) {
+  const m = String(isoStr || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return "";
+  const dt = new Date(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10) + 1);
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+}
+
+function syncPairedDatePicker(textEl, isoVal) {
+  const wrap = textEl ? textEl.closest(".manual-date-wrap") : null;
+  const picker = wrap ? wrap.querySelector('input[type="date"]') : null;
+  if (picker) {
+    picker.value = isoVal && /^\d{4}-\d{2}-\d{2}$/.test(isoVal) ? isoVal : "";
+  }
+}
+
+function syncRowMaturityPickerMin(tr, startIso) {
+  if (!tr) return;
+  const matPicker = tr.querySelector('input[data-date-picker="maturityDate"]');
+  if (!matPicker) return;
+  const tomorrowIso = getNextDayIso(getTodayLocalIso());
+  const afterStart = startIso ? getNextDayIso(startIso) : "";
+  matPicker.min = afterStart && afterStart > tomorrowIso ? afterStart : tomorrowIso;
 }
 
 function getManualHolderColCount() {
@@ -6066,7 +6094,12 @@ function getFirstManualRowError(idx) {
 }
 
 window.handleManualCellKeydown = function(ev, idx, fieldKey, el) {
-  if (!ev || ev.key !== "Tab" || ev.shiftKey) return;
+  if (!ev) return;
+  if (ev.key === "Enter" && (fieldKey === "startDate" || fieldKey === "maturityDate")) {
+    window.handleMaskedDateBlur(idx, fieldKey, el);
+    return;
+  }
+  if (ev.key !== "Tab" || ev.shiftKey) return;
   const item = state.portfolio[idx];
   if (!item) return;
   const msg = validateManualFieldValue(idx, fieldKey, el.value, item);
@@ -6205,8 +6238,8 @@ function renderManualTable() {
         <th class="th-sub-current" style="min-width: 185px; width: 195px;" data-i18n="thAmount">Amount (₹)<span class="th-subhint">(how much FD you are holding)</span></th>
         <th class="th-sub-current" style="min-width: 145px; width: 155px;" data-i18n="thInt">Int %<span class="th-subhint">(annual FD rate %)</span></th>
         <th class="th-sub-current" style="min-width: 195px; width: 205px;">Interest Frequency <span class="req">*</span></th>
-        <th class="th-sub-current" style="min-width: 145px; width: 150px;" data-i18n="thStart">FD Start Date</th>
-        <th class="th-sub-current th-group-divider" style="min-width: 145px; width: 150px;" data-i18n="thMat">FD Maturity Date</th>
+        <th class="th-sub-current" style="min-width: 170px; width: 175px;" data-i18n="thStart">FD Start Date</th>
+        <th class="th-sub-current th-group-divider" style="min-width: 170px; width: 175px;" data-i18n="thMat">FD Maturity Date</th>
         <th class="holder-col-th th-sub-new" style="min-width: 245px; width: 265px;">Holder Names (1–5) <span class="req">*</span><span class="th-subhint">(min 2 letters; click + Add Holder)</span></th>
         <th class="th-sub-new" style="min-width: 195px; width: 205px;">Interest Payout Frequency <span class="req">*</span></th>
       </tr>
@@ -6225,6 +6258,7 @@ function renderManualTable() {
   }
 
   const todayIso = getTodayLocalIso();
+  const tomorrowIso = getNextDayIso(todayIso);
   const todayDmy = formatIsoToDdmmyyyy(todayIso);
   state.portfolio.forEach((item, index) => {
     const tr = document.createElement("tr");
@@ -6235,12 +6269,16 @@ function renderManualTable() {
     const intVal = (item.interestRate !== undefined && item.interestRate !== null && item.interestRate !== "") ? item.interestRate : "";
     const startDisplay = item.startDateDisplay !== undefined ? item.startDateDisplay : formatIsoToDdmmyyyy(item.startDate || "");
     const matDisplay = item.maturityDateDisplay !== undefined ? item.maturityDateDisplay : formatIsoToDdmmyyyy(item.maturityDate || "");
+    const startIso = item.startDate && /^\d{4}-\d{2}-\d{2}$/.test(item.startDate) ? item.startDate : "";
+    const matIso = item.maturityDate && /^\d{4}-\d{2}-\d{2}$/.test(item.maturityDate) ? item.maturityDate : "";
+    const startNextIso = startIso ? getNextDayIso(startIso) : "";
+    const matMinIso = startNextIso && startNextIso > tomorrowIso ? startNextIso : tomorrowIso;
 
-    const hasInvalidStartFormat = Boolean(startDisplay && startDisplay.length === 10 && !parseDdmmyyyyToIso(startDisplay));
+    const hasInvalidStartFormat = Boolean(startDisplay && (startDisplay.length === 10 || startDisplay.length === 8) && !parseDdmmyyyyToIso(startDisplay));
     const hasFutureStartDate = Boolean(item.startDate && item.startDate > todayIso);
     const hasStartError = hasInvalidStartFormat || hasFutureStartDate;
 
-    const hasInvalidMatFormat = Boolean(matDisplay && matDisplay.length === 10 && !parseDdmmyyyyToIso(matDisplay));
+    const hasInvalidMatFormat = Boolean(matDisplay && (matDisplay.length === 10 || matDisplay.length === 8) && !parseDdmmyyyyToIso(matDisplay));
     const hasPastOrTodayMaturity = Boolean(item.maturityDate && item.maturityDate <= todayIso);
     const hasDateMismatch = Boolean(item.startDate && item.maturityDate && new Date(item.maturityDate) <= new Date(item.startDate));
     const hasMatError = hasInvalidMatFormat || hasPastOrTodayMaturity || hasDateMismatch;
@@ -6360,25 +6398,45 @@ function renderManualTable() {
         </select>
       </td>
       <td class="td-current-fd">
-        <input type="text" inputmode="numeric" maxlength="10"
-          class="data-table-input manual-cell-input ${hasStartError ? "input-date-error" : ""}"
-          data-field="startDate"
-          placeholder="DD/MM/YYYY"
-          value="${escapeHtml(startDisplay)}"
-          oninput="clearManualTabError(this); handleMaskedDateInput(${index}, 'startDate', this, event)"
-          onblur="handleMaskedDateBlur(${index}, 'startDate', this)"
-          onkeydown="handleManualCellKeydown(event, ${index}, 'startDate', this)">
+        <div class="manual-date-wrap">
+          <input type="text" inputmode="numeric" maxlength="10"
+            class="data-table-input manual-cell-input manual-date-text-input ${hasStartError ? "input-date-error" : ""}"
+            data-field="startDate"
+            placeholder="DD/MM/YYYY"
+            value="${escapeHtml(startDisplay)}"
+            oninput="clearManualTabError(this); handleMaskedDateInput(${index}, 'startDate', this, event)"
+            onblur="handleMaskedDateBlur(${index}, 'startDate', this)"
+            onkeydown="handleManualCellKeydown(event, ${index}, 'startDate', this)">
+          <div class="manual-date-picker-wrap" title="Choose FD Start Date from calendar">
+            <span class="manual-date-picker-icon" aria-hidden="true">📅</span>
+            <input type="date" class="manual-date-picker" data-date-picker="startDate" tabindex="-1"
+              value="${escapeHtml(startIso)}" max="${escapeHtml(todayIso)}"
+              aria-label="Pick FD Start Date"
+              onclick="openNativeDatePicker(this)"
+              onchange="handleNativeDatePick(${index}, 'startDate', this)">
+          </div>
+        </div>
         <div class="date-err-slot">${startErrHtml}</div>
       </td>
       <td class="td-current-fd td-group-divider">
-        <input type="text" inputmode="numeric" maxlength="10"
-          class="data-table-input manual-cell-input ${hasMatError ? "input-date-error" : ""}"
-          data-field="maturityDate"
-          placeholder="DD/MM/YYYY"
-          value="${escapeHtml(matDisplay)}"
-          oninput="clearManualTabError(this); handleMaskedDateInput(${index}, 'maturityDate', this, event)"
-          onblur="handleMaskedDateBlur(${index}, 'maturityDate', this)"
-          onkeydown="handleManualCellKeydown(event, ${index}, 'maturityDate', this)">
+        <div class="manual-date-wrap">
+          <input type="text" inputmode="numeric" maxlength="10"
+            class="data-table-input manual-cell-input manual-date-text-input ${hasMatError ? "input-date-error" : ""}"
+            data-field="maturityDate"
+            placeholder="DD/MM/YYYY"
+            value="${escapeHtml(matDisplay)}"
+            oninput="clearManualTabError(this); handleMaskedDateInput(${index}, 'maturityDate', this, event)"
+            onblur="handleMaskedDateBlur(${index}, 'maturityDate', this)"
+            onkeydown="handleManualCellKeydown(event, ${index}, 'maturityDate', this)">
+          <div class="manual-date-picker-wrap" title="Choose FD Maturity Date from calendar">
+            <span class="manual-date-picker-icon" aria-hidden="true">📅</span>
+            <input type="date" class="manual-date-picker" data-date-picker="maturityDate" tabindex="-1"
+              value="${escapeHtml(matIso)}" min="${escapeHtml(matMinIso)}"
+              aria-label="Pick FD Maturity Date"
+              onclick="openNativeDatePicker(this)"
+              onchange="handleNativeDatePick(${index}, 'maturityDate', this)">
+          </div>
+        </div>
         <div class="date-err-slot">${matErrHtml}</div>
       </td>
       ${holderCellsHtml}
@@ -6398,13 +6456,69 @@ function renderManualTable() {
   validateAllRequired();
 }
 
+window.openNativeDatePicker = function(pickerEl) {
+  if (!pickerEl || typeof pickerEl.showPicker !== "function") return;
+  try {
+    pickerEl.showPicker();
+  } catch (_) {}
+};
+
+window.handleNativeDatePick = function(idx, field, pickerEl) {
+  const item = state.portfolio[idx];
+  if (!item || !pickerEl) return;
+  const iso = String(pickerEl.value || "").trim();
+  const wrap = pickerEl.closest(".manual-date-wrap");
+  const textEl = wrap ? wrap.querySelector('input[type="text"]') : null;
+  const rawKey = field === "startDate" ? "startDateDisplay" : "maturityDateDisplay";
+  const dmy = iso ? formatIsoToDdmmyyyy(iso) : "";
+  item[field] = iso;
+  item[rawKey] = dmy;
+  if (textEl) {
+    clearManualTabError(textEl);
+    textEl.value = dmy;
+  }
+
+  const todayIso = getTodayLocalIso();
+  const todayDmy = formatIsoToDdmmyyyy(todayIso);
+  let errHtml = "";
+  let hasErr = false;
+  if (field === "startDate") {
+    const future = Boolean(iso && iso > todayIso);
+    hasErr = future;
+    if (future) errHtml = `<div class="date-error-msg">⚠️ Must be &le; Today (${todayDmy})</div>`;
+    syncRowMaturityPickerMin(pickerEl.closest("tr"), iso);
+  } else {
+    if (iso) {
+      item.maturityStatus = iso <= todayIso ? "Matured" : "On Going";
+      if (iso <= todayIso) {
+        showShareConfirmModal(
+          "⚠️ FD Already Matured",
+          "FD is already matured. Only for running FDs this program can be used — please enter a Maturity Date after today's date."
+        );
+      }
+    }
+    const matured = Boolean(iso && iso <= todayIso);
+    const mismatch = Boolean(item.startDate && iso && new Date(iso) <= new Date(item.startDate));
+    hasErr = matured || mismatch;
+    if (mismatch) errHtml = `<div class="date-error-msg">⚠️ Must be after Start Date</div>`;
+    else if (matured) errHtml = `<div class="date-error-msg">⚠️ FD is already matured (must be &gt; Today)</div>`;
+  }
+
+  if (textEl) textEl.classList.toggle("input-date-error", hasErr);
+  const td = pickerEl.closest("td");
+  const slot = td ? td.querySelector(".date-err-slot") : null;
+  if (slot) slot.innerHTML = errHtml;
+  updatePortfolioStats();
+  validateAllRequired();
+};
+
 window.handleMaskedDateInput = function(idx, field, el, ev) {
   const isDelete = Boolean(ev && ev.inputType && ev.inputType.startsWith("delete"));
-  const rawStr = String(el.value || "");
+  const rawStr = String(el.value || "").replace(/-/g, "/");
   let formatted = "";
 
-  // Support explicit '/' keystrokes cleanly (e.g., typing "5/" -> "05/", "05/1/" -> "05/01/")
-  if (!isDelete && (rawStr.endsWith("/") || (ev && ev.data === "/"))) {
+  // Support explicit '/' (or '-') keystrokes cleanly (e.g., typing "5/" -> "05/", "05/1/" -> "05/01/")
+  if (!isDelete && (rawStr.endsWith("/") || (ev && (ev.data === "/" || ev.data === "-")))) {
     const slashParts = rawStr.split("/");
     if (slashParts.length === 2 && /^\d{1,2}$/.test(slashParts[0])) {
       formatted = `${slashParts[0].padStart(2, "0")}/`;
@@ -6439,18 +6553,21 @@ window.handleMaskedDateInput = function(idx, field, el, ev) {
   if (!item) return;
   const rawKey = field === "startDate" ? "startDateDisplay" : "maturityDateDisplay";
   item[rawKey] = formatted;
+  const td = el.closest("td");
+  const tr = el.closest("tr");
 
   if (formatted.length === 10) {
     const iso = parseDdmmyyyyToIso(formatted);
     item[field] = iso;
+    syncPairedDatePicker(el, iso);
+    if (field === "startDate") syncRowMaturityPickerMin(tr, iso);
     const todayIso = getTodayLocalIso();
     if (field === "startDate" && iso && iso <= todayIso) {
       el.classList.remove("input-date-error");
-      const slot = el.parentElement ? el.parentElement.querySelector(".date-err-slot") : null;
+      const slot = td ? td.querySelector(".date-err-slot") : null;
       if (slot) slot.innerHTML = "";
       updatePortfolioStats();
       validateAllRequired();
-      const tr = el.closest("tr");
       const matInput = tr ? tr.querySelector('input[data-field="maturityDate"]') : null;
       if (matInput) {
         matInput.focus();
@@ -6468,8 +6585,17 @@ window.handleMaskedDateInput = function(idx, field, el, ev) {
     }
     updatePortfolioStats();
     validateAllRequired();
+  } else if (formatted.length === 8) {
+    // Allow 2-digit year entry silently (expanded visibly to 20YY on blur / Enter)
+    const iso = parseDdmmyyyyToIso(formatted);
+    item[field] = iso;
+    syncPairedDatePicker(el, iso);
+    if (field === "startDate") syncRowMaturityPickerMin(tr, iso);
+    validateAllRequired();
   } else {
     item[field] = "";
+    syncPairedDatePicker(el, "");
+    if (field === "startDate") syncRowMaturityPickerMin(tr, "");
     validateAllRequired();
   }
 };
@@ -6477,24 +6603,51 @@ window.handleMaskedDateInput = function(idx, field, el, ev) {
 window.handleMaskedDateBlur = function(idx, field, el) {
   const item = state.portfolio[idx];
   if (!item) return;
+  const rawKey = field === "startDate" ? "startDateDisplay" : "maturityDateDisplay";
   const val = String(el.value || "").trim();
   const iso = parseDdmmyyyyToIso(val);
-  if (iso) {
-    item[field] = iso;
-    item[field === "startDate" ? "startDateDisplay" : "maturityDateDisplay"] = formatIsoToDdmmyyyy(iso);
-  }
+  const td = el.closest("td");
+  const tr = el.closest("tr");
   const todayIso = getTodayLocalIso();
   const todayDmy = formatIsoToDdmmyyyy(todayIso);
+
+  if (iso) {
+    const fullDmy = formatIsoToDdmmyyyy(iso);
+    item[field] = iso;
+    item[rawKey] = fullDmy;
+    if (el.value !== fullDmy) {
+      el.value = fullDmy;
+    }
+    syncPairedDatePicker(el, iso);
+    if (field === "startDate") {
+      syncRowMaturityPickerMin(tr, iso);
+    } else if (field === "maturityDate") {
+      item.maturityStatus = iso <= todayIso ? "Matured" : "On Going";
+      if (val.length < 10 && iso <= todayIso) {
+        showShareConfirmModal(
+          "⚠️ FD Already Matured",
+          "FD is already matured. Only for running FDs this program can be used — please enter a Maturity Date after today's date."
+        );
+      }
+    }
+  } else {
+    if (!val || val.length === 10 || val.length === 8) {
+      item[field] = "";
+      syncPairedDatePicker(el, "");
+      if (field === "startDate") syncRowMaturityPickerMin(tr, "");
+    }
+  }
+
   let errHtml = "";
   let hasErr = false;
   if (field === "startDate") {
-    const badFmt = Boolean(val && val.length === 10 && !iso);
+    const badFmt = Boolean(val && (val.length === 10 || val.length === 8) && !iso);
     const future = Boolean(item.startDate && item.startDate > todayIso);
     hasErr = badFmt || future;
     if (badFmt) errHtml = `<div class="date-error-msg">⚠️ Invalid calendar date (DD/MM/YYYY)</div>`;
     else if (future) errHtml = `<div class="date-error-msg">⚠️ Must be &le; Today (${todayDmy})</div>`;
   } else {
-    const badFmt = Boolean(val && val.length === 10 && !iso);
+    const badFmt = Boolean(val && (val.length === 10 || val.length === 8) && !iso);
     const matured = Boolean(item.maturityDate && item.maturityDate <= todayIso);
     const mismatch = Boolean(item.startDate && item.maturityDate && new Date(item.maturityDate) <= new Date(item.startDate));
     hasErr = badFmt || matured || mismatch;
@@ -6503,7 +6656,7 @@ window.handleMaskedDateBlur = function(idx, field, el) {
     else if (matured) errHtml = `<div class="date-error-msg">⚠️ FD is already matured (must be &gt; Today)</div>`;
   }
   el.classList.toggle("input-date-error", hasErr);
-  const slot = el.parentElement ? el.parentElement.querySelector(".date-err-slot") : null;
+  const slot = td ? td.querySelector(".date-err-slot") : null;
   if (slot) slot.innerHTML = errHtml;
   updatePortfolioStats();
   validateAllRequired();
