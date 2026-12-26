@@ -470,10 +470,12 @@
     const avgSafeCapPerBank = (!cfg.allowUninsuredAboveDicgc && eligible.length > 0)
       ? Math.max(100000, eligible.reduce((s, e) => s + e.capInfo.availableCap, 0) / eligible.length)
       : dicgcCapacityPerBank;
-    const minBanksForSafety = Math.min(eligible.length, totalInvestment > avgSafeCapPerBank ? Math.ceil(totalInvestment / avgSafeCapPerBank) : Math.min(3, eligible.length));
+    const minBanksForSafety = Math.min(eligible.length, totalInvestment > avgSafeCapPerBank ? Math.ceil(totalInvestment / avgSafeCapPerBank) : 1);
     const minBanksForRetailLimit = totalInvestment > RETAIL_THRESHOLD ? Math.min(eligible.length, Math.ceil(totalInvestment / (RETAIL_THRESHOLD * 0.95))) : 1;
     const minBanksForSize = totalInvestment > 2000000 ? Math.min(eligible.length, Math.ceil(totalInvestment / 2000000)) : 1;
-    const baseMax = key === "safe" ? 8 : (key === "balanced" ? 6 : 5);
+    let baseMax = key === "safe" ? 8 : (key === "balanced" ? 6 : 5);
+    if (totalInvestment <= 300000) baseMax = 1;
+    else if (totalInvestment <= 1000000) baseMax = Math.min(baseMax, 2);
     const maxActiveBanks = Math.min(eligible.length, Math.max(baseMax, minBanksForSafety, minBanksForRetailLimit, minBanksForSize));
     const selectedPool = eligible.slice(0, maxActiveBanks);
 
@@ -760,13 +762,14 @@
       ];
       const rung = ladderRungs[rowIdx % ladderRungs.length];
       const rowTenureDays = enableLadder ? (fdType === "NRI FD" ? Math.max(365, rung.days) : rung.days) : tenureDays;
+      const rowExposureFraction = enableLadder ? getAccruedExposureFraction(payoutFreq, rowTenureDays) : exposureFraction;
       const { interest, maturityValue } = computeInterestFn(amount, rate, rowTenureDays, payoutFreq);
       const roundedInterest = Math.round(interest);
       const roundedMaturity = amount + roundedInterest;
       const sharePct = totalInvestment > 0 ? (amount / totalInvestment) * 100 : 0;
 
       // DICGC covers eligible principal + accrued interest at risk up to ₹5L per capacity per insured bank
-      const accruedInterestAtRisk = Math.round(roundedInterest * exposureFraction);
+      const accruedInterestAtRisk = Math.round(roundedInterest * rowExposureFraction);
       const totalBankExposureWithInterest = capInfo.existing + amount + accruedInterestAtRisk;
       const insuredTotal = ev.dicgcEligible ? Math.min(capInfo.insuredCapTotal, amount + accruedInterestAtRisk, Math.max(0, capInfo.insuredCapTotal - capInfo.existing)) : 0;
       const uninsuredTotal = Math.max(0, (amount + accruedInterestAtRisk) - insuredTotal);
@@ -797,7 +800,7 @@
       const explanation = [
         `Selected with strategy score ${score}/100 under ${cfg.label}.`,
         `Rating: ${ev.ratingInfo.label}; CAR: ${ev.hasCar ? ev.car.toFixed(1) + "%" : "Not Available"}; GNPA: ${ev.hasGnpa ? ev.gnpa.toFixed(1) + "%" : "Not Available"}; Penalty: ${ev.penaltyInfo.label}.`,
-        `FD Rate: ${(rate * 100).toFixed(2)}% p.a. (${tenureDays} days, ${payoutFreq}) yielding ~₹${roundedInterest.toLocaleString("en-IN")} interest (maturity ~₹${roundedMaturity.toLocaleString("en-IN")}).`,
+        `FD Rate: ${(rate * 100).toFixed(2)}% p.a. (${rowTenureDays} days${enableLadder ? ` · Ladder: ${rung.label}` : ""}, ${payoutFreq}) yielding ~₹${roundedInterest.toLocaleString("en-IN")} interest (maturity ~₹${roundedMaturity.toLocaleString("en-IN")}).`,
         `Allocated ₹${amount.toLocaleString("en-IN")} (${sharePct.toFixed(1)}% of investment) proportionally by suitability score within exposure limit.`,
         dicgcNote,
         missingNote

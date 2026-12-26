@@ -2630,7 +2630,7 @@ function getEffectiveFrequencyMultiplierAndRate(nominalRate, payoutFrequency, ho
   const r = Number(nominalRate) || 0;
   if (r <= 0) return { effectiveAnnualRate: 0, compoundFactor: 1, freqLabel: normalizePayoutFrequency(payoutFrequency) || "End of the tenure" };
   const freq = normalizePayoutFrequency(payoutFrequency) || "End of the tenure";
-  const years = Math.max(0.25, (Number(horizonDays) || 365) / 365);
+  const years = Math.max(1 / 365, (Number(horizonDays) || 365) / 365);
 
   if (freq === "Monthly") {
     // Monthly payout discounted from quarterly compounding
@@ -2672,14 +2672,23 @@ function getLiveBankNamesAlphabetical() {
 // ============================================================================
 
 const RATING_BASE_SCORES = {
-  "CRISIL AAA": 100,
-  "CRISIL AA+": 92,
-  "CRISIL AA": 84,
-  "CRISIL AA-": 76,
-  "CRISIL A+": 68,
-  "CRISIL A": 58,
-  "CRISIL A-": 48
+  "CRISIL AAA": 100, "AAA": 100,
+  "CRISIL AA+": 92, "AA+": 92,
+  "CRISIL AA": 85, "AA": 85,
+  "CRISIL AA-": 78, "AA-": 78,
+  "CRISIL A+": 70, "A+": 70,
+  "CRISIL A": 63, "A": 63,
+  "CRISIL A-": 56, "A-": 56,
+  "CRISIL BBB+": 48, "BBB+": 48,
+  "CRISIL BBB": 42, "BBB": 42
 };
+
+function resolveRatingScoreForApp(rawRating) {
+  const upper = String(rawRating || "").trim().toUpperCase().replace(/\s+/g, " ");
+  if (RATING_BASE_SCORES[upper] !== undefined) return RATING_BASE_SCORES[upper];
+  const m = upper.match(/\b(AAA|AA\+|AA-|AA|A\+|A-|A|BBB\+|BBB)\b/);
+  return m && RATING_BASE_SCORES[m[1]] !== undefined ? RATING_BASE_SCORES[m[1]] : 45;
+}
 
 const DSIB_BANK_KEYWORDS = ["state bank of india", "hdfc bank", "icici bank"];
 
@@ -2709,12 +2718,12 @@ function computeBankStrengthMetrics(bankObj) {
   const gnpa = hasGnpa ? bankObj.gnpa_percent : null;
 
   // Conservative penalty (45) when indicators are missing — never award optimistic defaults
-  const ratingScore = hasRating ? (RATING_BASE_SCORES[rating] || 50) : 45;
+  const ratingScore = hasRating ? resolveRatingScoreForApp(rating) : 45;
   const carScore = hasCar ? Math.min(100, Math.max(0, (car - 8.0) * 6.5)) : 45;
   const gnpaScore = hasGnpa ? Math.min(100, Math.max(0, 100 - gnpa * 14.0)) : 45;
 
-  const strengthScore = Math.round(0.45 * ratingScore + 0.30 * carScore + 0.25 * gnpaScore);
-  return { rating, car: hasCar ? car : 0, gnpa: hasGnpa ? gnpa : 0, hasRating, hasCar, hasGnpa, strengthScore };
+  const strengthScore = Math.round((0.45 * ratingScore + 0.30 * carScore + 0.25 * gnpaScore) * 10) / 10;
+  return { rating, car: hasCar ? car : 0, gnpa: hasGnpa ? gnpa : 0, hasRating, hasCar, hasGnpa, ratingScore, strengthScore };
 }
 
 function cleanUiDashText(str) {
@@ -2909,7 +2918,7 @@ function getBankStrengthInfo(bankNameOrObj) {
     gnpa: 3.2,
     strengthScore: 70
   };
-  const ratingScore = RATING_BASE_SCORES[metrics.rating] || 70;
+  const ratingScore = metrics.ratingScore || resolveRatingScoreForApp(metrics.rating);
   const hasPoorRating = ratingScore < 76; // Below CRISIL AA- (A+, A, A-, etc.)
   const hasPoorPerformance = metrics.gnpa >= 4.0 || metrics.car < 14.0 || metrics.strengthScore < 70;
   const isPoorBank = hasPoorRating || hasPoorPerformance;
@@ -2961,7 +2970,7 @@ function getTenureMatchedRateForBank(bankObj, fdType, horizonDays = 365) {
   };
 }
 
-function getRankedTargetBanks(fdType = state.fdType, horizonDays = null) {
+function getRankedTargetBanks(fdType = state.fdType, horizonDays = null, applyStrategyFloors = false) {
   const sourceList = (typeof RBI_ALL_BANKS !== "undefined" && Array.isArray(RBI_ALL_BANKS) && RBI_ALL_BANKS.length > 0)
     ? RBI_ALL_BANKS
     : ((typeof RBI_BANKS !== "undefined" && Array.isArray(RBI_BANKS) && RBI_BANKS.length > 0) ? RBI_BANKS : []);
@@ -2985,7 +2994,7 @@ function getRankedTargetBanks(fdType = state.fdType, horizonDays = null) {
   }).filter(x => x.rate > 0);
   if (resolvedRows.length === 0) return [];
 
-  // Strategy-aligned scoring matching DynamicAllocationEngine (eliminates Track A vs Track B contradiction)
+  // Strategy-aligned scoring & optional exclusion floors matching DynamicAllocationEngine
   const modeKey = (state.riskMode === "high_risk")
     ? "high_risk"
     : ((state.riskMode === "balanced" || state.riskMode === "partial_risk") ? "balanced" : "safe");
@@ -2995,13 +3004,23 @@ function getRankedTargetBanks(fdType = state.fdType, horizonDays = null) {
   const wStrength = engineCfg ? (engineCfg.weights.financialStrength + engineCfg.weights.creditRating + engineCfg.weights.dicgcProtection) : (modeKey === "safe" ? 0.85 : (modeKey === "balanced" ? 0.60 : 0.25));
   const wRate = engineCfg ? (engineCfg.weights.fdRate + engineCfg.weights.penalty) : (modeKey === "safe" ? 0.15 : (modeKey === "balanced" ? 0.40 : 0.75));
   const dsibBonus = engineCfg && typeof engineCfg.dsibBonus === "number" ? engineCfg.dsibBonus : (modeKey === "safe" ? 6 : (modeKey === "balanced" ? 3 : 0));
+  const minStrengthFloor = engineCfg ? engineCfg.minStrengthScore : (modeKey === "safe" ? 68 : (modeKey === "balanced" ? 62 : 55));
+  const minRatingFloor = engineCfg ? engineCfg.minRatingScore : (modeKey === "safe" ? 70 : (modeKey === "balanced" ? 65 : 60));
+  const minCarFloor = engineCfg ? engineCfg.minCarPercent : (modeKey === "safe" ? 14.0 : (modeKey === "balanced" ? 12.5 : 11.5));
+  const maxGnpaFloor = engineCfg ? engineCfg.maxGnpaPercent : (modeKey === "safe" ? 5.0 : (modeKey === "balanced" ? 5.5 : 7.0));
 
   const ranked = resolvedRows.map(({ b, rate, slabLabel, isSlabFallback }) => {
-    const { rating, car, gnpa, strengthScore } = computeBankStrengthMetrics(b);
+    const { rating, car, gnpa, hasRating, hasCar, hasGnpa, ratingScore, strengthScore } = computeBankStrengthMetrics(b);
     const adjustedStrength = Math.min(100, strengthScore + (isDsibBank(b.name) ? dsibBonus : 0));
     // Fixed realistic rate anchor band (4.5%–9.5%)
     const rateScore = Math.max(0, Math.min(100, ((rate - 0.045) / 0.05) * 100));
     const compositeScore = Math.round((wRate * rateScore + wStrength * adjustedStrength) * 10) / 10;
+    const meetsFloors = (
+      strengthScore >= minStrengthFloor &&
+      (!hasRating || ratingScore >= minRatingFloor) &&
+      (!hasCar || car >= minCarFloor) &&
+      (!hasGnpa || gnpa <= maxGnpaFloor)
+    );
 
     return {
       bank: b.name,
@@ -3013,18 +3032,26 @@ function getRankedTargetBanks(fdType = state.fdType, horizonDays = null) {
       tenure: slabLabel || cleanUiDashText(b.tenure),
       isSlabFallback,
       isDsib: isDsibBank(b.name),
+      rawStrengthScore: strengthScore,
       strengthScore: adjustedStrength,
+      meetsStrategyFloors: meetsFloors,
       compositeScore
     };
   });
 
-  ranked.sort((a, b) => {
+  let finalList = ranked;
+  if (applyStrategyFloors) {
+    const strictlyEligible = ranked.filter(r => r.meetsStrategyFloors);
+    if (strictlyEligible.length > 0) finalList = strictlyEligible;
+  }
+
+  finalList.sort((a, b) => {
     if (b.compositeScore !== a.compositeScore) return b.compositeScore - a.compositeScore;
     if (Math.abs(b.rate - a.rate) > 1e-6) return b.rate - a.rate;
     return b.strengthScore - a.strengthScore;
   });
 
-  return ranked;
+  return finalList;
 }
 
 function getSelectedBankSet() {
@@ -3036,15 +3063,16 @@ function getSelectedBankSet() {
 }
 
 function getActiveTargetBanks(fdType = state.fdType, horizonDays = null) {
-  const ranked = getRankedTargetBanks(fdType, horizonDays);
-  if (state.bankSelectionMode !== "selected") {
-    return ranked;
+  const rankedUnfiltered = getRankedTargetBanks(fdType, horizonDays, false);
+  let scoped = rankedUnfiltered;
+  if (state.bankSelectionMode === "selected") {
+    const checkedSet = getSelectedBankSet();
+    scoped = (state.bankFilterMode === "exclude")
+      ? rankedUnfiltered.filter(b => !checkedSet.has(b.bank))
+      : rankedUnfiltered.filter(b => checkedSet.has(b.bank));
   }
-  const checkedSet = getSelectedBankSet();
-  if (state.bankFilterMode === "exclude") {
-    return ranked.filter(b => !checkedSet.has(b.bank));
-  }
-  return ranked.filter(b => checkedSet.has(b.bank));
+  const strictlySafe = scoped.filter(b => b.meetsStrategyFloors !== false);
+  return strictlySafe.length > 0 ? strictlySafe : scoped;
 }
 
 let bankJumpHighlightName = "";
@@ -7353,20 +7381,16 @@ function getDynamicDicgcSplit(
     : amount;
   let sfbUsedThisFd = 0;
 
-  const getEffectiveSlotCap = (bankObj) => {
+  const getSafeInterestFactor = (bankObj) => {
     const rate = bankObj ? Number(bankObj.rate) || 0 : 0;
-    if (rate <= 0) return DICGC_CAP;
+    if (rate <= 0) return 1;
     const { effectiveAnnualRate, compoundFactor } = getEffectiveFrequencyMultiplierAndRate(rate, payoutFreq, horizonDays);
     const totalFactor = compoundFactor > 1
       ? compoundFactor
       : 1 + Math.max(0, effectiveAnnualRate) * (horizonDays / 365);
     const exposureFraction = getAccruedInterestExposureFraction(payoutFreq, horizonDays);
-    const safeInterestFactor = 1 + Math.max(0, totalFactor - 1) * exposureFraction;
-    if (!Number.isFinite(safeInterestFactor) || safeInterestFactor <= 1) return DICGC_CAP;
-    const rawSafePrincipal = Math.max(0, (DICGC_CAP - 0.5) / safeInterestFactor);
-    return rawSafePrincipal >= 10000
-      ? Math.floor(rawSafePrincipal / SPLIT_ROUND_UNIT) * SPLIT_ROUND_UNIT
-      : Math.floor(rawSafePrincipal);
+    const f = 1 + Math.max(0, totalFactor - 1) * exposureFraction;
+    return Number.isFinite(f) && f > 1 ? f : 1;
   };
 
   const getUsed = (bankName, genericSlot) => {
@@ -7374,39 +7398,54 @@ function getDynamicDicgcSplit(
     return (usedTracker[key] || 0) + (localDelta[key] || 0);
   };
 
+  const getRawSafePrincipalAvail = (bankName, genericSlot, bankObj = null) => {
+    const used = getUsed(bankName, genericSlot);
+    const factor = getSafeInterestFactor(bankObj);
+    return Math.max(0, (DICGC_CAP - 0.5 - used) / factor);
+  };
+
+  // True remaining insured principal headroom: (5,00,000 - existing P+I) / interestFactor, floored to ₹5,000 when >= ₹5,000
   const getInsuredAvail = (bankName, genericSlot, bankObj = null) => {
-    const capPerSlot = getEffectiveSlotCap(bankObj);
-    return Math.max(0, capPerSlot - getUsed(bankName, genericSlot));
+    const rawSafePrincipal = getRawSafePrincipalAvail(bankName, genericSlot, bankObj);
+    return rawSafePrincipal >= SPLIT_ROUND_UNIT
+      ? Math.floor(rawSafePrincipal / SPLIT_ROUND_UNIT) * SPLIT_ROUND_UNIT
+      : Math.floor(rawSafePrincipal);
   };
 
   const getBankTotalUsed = (bankName) => {
     return genericSlots.reduce((sum, slot) => sum + getUsed(bankName, slot), 0);
   };
 
-  const getBankTotalCap = (bankObj) => {
-    const rule = getBankTierRule(bankObj);
-    if (rule.isUnlimited) return Infinity;
-    const baseInsured = getEffectiveSlotCap(bankObj) * slotCount;
-    return baseInsured + rule.riskAllowance;
+  const getBankTotalInsuredAvail = (bankObj) => {
+    let totalInsuredRoom = 0;
+    for (let sIdx = 0; sIdx < slotCount; sIdx++) {
+      totalInsuredRoom += getInsuredAvail(bankObj.bank, genericSlots[sIdx], bankObj);
+    }
+    return totalInsuredRoom;
   };
 
   const getBankRemainingRoom = (bankObj) => {
-    const cap = getBankTotalCap(bankObj);
-    if (!Number.isFinite(cap)) return Infinity;
-    return Math.max(0, cap - getBankTotalUsed(bankObj.bank));
+    const rule = getBankTierRule(bankObj);
+    if (rule.isUnlimited) return Infinity;
+    const insuredRoom = getBankTotalInsuredAvail(bankObj);
+    if (rule.riskAllowance <= 0) return insuredRoom;
+    const existingOverDicgc = Math.max(0, getBankTotalUsed(bankObj.bank) - DICGC_CAP * slotCount);
+    const riskRoom = Math.floor(Math.max(0, rule.riskAllowance - existingOverDicgc) / SPLIT_ROUND_UNIT) * SPLIT_ROUND_UNIT;
+    return insuredRoom + riskRoom;
   };
 
   let uninsuredAmount = 0;
   const recordAllocation = (bankObj, genericSlot, val) => {
     if (val <= 0) return;
-    const capPerSlot = getEffectiveSlotCap(bankObj);
+    const factor = getSafeInterestFactor(bankObj);
+    const exposedAddition = Math.round(val * factor);
     const key = `${genericSlot}::${bankObj.bank}`;
     const prev = getUsed(bankObj.bank, genericSlot);
-    const next = prev + val;
-    uninsuredAmount += Math.max(0, next - capPerSlot) - Math.max(0, prev - capPerSlot);
-    localDelta[key] = (localDelta[key] || 0) + val;
+    const next = prev + exposedAddition;
+    uninsuredAmount += Math.max(0, next - DICGC_CAP) - Math.max(0, prev - DICGC_CAP);
+    localDelta[key] = (localDelta[key] || 0) + exposedAddition;
     if (commitAllocation) {
-      usedTracker[key] = (usedTracker[key] || 0) + val;
+      usedTracker[key] = (usedTracker[key] || 0) + exposedAddition;
     }
   };
 
@@ -7468,8 +7507,15 @@ function getDynamicDicgcSplit(
 
     for (let sIdx = 0; sIdx < slotCount && budget > 0; sIdx++) {
       const slotKey = genericSlots[sIdx];
-      const avail = getInsuredAvail(b.bank, slotKey, b);
-      const take = Math.min(budget, avail);
+      const exactAvail = getRawSafePrincipalAvail(b.bank, slotKey, b);
+      const flooredAvail = getInsuredAvail(b.bank, slotKey, b);
+      // Skip tiny < ₹5,000 scraps on nearly-full retained slots unless caller's remaining demand itself < ₹5,000
+      if (!ignoreCap && maxTake >= SPLIT_ROUND_UNIT && flooredAvail < SPLIT_ROUND_UNIT) continue;
+      // Take full remaining budget when it fits cleanly inside exact DICGC+interest headroom; otherwise fill floored ₹5,000 cap
+      const fitsCompletely = (!isSfbBank || ignoreSfbCap || !nonSfbExistsInPool || budget <= sfbRoom) && budget <= exactAvail;
+      const take = fitsCompletely
+        ? budget
+        : (maxTake >= SPLIT_ROUND_UNIT ? Math.min(budget, flooredAvail) : Math.min(budget, Math.floor(exactAvail)));
       if (take > 0) {
         pushOrMergeAllocation(b.bank, sIdx, b.rate, b.tenure, take);
         recordAllocation(b, slotKey, take);
@@ -7479,19 +7525,24 @@ function getDynamicDicgcSplit(
     }
 
     if (budget > 0) {
-      // Allocate any Partial Risk / PSU overflow into the least-used generic slot
-      let bestIdx = 0;
-      let minUsed = getUsed(b.bank, genericSlots[0]);
-      for (let sIdx = 1; sIdx < slotCount; sIdx++) {
-        const u = getUsed(b.bank, genericSlots[sIdx]);
-        if (u < minUsed) {
-          minUsed = u;
-          bestIdx = sIdx;
+      // Allocate any Partial Risk / PSU overflow into the least-used generic slot (keeping ₹5,000 multiples when demand >= ₹5,000)
+      const ovTake = (!ignoreCap && maxTake >= SPLIT_ROUND_UNIT)
+        ? Math.floor(budget / SPLIT_ROUND_UNIT) * SPLIT_ROUND_UNIT
+        : budget;
+      if (ovTake > 0) {
+        let bestIdx = 0;
+        let minUsed = getUsed(b.bank, genericSlots[0]);
+        for (let sIdx = 1; sIdx < slotCount; sIdx++) {
+          const u = getUsed(b.bank, genericSlots[sIdx]);
+          if (u < minUsed) {
+            minUsed = u;
+            bestIdx = sIdx;
+          }
         }
+        pushOrMergeAllocation(b.bank, bestIdx, b.rate, b.tenure, ovTake);
+        recordAllocation(b, genericSlots[bestIdx], ovTake);
+        took += ovTake;
       }
-      pushOrMergeAllocation(b.bank, bestIdx, b.rate, b.tenure, budget);
-      recordAllocation(b, genericSlots[bestIdx], budget);
-      took += budget;
     }
     if (isSfbBank && took > 0) sfbUsedThisFd += took;
     if (excludeBankNamesSet && took > 0 && excludeBankNamesSet.has(getCanonicalBankKey(b.bank))) {
