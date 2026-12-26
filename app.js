@@ -2971,7 +2971,7 @@ function getTenureMatchedRateForBank(bankObj, fdType, horizonDays = 365) {
   };
 }
 
-function getRankedTargetBanks(fdType = state.fdType, horizonDays = null, applyStrategyFloors = false) {
+function getRankedTargetBanks(fdType = state.fdType, horizonDays = null, applyStrategyFloors = false, riskModeOverride = state.riskMode) {
   const sourceList = (typeof RBI_ALL_BANKS !== "undefined" && Array.isArray(RBI_ALL_BANKS) && RBI_ALL_BANKS.length > 0)
     ? RBI_ALL_BANKS
     : ((typeof RBI_BANKS !== "undefined" && Array.isArray(RBI_BANKS) && RBI_BANKS.length > 0) ? RBI_BANKS : []);
@@ -2996,9 +2996,10 @@ function getRankedTargetBanks(fdType = state.fdType, horizonDays = null, applySt
   if (resolvedRows.length === 0) return [];
 
   // Strategy-aligned scoring & optional exclusion floors matching DynamicAllocationEngine
-  const modeKey = (state.riskMode === "high_risk")
+  const rawMode = riskModeOverride || state.riskMode;
+  const modeKey = (rawMode === "high_risk")
     ? "high_risk"
-    : ((state.riskMode === "balanced" || state.riskMode === "partial_risk") ? "balanced" : "safe");
+    : ((rawMode === "balanced" || rawMode === "partial_risk") ? "balanced" : "safe");
   const engineCfg = (typeof window !== "undefined" && window.DynamicAllocationEngine && window.DynamicAllocationEngine.STRATEGY_CONFIGS)
     ? window.DynamicAllocationEngine.STRATEGY_CONFIGS[modeKey]
     : null;
@@ -3063,8 +3064,8 @@ function getSelectedBankSet() {
   );
 }
 
-function getActiveTargetBanks(fdType = state.fdType, horizonDays = null) {
-  const rankedUnfiltered = getRankedTargetBanks(fdType, horizonDays, false);
+function getActiveTargetBanks(fdType = state.fdType, horizonDays = null, riskModeOverride = state.riskMode) {
+  const rankedUnfiltered = getRankedTargetBanks(fdType, horizonDays, false, riskModeOverride);
   let scoped = rankedUnfiltered;
   if (state.bankSelectionMode === "selected") {
     const checkedSet = getSelectedBankSet();
@@ -4668,9 +4669,6 @@ function initEventListeners() {
     updateStrategyHints();
     updateDynamicPrompt();
     validateAllRequired();
-    if (state.portfolio && state.portfolio.length > 0 && state.fdType) {
-      runOptimization();
-    }
   };
 
   window.switchStrategyFromReport = (mode) => {
@@ -5163,7 +5161,8 @@ function resolveEffectiveHolders(item = null) {
 function getPortfolioActualHoldersSummary(useProcessableOnly = false) {
   const maxAllowed = 5;
   let longest = [];
-  const sourceList = useProcessableOnly ? getProcessablePortfolio() : (state.portfolio || []);
+  const processable = getProcessablePortfolio();
+  const sourceList = (useProcessableOnly || processable.length > 0) ? processable : (state.portfolio || []);
   for (const item of sourceList) {
     const rowRes = resolveEffectiveHolders(item);
     if (rowRes.hasExplicitNames && rowRes.actualNames.length > longest.length) {
@@ -8220,6 +8219,11 @@ function getDynamicDicgcSplit(
 
   const payoutFreq = normalizePayoutFrequency(payoutOptions && payoutOptions.payoutFrequency) || "End of the tenure";
   const horizonDays = Math.max(1, (payoutOptions && payoutOptions.horizonDays) || 365);
+  const evalDays = Math.max(1, (payoutOptions && payoutOptions.evalDays) || horizonDays);
+  const rawModeArg = (payoutOptions && payoutOptions.riskMode) ? payoutOptions.riskMode : state.riskMode;
+  const effectiveRiskMode = (rawModeArg === "high_risk")
+    ? "high_risk"
+    : ((rawModeArg === "balanced" || rawModeArg === "partial_risk") ? "balanced" : "safe");
 
   const isJointMode = resolved.actualCount > 1;
   const actualNames = resolved.actualDisplayNames.slice(0, resolved.actualCount);
@@ -8238,9 +8242,9 @@ function getDynamicDicgcSplit(
     ? rankedBanks.filter(b => excludeBankNamesSet.has(getCanonicalBankKey(b.bank)))
     : [];
   const usedReusedBankFlag = { reused: false };
-  const sfbShareLimit = (state.riskMode === "high_risk")
+  const sfbShareLimit = (effectiveRiskMode === "high_risk")
     ? 0.85
-    : ((state.riskMode === "balanced" || state.riskMode === "partial_risk") ? 0.60 : 0.40);
+    : (effectiveRiskMode === "balanced" ? 0.60 : 0.40);
   const nonSfbExistsInPool = rankedBanks.some(b => getBankTierRule(b).tier !== "sfb");
   const SPLIT_ROUND_UNIT = 5000;
   const sfbBudgetForFd = (nonSfbExistsInPool && amount >= 10000)
@@ -8292,28 +8296,13 @@ function getDynamicDicgcSplit(
   };
 
   const getBankRemainingRoom = (bankObj) => {
-    const rule = getBankTierRule(bankObj);
+    const rule = getBankTierRule(bankObj, effectiveRiskMode);
     if (rule.isUnlimited) return Infinity;
     const insuredRoom = getBankTotalInsuredAvail(bankObj);
     if (rule.riskAllowance <= 0) return insuredRoom;
     const existingOverDicgc = Math.max(0, getBankTotalUsed(bankObj.bank) - DICGC_CAP * slotCount);
     const riskRoom = Math.floor(Math.max(0, rule.riskAllowance - existingOverDicgc) / SPLIT_ROUND_UNIT) * SPLIT_ROUND_UNIT;
     return insuredRoom + riskRoom;
-  };
-
-  let uninsuredAmount = 0;
-  const recordAllocation = (bankObj, genericSlot, val) => {
-    if (val <= 0) return;
-    const factor = getSafeInterestFactor(bankObj);
-    const exposedAddition = Math.round(val * factor);
-    const key = `${genericSlot}::${bankObj.bank}`;
-    const prev = getUsed(bankObj.bank, genericSlot);
-    const next = prev + exposedAddition;
-    uninsuredAmount += Math.max(0, next - DICGC_CAP) - Math.max(0, prev - DICGC_CAP);
-    localDelta[key] = (localDelta[key] || 0) + exposedAddition;
-    if (commitAllocation) {
-      usedTracker[key] = (usedTracker[key] || 0) + exposedAddition;
-    }
   };
 
   const getOrderedHoldersForSlot = (slotIdx) => {
@@ -8337,35 +8326,81 @@ function getDynamicDicgcSplit(
     return orderedLabel ? `${bankName} (Joint: ${orderedLabel})` : `${bankName} (Joint)`;
   };
 
+  let uninsuredAmount = 0;
   const allocations = [];
-  const pushOrMergeAllocation = (baseBank, slotIdx, rate, tenure, addAmount) => {
-    if (addAmount <= 0) return;
+  const computeAllocEvalInterest = (amtVal, rateVal) => {
+    const { effectiveAnnualRate, compoundFactor } = getEffectiveFrequencyMultiplierAndRate(rateVal, payoutFreq, evalDays);
+    return compoundFactor > 1
+      ? amtVal * (compoundFactor - 1)
+      : amtVal * effectiveAnnualRate * (evalDays / 365);
+  };
+
+  const applyAllocationAndExposure = (bankObj, slotIdx, val) => {
+    if (val <= 0) return 0;
+    const baseBank = bankObj.bank;
+    const rate = bankObj.rate;
+    const tenure = bankObj.tenure;
     const bankLabel = formatSlotBankLabel(baseBank, slotIdx);
     const genericKey = genericSlots[slotIdx];
     const orderedNamesText = formatOrderedHoldersText(slotIdx);
     const { effectiveAnnualRate } = getEffectiveFrequencyMultiplierAndRate(rate, payoutFreq, horizonDays);
-    const existing = allocations.find(a => a.baseBank === baseBank && a.holderGenericKey === genericKey);
-    if (existing) {
-      existing.amount += addAmount;
+
+    const factor = getSafeInterestFactor(bankObj);
+    const exposedAddition = Math.round(val * factor);
+    const accruedAddition = Math.max(0, exposedAddition - val);
+    const key = `${genericKey}::${baseBank}`;
+    const prev = Math.round(getUsed(baseBank, genericKey));
+    const next = prev + exposedAddition;
+    const addedUninsured = Math.max(0, next - DICGC_CAP) - Math.max(0, prev - DICGC_CAP);
+    const addedInsured = Math.max(0, exposedAddition - addedUninsured);
+
+    uninsuredAmount += addedUninsured;
+    localDelta[key] = (localDelta[key] || 0) + exposedAddition;
+    if (commitAllocation) {
+      usedTracker[key] = Math.round(usedTracker[key] || 0) + exposedAddition;
+    }
+
+    let entry = allocations.find(a => a.baseBank === baseBank && a.holderGenericKey === genericKey);
+    if (entry) {
+      entry.amount += val;
+      entry.accruedInterestAtRisk = (entry.accruedInterestAtRisk || 0) + accruedAddition;
+      entry.insuredAmount = (entry.insuredAmount || 0) + addedInsured;
+      entry.uninsuredAmount = (entry.uninsuredAmount || 0) + addedUninsured;
+      entry.slotUsedAfter = next;
     } else {
-      allocations.push({
+      entry = {
         bank: bankLabel,
         baseBank,
         rate,
         effectiveRate: effectiveAnnualRate,
         payoutFrequency: payoutFreq,
         tenure,
-        amount: addAmount,
+        evalDays,
+        bookingHorizonDays: horizonDays,
+        amount: val,
+        accruedInterestAtRisk: accruedAddition,
+        insuredAmount: addedInsured,
+        uninsuredAmount: addedUninsured,
+        expectedInterest: 0,
+        maturityValue: val,
+        dicgcCapForSlot: DICGC_CAP,
+        slotUsedAfter: next,
+        insuranceUtilizationPct: Math.min(100, (Math.min(DICGC_CAP, next) / DICGC_CAP) * 100),
         holderName: orderedNamesText,
         holderGenericKey: genericKey,
         capacity: orderedNamesText ? `${orderedNamesText}${isJointMode ? " (Joint)" : ""}` : genericKey
-      });
+      };
+      allocations.push(entry);
     }
+    entry.expectedInterest = Math.round(computeAllocEvalInterest(entry.amount, entry.rate));
+    entry.maturityValue = entry.amount + entry.expectedInterest;
+    entry.insuranceUtilizationPct = Math.min(100, (Math.min(DICGC_CAP, entry.slotUsedAfter) / DICGC_CAP) * 100);
+    return val;
   };
 
   // Allocates up to `maxTake` inside one bank: fills DICGC insured cap per active holder slot (Holder 1..K) adjusted for Interest Payout Frequency, then eligible risk buffer
   const allocateIntoBank = (b, maxTake, ignoreCap = false, ignoreSfbCap = false) => {
-    const isSfbBank = getBankTierRule(b).tier === "sfb";
+    const isSfbBank = getBankTierRule(b, effectiveRiskMode).tier === "sfb";
     const room = ignoreCap ? Infinity : getBankRemainingRoom(b);
     const sfbRoom = (!ignoreSfbCap && isSfbBank && nonSfbExistsInPool) ? Math.max(0, sfbBudgetForFd - sfbUsedThisFd) : Infinity;
     let budget = Math.min(maxTake, room, sfbRoom);
@@ -8384,8 +8419,7 @@ function getDynamicDicgcSplit(
         ? budget
         : (maxTake >= SPLIT_ROUND_UNIT ? Math.min(budget, flooredAvail) : Math.min(budget, Math.floor(exactAvail)));
       if (take > 0) {
-        pushOrMergeAllocation(b.bank, sIdx, b.rate, b.tenure, take);
-        recordAllocation(b, slotKey, take);
+        applyAllocationAndExposure(b, sIdx, take);
         budget -= take;
         took += take;
       }
@@ -8406,8 +8440,7 @@ function getDynamicDicgcSplit(
             bestIdx = sIdx;
           }
         }
-        pushOrMergeAllocation(b.bank, bestIdx, b.rate, b.tenure, ovTake);
-        recordAllocation(b, genericSlots[bestIdx], ovTake);
+        applyAllocationAndExposure(b, bestIdx, ovTake);
         took += ovTake;
       }
     }
@@ -8448,7 +8481,7 @@ function getDynamicDicgcSplit(
   }
 
   if (bankSplitLimit === "auto") {
-    const insuredWindow = state.riskMode !== "safe" ? DICGC_CAP : (DICGC_CAP * slotCount);
+    const insuredWindow = effectiveRiskMode !== "safe" ? DICGC_CAP : (DICGC_CAP * slotCount);
     if (remaining <= insuredWindow) {
       const wholeBank = primaryRanked.find(b => getBankRemainingRoom(b) >= remaining && (getBankTierRule(b).tier !== "sfb" || !nonSfbExistsInPool || sfbBudgetForFd >= remaining));
       if (wholeBank) {
@@ -8775,8 +8808,10 @@ async function refreshLivePrematureRatesForPortfolio(options = {}) {
 }
 
 function seedExistingDepositDicgcExposure(bankName, amount, rawHolderInfo, _legacyAccountMode, dicgcUsed, interestOpts = null) {
-  const amt = Number(amount) || 0;
-  if (amt <= 0 || !bankName) return;
+  const amt = Math.round(Number(amount) || 0);
+  if (amt <= 0 || !bankName) {
+    return { key: "", canonBankName: "", amount: 0, accrued: 0, exposedTotal: 0, prev: 0, next: 0, uninsuredDelta: 0 };
+  }
   const rec = findRbiBankRecord(stripJointSuffix(bankName));
   const canonBankName = (rec && rec.name) ? rec.name : stripJointSuffix(bankName);
   const displayNames = (rawHolderInfo && Array.isArray(rawHolderInfo.actualDisplayNames) && rawHolderInfo.actualDisplayNames.length > 0)
@@ -8795,14 +8830,19 @@ function seedExistingDepositDicgcExposure(bankName, amount, rawHolderInfo, _lega
         elapsed = Math.round((eD - sD) / 86400000);
       }
     }
-    accrued = estimateExistingAccruedInterestAtRisk(
+    accrued = Math.round(estimateExistingAccruedInterestAtRisk(
       amt,
       interestOpts.interestRatePct,
       interestOpts.payoutFrequency,
       elapsed
-    );
+    ));
   }
-  dicgcUsed[key] = (dicgcUsed[key] || 0) + amt + accrued;
+  const exposedTotal = amt + accrued;
+  const prev = Math.round(dicgcUsed[key] || 0);
+  const next = prev + exposedTotal;
+  const uninsuredDelta = Math.max(0, next - 500000) - Math.max(0, prev - 500000);
+  dicgcUsed[key] = next;
+  return { key, canonBankName, amount: amt, accrued, exposedTotal, prev, next, uninsuredDelta };
 }
 
 function getUniqueRatesFlag(allocations) {
@@ -8811,27 +8851,27 @@ function getUniqueRatesFlag(allocations) {
   return rates.size > 1;
 }
 
-function runOptimization() {
-  state.executionDate = getTodayLocalIso();
-  const execDate = new Date(state.executionDate);
-  const rankedBanks = getActiveTargetBanks(state.fdType);
-  if (!rankedBanks || rankedBanks.length === 0) {
-    state.analysisResults = null;
-    const resSec = document.getElementById("resultsSection");
-    if (resSec) resSec.style.display = "none";
-    return;
-  }
+function computePortfolioOptimizationPlan(riskModeOverride = state.riskMode) {
+  const execIso = state.executionDate || getTodayLocalIso();
+  const execDate = new Date(execIso);
+  const rawMode = riskModeOverride || state.riskMode || "safe";
+  const effectiveMode = (rawMode === "high_risk")
+    ? "high_risk"
+    : ((rawMode === "balanced" || rawMode === "partial_risk") ? "balanced" : "safe");
+  const rankedBanks = getActiveTargetBanks(state.fdType, null, effectiveMode);
+  if (!rankedBanks || rankedBanks.length === 0) return null;
 
   const sec1Matured = [];
   const sec2BreakMove = [];
   const sec3Verify = [];
   const sec4Retain = [];
-  const dicgcUsed = {}; // Tracks cumulative ₹ allocated/retained per (RealHolderOrderKey::Bank) across the portfolio
+  const dicgcUsed = {}; // Tracks cumulative ₹ (principal + accrued interest at risk) per (RealHolderOrderKey::Bank)
   const usedBanksAcrossFds = new Set(); // Enforces distinct banks across FDs (FD1 Bank A -> FD2 skips Bank A)
 
   let totalReallocatedPrincipal = 0;
   let totalNetGain = 0;
-  let totalUninsured = 0;
+  let reallocatedUninsured = 0;
+  let retainedUninsured = 0;
 
   const maturedQueue = [];
   const activeEvalQueue = [];
@@ -8840,7 +8880,14 @@ function runOptimization() {
   getProcessablePortfolio().forEach((item, index) => {
     const isDeposit = item.type && item.type.toUpperCase() === "DEPOSIT";
     if (!isDeposit || !item.amount || item.amount <= 0) {
-      sec4Retain.push({ ...item, reason: "Non-deposit holding (Account/Bond/Demat/Locker)" });
+      sec4Retain.push({
+        ...item,
+        sourceItemRef: item,
+        rowNumber: item.rowNumber || (index + 1),
+        retainedUninsuredAmount: 0,
+        retainedAccruedRisk: 0,
+        reason: "Non-deposit holding (Account/Bond/Demat/Locker)"
+      });
       return;
     }
 
@@ -8851,9 +8898,17 @@ function runOptimization() {
     const isLegacySbiScss = state.fdType === "senior citizen FD" && item.amount === 3000000 && Math.abs(item.interestRate - 8.2) < 0.001 && (upperBank.includes("SBI") || upperBank.includes("STATE BANK OF INDIA"));
     const detectedScheme = isLegacySbiScss ? { isScss: true, schemeLabel: "SCSS", verifyReason: "" } : detectProtectedSovereignOrLockInScheme(item);
     if (detectedScheme) {
+      const seedInfo = seedExistingDepositDicgcExposure(item.companyName, item.amount, rawHolderInfo, null, dicgcUsed, {
+        interestRatePct: item.interestRate,
+        startDate: item.startDate,
+        execDate,
+        payoutFrequency: item.payoutFrequency
+      });
+      retainedUninsured += seedInfo.uninsuredDelta;
       sec3Verify.push({
         fdNo: `FD-${String(index + 1).padStart(2, "0")}`,
-        rowNumber: item.rowNumber || (index + 2),
+        sourceItemRef: item,
+        rowNumber: item.rowNumber || (index + 1),
         holderName: rawHolderInfo.actualNames.join(", "),
         bank: item.companyName,
         amount: item.amount,
@@ -8862,24 +8917,28 @@ function runOptimization() {
         currentRate: item.interestRate,
         isScss: detectedScheme.isScss,
         schemeLabel: detectedScheme.schemeLabel,
-        verifyReason: detectedScheme.verifyReason || ""
-      });
-      seedExistingDepositDicgcExposure(item.companyName, item.amount, rawHolderInfo, null, dicgcUsed, {
-        interestRatePct: item.interestRate,
-        startDate: item.startDate,
-        execDate,
-        payoutFrequency: item.payoutFrequency
+        verifyReason: detectedScheme.verifyReason || "",
+        retainedUninsuredAmount: seedInfo.uninsuredDelta,
+        retainedAccruedRisk: seedInfo.accrued
       });
       return;
     }
 
     if (item.maturityStatus && item.maturityStatus.toLowerCase().includes("locker")) {
-      sec4Retain.push({ ...item, reason: "Mandatory bank locker security deposit - excluded from breaking" });
-      seedExistingDepositDicgcExposure(item.companyName, item.amount, rawHolderInfo, null, dicgcUsed, {
+      const seedInfo = seedExistingDepositDicgcExposure(item.companyName, item.amount, rawHolderInfo, null, dicgcUsed, {
         interestRatePct: item.interestRate,
         startDate: item.startDate,
         execDate,
         payoutFrequency: item.payoutFrequency
+      });
+      retainedUninsured += seedInfo.uninsuredDelta;
+      sec4Retain.push({
+        ...item,
+        sourceItemRef: item,
+        rowNumber: item.rowNumber || (index + 1),
+        retainedUninsuredAmount: seedInfo.uninsuredDelta,
+        retainedAccruedRisk: seedInfo.accrued,
+        reason: "Mandatory bank locker security deposit - excluded from breaking"
       });
       return;
     }
@@ -8888,12 +8947,20 @@ function runOptimization() {
     const matDate = item.maturityDate ? new Date(item.maturityDate) : null;
 
     if (!matDate) {
-      sec4Retain.push({ ...item, reason: "Missing maturity date" });
-      seedExistingDepositDicgcExposure(item.companyName, item.amount, rawHolderInfo, null, dicgcUsed, {
+      const seedInfo = seedExistingDepositDicgcExposure(item.companyName, item.amount, rawHolderInfo, null, dicgcUsed, {
         interestRatePct: item.interestRate,
         startDate: item.startDate,
         execDate,
         payoutFrequency: item.payoutFrequency
+      });
+      retainedUninsured += seedInfo.uninsuredDelta;
+      sec4Retain.push({
+        ...item,
+        sourceItemRef: item,
+        rowNumber: item.rowNumber || (index + 1),
+        retainedUninsuredAmount: seedInfo.uninsuredDelta,
+        retainedAccruedRisk: seedInfo.accrued,
+        reason: "Missing maturity date"
       });
       return;
     }
@@ -8906,8 +8973,16 @@ function runOptimization() {
     }
 
     if (!startDate) {
-      sec4Retain.push({ ...item, reason: "Missing start date" });
-      seedExistingDepositDicgcExposure(item.companyName, item.amount, rawHolderInfo, null, dicgcUsed);
+      const seedInfo = seedExistingDepositDicgcExposure(item.companyName, item.amount, rawHolderInfo, null, dicgcUsed);
+      retainedUninsured += seedInfo.uninsuredDelta;
+      sec4Retain.push({
+        ...item,
+        sourceItemRef: item,
+        rowNumber: item.rowNumber || (index + 1),
+        retainedUninsuredAmount: seedInfo.uninsuredDelta,
+        retainedAccruedRisk: seedInfo.accrued,
+        reason: "Missing start date"
+      });
       return;
     }
 
@@ -8916,17 +8991,21 @@ function runOptimization() {
     const originalTenureDays = Math.max(1, Math.round((matDate - startDate) / 86400000));
 
     if (remainingDays <= 15) {
-      sec4Retain.push({
-        ...item,
-        rowNumber: item.rowNumber || (index + 1),
-        elapsedDays,
-        remainingDays,
-        reason: `Matures naturally in ${remainingDays} days; hold to maturity with 0% penalty`
-      });
-      seedExistingDepositDicgcExposure(item.companyName, item.amount, rawHolderInfo, null, dicgcUsed, {
+      const seedInfo = seedExistingDepositDicgcExposure(item.companyName, item.amount, rawHolderInfo, null, dicgcUsed, {
         interestRatePct: item.interestRate,
         elapsedDays,
         payoutFrequency: itemPayoutFreq
+      });
+      retainedUninsured += seedInfo.uninsuredDelta;
+      sec4Retain.push({
+        ...item,
+        sourceItemRef: item,
+        rowNumber: item.rowNumber || (index + 1),
+        elapsedDays,
+        remainingDays,
+        retainedUninsuredAmount: seedInfo.uninsuredDelta,
+        retainedAccruedRisk: seedInfo.accrued,
+        reason: `Matures naturally in ${remainingDays} days; hold to maturity with 0% penalty`
       });
       return;
     }
@@ -8979,7 +9058,7 @@ function runOptimization() {
 
     // Enforce statutory 365-day minimum tenure for new NRE (NRI FD) bookings & match tenure-slab rates to this FD's actual horizon
     const bookingHorizonDays = state.fdType === "NRI FD" ? Math.max(365, remainingDays) : remainingDays;
-    const breakTargetBanks = getActiveTargetBanks(state.fdType, bookingHorizonDays);
+    const breakTargetBanks = getActiveTargetBanks(state.fdType, bookingHorizonDays, effectiveMode);
     const breakHurdle = computeBreakHurdle(item.amount);
 
     const prelimPlan = getDynamicDicgcSplit(
@@ -8990,7 +9069,7 @@ function runOptimization() {
       state.bankSplitLimit,
       dicgcUsed,
       false,
-      { payoutFrequency: itemPayoutFreq, horizonDays: bookingHorizonDays, excludeBankNamesSet: usedBanksAcrossFds }
+      { payoutFrequency: itemPayoutFreq, horizonDays: bookingHorizonDays, evalDays: remainingDays, riskMode: effectiveMode, excludeBankNamesSet: usedBanksAcrossFds }
     );
     const prelimNewInterest = item.amount * (prelimPlan.effectiveRate || prelimPlan.rate) * (remainingDays / 365);
     const prelimGain = prelimNewInterest - statusQuoRemainingInterest - totalBreakCost;
@@ -8998,9 +9077,16 @@ function runOptimization() {
     if (prelimGain < breakHurdle) {
       const cardPct = (rateDetails.cardRateForElapsed * 100).toFixed(2);
       const breakPct = (effectiveBreakRate * 100).toFixed(2);
+      const seedInfo = seedExistingDepositDicgcExposure(item.companyName, item.amount, rawHolderInfo, null, dicgcUsed, {
+        interestRatePct: item.interestRate,
+        elapsedDays,
+        payoutFrequency: itemPayoutFreq
+      });
+      retainedUninsured += seedInfo.uninsuredDelta;
       sec4Retain.push({
         ...item,
-        rowNumber: item.rowNumber || (index + 2),
+        sourceItemRef: item,
+        rowNumber: item.rowNumber || (index + 1),
         elapsedDays,
         remainingDays,
         applicableCardRate: rateDetails.cardRateForElapsed,
@@ -9013,14 +9099,11 @@ function runOptimization() {
         penaltyCost,
         rateDowngradeCost,
         totalBreakCost,
+        retainedUninsuredAmount: seedInfo.uninsuredDelta,
+        retainedAccruedRisk: seedInfo.accrued,
         reason: prelimGain < 0
           ? `Break loss (-${formatInr(Math.abs(prelimGain))}) exceeds yield benefit (${elapsedDays}d applicable ${cardPct}% − ${(penaltyRate * 100).toFixed(1)}% pen = ${breakPct}% break rate; cost ${formatInr(totalBreakCost)})`
           : `Net gain (+${formatInr(prelimGain)}) below ${formatInr(breakHurdle)} hurdle after ${elapsedDays}d applicable ${cardPct}% rate & break cost ${formatInr(totalBreakCost)}`
-      });
-      seedExistingDepositDicgcExposure(item.companyName, item.amount, rawHolderInfo, null, dicgcUsed, {
-        interestRatePct: item.interestRate,
-        elapsedDays,
-        payoutFrequency: itemPayoutFreq
       });
       return;
     }
@@ -9051,7 +9134,7 @@ function runOptimization() {
   maturedQueue.forEach(({ item, index, matDate, rawHolderInfo, itemPayoutFreq }) => {
     const rawHolderName = rawHolderInfo.actualNames.join(", ");
     const targetDays = 666;
-    const maturedTargetBanks = getActiveTargetBanks(state.fdType, targetDays);
+    const maturedTargetBanks = getActiveTargetBanks(state.fdType, targetDays, effectiveMode);
     const splitPlan = getDynamicDicgcSplit(
       item.amount,
       maturedTargetBanks.length > 0 ? maturedTargetBanks : rankedBanks,
@@ -9060,7 +9143,7 @@ function runOptimization() {
       state.bankSplitLimit,
       dicgcUsed,
       true,
-      { payoutFrequency: itemPayoutFreq, horizonDays: targetDays, excludeBankNamesSet: usedBanksAcrossFds }
+      { payoutFrequency: itemPayoutFreq, horizonDays: targetDays, evalDays: targetDays, riskMode: effectiveMode, excludeBankNamesSet: usedBanksAcrossFds }
     );
     (splitPlan.allocations || []).forEach(a => {
       if (a && a.baseBank) usedBanksAcrossFds.add(getCanonicalBankKey(a.baseBank));
@@ -9072,13 +9155,14 @@ function runOptimization() {
 
     totalReallocatedPrincipal += item.amount;
     totalNetGain += idleGain;
-    totalUninsured += splitPlan.uninsuredAmount;
+    reallocatedUninsured += splitPlan.uninsuredAmount;
 
     const daysOverdue = Math.max(1, Math.round((execDate - matDate) / 86400000));
 
     sec1Matured.push({
       fdNo: `FD-${String(index + 1).padStart(2, "0")}`,
-      rowNumber: item.rowNumber || (index + 2),
+      sourceItemRef: item,
+      rowNumber: item.rowNumber || (index + 1),
       holderName: rawHolderName,
       actualHolders: rawHolderInfo.actualNames,
       actualHolderCount: splitPlan.actualHolderCount,
@@ -9140,7 +9224,7 @@ function runOptimization() {
       state.bankSplitLimit,
       dicgcUsed,
       false,
-      { payoutFrequency: itemPayoutFreq, horizonDays: safeBookingDays, excludeBankNamesSet: usedBanksAcrossFds }
+      { payoutFrequency: itemPayoutFreq, horizonDays: safeBookingDays, evalDays: remainingDays, riskMode: effectiveMode, excludeBankNamesSet: usedBanksAcrossFds }
     );
     const targetRate = previewPlan.rate;
     const effectiveTargetRate = previewPlan.effectiveRate || targetRate;
@@ -9156,14 +9240,14 @@ function runOptimization() {
         state.bankSplitLimit,
         dicgcUsed,
         true,
-        { payoutFrequency: itemPayoutFreq, horizonDays: safeBookingDays, excludeBankNamesSet: usedBanksAcrossFds }
+        { payoutFrequency: itemPayoutFreq, horizonDays: safeBookingDays, evalDays: remainingDays, riskMode: effectiveMode, excludeBankNamesSet: usedBanksAcrossFds }
       );
       (splitPlan.allocations || []).forEach(a => {
         if (a && a.baseBank) usedBanksAcrossFds.add(getCanonicalBankKey(a.baseBank));
       });
       totalReallocatedPrincipal += item.amount;
       totalNetGain += netGain;
-      totalUninsured += splitPlan.uninsuredAmount;
+      reallocatedUninsured += splitPlan.uninsuredAmount;
 
       const rateSpread = (effectiveTargetRate * 100) - item.interestRate;
       const isTypoDate = item.maturityDate.startsWith("2030") || item.maturityDate.startsWith("2031");
@@ -9172,7 +9256,8 @@ function runOptimization() {
 
       sec2BreakMove.push({
         fdNo: `FD-${String(index + 1).padStart(2, "0")}`,
-        rowNumber: item.rowNumber || (index + 2),
+        sourceItemRef: item,
+        rowNumber: item.rowNumber || (index + 1),
         holderName: rawHolderName,
         actualHolders: rawHolderInfo.actualNames,
         actualHolderCount: splitPlan.actualHolderCount,
@@ -9214,9 +9299,16 @@ function runOptimization() {
     } else {
       const cardPct = (rateDetails.cardRateForElapsed * 100).toFixed(2);
       const breakPct = (effectiveBreakRate * 100).toFixed(2);
+      const seedInfo = seedExistingDepositDicgcExposure(item.companyName, item.amount, rawHolderInfo, null, dicgcUsed, {
+        interestRatePct: item.interestRate,
+        elapsedDays,
+        payoutFrequency: itemPayoutFreq
+      });
+      retainedUninsured += seedInfo.uninsuredDelta;
       sec4Retain.push({
         ...item,
-        rowNumber: item.rowNumber || (index + 2),
+        sourceItemRef: item,
+        rowNumber: item.rowNumber || (index + 1),
         elapsedDays,
         remainingDays,
         applicableCardRate: rateDetails.cardRateForElapsed,
@@ -9229,39 +9321,51 @@ function runOptimization() {
         penaltyCost,
         rateDowngradeCost,
         totalBreakCost,
+        retainedUninsuredAmount: seedInfo.uninsuredDelta,
+        retainedAccruedRisk: seedInfo.accrued,
         reason: netGain < 0
           ? `Break loss (-${formatInr(Math.abs(netGain))}) exceeds yield benefit (${elapsedDays}d applicable ${cardPct}% − ${(penaltyRate * 100).toFixed(1)}% pen = ${breakPct}% break rate; cost ${formatInr(totalBreakCost)})`
           : `Net gain (+${formatInr(netGain)}) below ${formatInr(activeBreakHurdle)} hurdle after ${elapsedDays}d applicable ${cardPct}% rate & break cost ${formatInr(totalBreakCost)}`
-      });
-      seedExistingDepositDicgcExposure(item.companyName, item.amount, rawHolderInfo, null, dicgcUsed, {
-        interestRatePct: item.interestRate,
-        elapsedDays,
-        payoutFrequency: itemPayoutFreq
       });
     }
   });
 
   sec2BreakMove.sort((a, b) => b.gain - a.gain);
 
-  // Portfolio-wide DICGC limit check across all committed bank-capacity buckets
+  // Portfolio-wide DICGC limit check across ALL committed bank-capacity buckets (including retained FDs at any bank)
   let cumulativeUninsured = 0;
-  const activeScopeSet = state.bankSelectionMode === "selected" ? new Set(rankedBanks.map(b => b.bank)) : null;
-  Object.entries(dicgcUsed).forEach(([slotBankKey, amt]) => {
-    const bankName = slotBankKey.includes("::") ? slotBankKey.split("::").slice(1).join("::") : slotBankKey;
-    if (activeScopeSet && !activeScopeSet.has(bankName)) return;
-    if (amt > 500000) cumulativeUninsured += (amt - 500000);
+  Object.values(dicgcUsed).forEach((amt) => {
+    const roundedAmt = Math.round(Number(amt) || 0);
+    if (roundedAmt > 500000) cumulativeUninsured += (roundedAmt - 500000);
   });
-  totalUninsured = Math.max(totalUninsured, cumulativeUninsured);
+  const totalUninsured = Math.max(reallocatedUninsured + retainedUninsured, cumulativeUninsured);
 
-  state.analysisResults = {
+  return {
+    strategyKey: effectiveMode,
+    executionDate: execIso,
     totalReallocatedPrincipal,
     totalNetGain,
+    reallocatedUninsured,
+    retainedUninsured,
     totalUninsured,
     sec1Matured,
     sec2BreakMove,
     sec3Verify,
     sec4Retain
   };
+}
+
+function runOptimization() {
+  state.executionDate = getTodayLocalIso();
+  const plan = computePortfolioOptimizationPlan(state.riskMode);
+  if (!plan) {
+    state.analysisResults = null;
+    const resSec = document.getElementById("resultsSection");
+    if (resSec) resSec.style.display = "none";
+    return;
+  }
+
+  state.analysisResults = plan;
 
   updateAnalysisSummaryCards();
   renderChecklistReport();
@@ -9325,7 +9429,7 @@ function formatLocalizedAllocations(allocations, fallbackText) {
   }).join(" + ");
 }
 
-function getBankProsConsOneLiner(bankNameOrObj, fdType = state.fdType, allocAmount = 0) {
+function getBankProsConsOneLiner(bankNameOrObj, fdType = state.fdType, allocAmount = 0, uninsuredAmount = null) {
   const cleanName = typeof bankNameOrObj === "string"
     ? stripJointSuffix(bankNameOrObj)
     : (bankNameOrObj && (bankNameOrObj.bank || bankNameOrObj.name) ? stripJointSuffix(bankNameOrObj.bank || bankNameOrObj.name) : "");
@@ -9338,7 +9442,9 @@ function getBankProsConsOneLiner(bankNameOrObj, fdType = state.fdType, allocAmou
   const cat = String(raw.category || "").toLowerCase();
   const penStr = String(raw.penalty || "").toLowerCase();
   const amtNum = Number(allocAmount) || 0;
-  const isExceedingInsured = amtNum > 500000;
+  const isExceedingInsured = typeof uninsuredAmount === "number" && !Number.isNaN(uninsuredAmount)
+    ? uninsuredAmount > 0
+    : amtNum > 500000;
 
   const pros = [];
   if (rate >= 0.08) pros.push(`High ${ratePct} yield`);
@@ -9362,13 +9468,13 @@ function getBankProsConsOneLiner(bankNameOrObj, fdType = state.fdType, allocAmou
 
   let minus = "";
   if (strength.hasPoorRating) {
-    minus = `${strength.rating} (₹5L cap)`;
+    minus = isExceedingInsured ? `${strength.rating} (>₹5L exposure)` : `${strength.rating} (₹5L cap)`;
   } else if (strength.gnpa >= 4.0) {
-    minus = `High ${strength.gnpa.toFixed(1)}% GNPA (₹5L cap)`;
+    minus = isExceedingInsured ? `High ${strength.gnpa.toFixed(1)}% GNPA (>₹5L exposure)` : `High ${strength.gnpa.toFixed(1)}% GNPA (₹5L cap)`;
   } else if (strength.car < 14.0) {
-    minus = `Low ${strength.car.toFixed(1)}% CAR (₹5L cap)`;
+    minus = isExceedingInsured ? `Low ${strength.car.toFixed(1)}% CAR (>₹5L exposure)` : `Low ${strength.car.toFixed(1)}% CAR (₹5L cap)`;
   } else if (cat.includes("public sector")) {
-    minus = "Lower FD rate";
+    minus = isExceedingInsured ? "Lower FD rate, >₹5L P+int exposure" : "Lower FD rate";
   } else if (cat.includes("small finance")) {
     if (isExceedingInsured) {
       minus = hasZeroPenalty ? "SFB concentration risk (>₹5L)" : "1% pen., SFB risk (>₹5L)";
@@ -9376,9 +9482,9 @@ function getBankProsConsOneLiner(bankNameOrObj, fdType = state.fdType, allocAmou
       minus = hasZeroPenalty ? "0% pen >6m, 100% DICGC insured" : "1% pen., 100% DICGC insured";
     }
   } else if (penStr.includes("0.5")) {
-    minus = "Moderate yield vs SFBs";
+    minus = isExceedingInsured ? "Moderate yield, >₹5L P+int exposure" : "Moderate yield vs SFBs";
   } else {
-    minus = "1% exit pen., moderate yield";
+    minus = isExceedingInsured ? "1% exit pen., >₹5L P+int exposure" : "1% exit pen., moderate yield";
   }
 
   return `+ ${pros.slice(0, 2).join(", ")} | − ${minus}`;
@@ -9403,7 +9509,12 @@ function renderAllocationSubtable(item, isSimple = false) {
       ? `${(a.rate * 100).toFixed(2)}%`
       : String(item.newRate || "—");
     const tenureDisplay = cleanUiDashText(a.tenure || item.tenure || "—");
-    const prosConsText = getBankProsConsOneLiner(lookupBank, state.fdType, Number(a.amount) || 0);
+    const prosConsText = getBankProsConsOneLiner(
+      lookupBank,
+      state.fdType,
+      Number(a.amount) || 0,
+      typeof a.uninsuredAmount === "number" ? a.uninsuredAmount : null
+    );
     return `
       <tr>
         <td class="rep-sub-bank"><div>${escapeHtml(bankDisplay)}</div>${crisilHtml}</td>
@@ -9480,9 +9591,19 @@ function getJustificationBullets(type, item) {
   const groupedByBaseBank = new Map();
   rawAllocs.forEach(a => {
     const baseName = stripJointSuffix(a.baseBank || a.bank);
-    const existing = groupedByBaseBank.get(baseName) || { baseName, totalAmt: 0, slotCount: 0, rate: a.rate };
+    const existing = groupedByBaseBank.get(baseName) || {
+      baseName, totalAmt: 0, slotCount: 0, rate: a.rate,
+      hasExactDicgc: false, accruedAtRisk: 0, insuredAmount: 0, uninsuredAmount: 0
+    };
     existing.totalAmt += Number(a.amount) || 0;
     existing.slotCount += 1;
+    if (typeof a.rate === "number" && !Number.isNaN(a.rate)) existing.rate = a.rate;
+    if (typeof a.uninsuredAmount === "number" && !Number.isNaN(a.uninsuredAmount)) {
+      existing.hasExactDicgc = true;
+      existing.accruedAtRisk += Number(a.accruedInterestAtRisk) || 0;
+      existing.insuredAmount += Number(a.insuredAmount) || 0;
+      existing.uninsuredAmount += Number(a.uninsuredAmount) || 0;
+    }
     groupedByBaseBank.set(baseName, existing);
   });
 
@@ -9490,14 +9611,16 @@ function getJustificationBullets(type, item) {
     const strength = getBankStrengthInfo(entry.baseName);
     const rateTxt = typeof entry.rate === "number" ? `${(entry.rate * 100).toFixed(2)}%` : String(item.newRate || "");
     const insuredCap = Math.max(1, entry.slotCount) * 500000;
+    const totalExposed = entry.hasExactDicgc ? (entry.totalAmt + entry.accruedAtRisk) : entry.totalAmt;
+    const insuredPart = entry.hasExactDicgc ? entry.insuredAmount : Math.min(insuredCap, entry.totalAmt);
+    const uninsuredPart = entry.hasExactDicgc ? entry.uninsuredAmount : Math.max(0, entry.totalAmt - insuredCap);
 
-    if (strength.isPoorBank) {
+    if (uninsuredPart > 0) {
+      bullets.push(`${entry.baseName} (${strength.rating}, ${rateTxt}): ${formatInr(insuredPart)} DICGC-insured + ${formatInr(uninsuredPart)} uninsured exposure (principal + accrued interest; ₹5L/capacity limit).`);
+    } else if (strength.isPoorBank) {
       bullets.push(`${entry.baseName} (${strength.rating}, GNPA ${strength.gnpa.toFixed(1)}%): Strictly capped ≤ ₹5L DICGC limit.`);
-    } else if (state.riskMode !== "safe" && entry.totalAmt > insuredCap) {
-      const uninsuredPart = entry.totalAmt - insuredCap;
-      bullets.push(`${entry.baseName} (${strength.rating}, ${rateTxt}): ${formatInr(insuredCap)} DICGC-insured + ${formatInr(uninsuredPart)} yield boost.`);
     } else {
-      bullets.push(`${entry.baseName} (${strength.rating}, ${rateTxt}): Top rate & 100% DICGC-insured within ₹5L/capacity.`);
+      bullets.push(`${entry.baseName} (${strength.rating}, ${rateTxt}): Top rate & 100% DICGC-insured (${formatInr(totalExposed)} P+accrued within ₹5L/capacity).`);
     }
   });
 
@@ -9516,10 +9639,19 @@ function buildJustBankAndSafetyCells(allocs, fallbackBank, fallbackAmt, fallback
   const grouped = new Map();
   rawAllocs.forEach(a => {
     const baseName = stripJointSuffix(a.baseBank || a.bank);
-    const prev = grouped.get(baseName) || { baseName, totalAmt: 0, slotCount: 0, rate: a.rate };
+    const prev = grouped.get(baseName) || {
+      baseName, totalAmt: 0, slotCount: 0, rate: a.rate,
+      hasExactDicgc: false, accruedAtRisk: 0, insuredAmount: 0, uninsuredAmount: 0
+    };
     prev.totalAmt += Number(a.amount) || 0;
     prev.slotCount += 1;
     if (typeof a.rate === "number" && !isNaN(a.rate)) prev.rate = a.rate;
+    if (typeof a.uninsuredAmount === "number" && !Number.isNaN(a.uninsuredAmount)) {
+      prev.hasExactDicgc = true;
+      prev.accruedAtRisk += Number(a.accruedInterestAtRisk) || 0;
+      prev.insuredAmount += Number(a.insuredAmount) || 0;
+      prev.uninsuredAmount += Number(a.uninsuredAmount) || 0;
+    }
     grouped.set(baseName, prev);
   });
 
@@ -9532,29 +9664,35 @@ function buildJustBankAndSafetyCells(allocs, fallbackBank, fallbackAmt, fallback
       ? `${(entry.rate * 100).toFixed(2)}%`
       : String(fallbackRate || "—");
     const insuredCap = Math.max(1, entry.slotCount) * 500000;
+    const totalExposed = entry.hasExactDicgc ? (entry.totalAmt + entry.accruedAtRisk) : entry.totalAmt;
+    const insuredPart = entry.hasExactDicgc ? entry.insuredAmount : Math.min(insuredCap, entry.totalAmt);
+    const uninsuredPart = entry.hasExactDicgc ? entry.uninsuredAmount : Math.max(0, entry.totalAmt - insuredCap);
 
     targetLines.push(
       `<div class="just-target-line"><strong>${escapeHtml(entry.baseName)}</strong> (${formatInr(entry.totalAmt)} @ ${formatRateWithAggregatorMarker(rateTxt, entry.baseName, true)})<br><span class="rep-cell-muted">${escapeHtml(strength.rating)}, CAR ${strength.car.toFixed(1)}%, GNPA ${strength.gnpa.toFixed(1)}%</span></div>`
     );
 
-    if (strength.isPoorBank) {
-      safetyLines.push(
-        `<div class="just-target-line"><strong>Capped ≤ ₹5L DICGC:</strong> Lower credit/ratio (${escapeHtml(strength.rating)}) restricted strictly within ₹5L/capacity.</div>`
-      );
-    } else if (entry.totalAmt > insuredCap) {
-      const uninsured = entry.totalAmt - insuredCap;
-      if (state.riskMode !== "safe") {
+    if (uninsuredPart > 0) {
+      if (strength.isPoorBank) {
         safetyLines.push(
-          `<div class="just-target-line"><strong>${state.riskMode === "high_risk" ? "High-Risk, High-Return:" : "Balanced:"}</strong> ${formatInr(insuredCap)} DICGC-insured + ${formatInr(uninsured)} uninsured yield exposure (${escapeHtml(strength.rating)}).</div>`
+          `<div class="just-target-line"><strong>Capped ≤ ₹5L DICGC (${escapeHtml(strength.rating)}):</strong> ${formatInr(insuredPart)} DICGC-insured + ${formatInr(uninsuredPart)} uninsured exposure (principal + accrued interest).</div>`
+        );
+      } else if (state.riskMode !== "safe") {
+        safetyLines.push(
+          `<div class="just-target-line"><strong>${state.riskMode === "high_risk" ? "High-Risk, High-Return:" : "Balanced:"}</strong> ${formatInr(insuredPart)} DICGC-insured + ${formatInr(uninsuredPart)} uninsured exposure (principal + accrued interest; ${escapeHtml(strength.rating)}).</div>`
         );
       } else {
         safetyLines.push(
-          `<div class="just-target-line"><strong>Above ₹5L DICGC Cap:</strong> ${formatInr(insuredCap)} DICGC-insured + ${formatInr(uninsured)} uninsured concentration (${state.bankSelectionMode === "selected" ? (state.bankFilterMode === "exclude" ? "uncheck excluded banks to split further" : "select more banks to split further") : "exceeds insured limit"}).</div>`
+          `<div class="just-target-line"><strong>Above ₹5L DICGC Cap:</strong> ${formatInr(insuredPart)} DICGC-insured + ${formatInr(uninsuredPart)} uninsured exposure (${state.bankSelectionMode === "selected" ? (state.bankFilterMode === "exclude" ? "uncheck excluded banks to split further" : "select more banks to split further") : "principal + accrued interest exceeds insured limit"}).</div>`
         );
       }
+    } else if (strength.isPoorBank) {
+      safetyLines.push(
+        `<div class="just-target-line"><strong>Capped ≤ ₹5L DICGC:</strong> Lower credit/ratio (${escapeHtml(strength.rating)}) restricted strictly within ₹5L/capacity.</div>`
+      );
     } else {
       safetyLines.push(
-        `<div class="just-target-line"><strong>100% DICGC Safe:</strong> Fully covered within ${formatInr(insuredCap)} insurance limit (${entry.slotCount} capacity slot${entry.slotCount > 1 ? "s" : ""}).</div>`
+        `<div class="just-target-line"><strong>100% DICGC Safe:</strong> Fully covered within ${formatInr(insuredCap)} insurance limit (${entry.slotCount} capacity slot${entry.slotCount > 1 ? "s" : ""}; P+accrued ${formatInr(totalExposed)}).</div>`
       );
     }
   });
@@ -9624,13 +9762,17 @@ function renderJustificationTableSection(res) {
 
   (res.sec3Verify || []).forEach(item => {
     const strength = getBankStrengthInfo(item.bank);
+    const retUnins = Number(item.retainedUninsuredAmount) || 0;
+    const sec3SafetyHtml = retUnins > 0
+      ? `<strong>Retain (${formatInr(retUnins)} Uninsured):</strong> Government/PSU scheme backing; held exposure above ₹5L DICGC limit (${formatInr(retUnins)} uninsured incl. accrued int.).`
+      : `<strong>Retain Safe:</strong> Government/PSU scheme backing; verify receipt before closing.`;
     rows.push(`
       <tr>
         <td class="just-col-fd"><div class="rep-cell-bold">${escapeHtml(item.fdNo)}</div><div class="rep-cell-muted">Row ${item.rowNumber}</div><span class="just-action-pill just-pill-verify">Verify First (SCSS)</span></td>
         <td class="just-col-existing"><div class="rep-cell-bold">${escapeHtml(item.bank)}</div><div>${formatInr(item.amount)} @ ${Number(item.currentRate || 0).toFixed(2)}%</div><div class="rep-cell-muted">5-Yr SCSS pattern</div></td>
         <td class="just-col-econ">Matches Senior Citizens Savings Scheme (₹30L, 5 yrs, 8.20%). Premature closure triggers a mandatory <strong>1.5% penalty (₹45,000 loss)</strong>.</td>
         <td class="just-col-target"><strong>${escapeHtml(item.bank)}</strong> — Retain existing holding<br><span class="rep-cell-muted">${escapeHtml(strength.rating)}, Sovereign/PSU backing</span></td>
-        <td class="just-col-safety"><strong>Retain Safe:</strong> Government/PSU scheme backing; verify receipt before closing.</td>
+        <td class="just-col-safety">${sec3SafetyHtml}</td>
         <td class="just-col-outcome"><div class="rep-cell-bold">${Number(item.currentRate || 0).toFixed(2)}%</div><div class="rep-cell-navy-bold">Save ₹45,000</div></td>
       </tr>
     `);
@@ -9642,13 +9784,17 @@ function renderJustificationTableSection(res) {
     const rateVal = Number(item.interestRate ?? item.currentRate ?? 0);
     const fdLabel = item.fdNo || `FD-${String(item.rowNumber || idx + 1).padStart(2, "0")}`;
     const rowLabel = item.rowNumber || idx + 1;
+    const retUnins = Number(item.retainedUninsuredAmount) || 0;
+    const sec4SafetyHtml = retUnins > 0
+      ? `<strong>Held Above ₹5L Cap:</strong> ${formatInr(retUnins)} uninsured exposure in existing bank (principal + accrued int.).`
+      : `Stays in existing account structure within ₹5L DICGC limit.`;
     rows.push(`
       <tr>
         <td class="just-col-fd"><div class="rep-cell-bold">${escapeHtml(fdLabel)}</div><div class="rep-cell-muted">Row ${rowLabel}</div><span class="just-action-pill just-pill-retain">Retain As-Is</span></td>
         <td class="just-col-existing"><div class="rep-cell-bold">${escapeHtml(bankName)}</div><div>${formatInr(item.amount || 0)} @ ${rateVal.toFixed(2)}%</div></td>
         <td class="just-col-econ">${escapeHtml(item.reason || "Switching benefit does not clear the ₹1,500 net gain hurdle after premature exit penalty.")}</td>
         <td class="just-col-target"><strong>${escapeHtml(bankName)}</strong> (Continue until maturity)<br><span class="rep-cell-muted">${escapeHtml(strength.rating)}, CAR ${strength.car.toFixed(1)}%, GNPA ${strength.gnpa.toFixed(1)}%</span></td>
-        <td class="just-col-safety">Stays in existing account structure within bank limits.</td>
+        <td class="just-col-safety">${sec4SafetyHtml}</td>
         <td class="just-col-outcome"><div class="rep-cell-bold">${rateVal.toFixed(2)}%</div><div class="rep-cell-muted">Keep (₹0 fee)</div></td>
       </tr>
     `);
@@ -9703,6 +9849,7 @@ function renderChecklistReport() {
   const localizedCat = getCategoryLabel(state.fdType);
 
   const sec1Principal = res.sec1Matured.reduce((sum, s) => sum + s.amount, 0);
+  const sec2Principal = res.sec2BreakMove.reduce((sum, s) => sum + s.amount, 0);
   const sec3Principal = res.sec3Verify.reduce((sum, s) => sum + s.amount, 0);
 
   const renderSec1Block = (items) => {
@@ -9842,9 +9989,13 @@ function renderChecklistReport() {
         </tr>
         <tr>
           <td class="note-label">${escapeHtml(t("note4Label"))}</td>
-          <td class="note-desc">${escapeHtml(isJointAccount
-            ? `Joint Account (${processedHoldersCount > 0 ? processedHoldersCount : 1} entered holder name(s) processed) insures ₹5,00,000 per distinct active holder capacity per bank. Banks rated below CRISIL AA- or with weak financials are always capped within ₹5,00,000 DICGC coverage.`
-            : t("note4Desc"))}</td>
+          <td class="note-desc">${escapeHtml(res.totalUninsured > 0
+            ? (isJointAccount
+              ? `Joint Account (${processedHoldersCount > 0 ? processedHoldersCount : 1} entered holder name(s) processed) insures ₹5,00,000 per distinct active holder capacity per bank. Current plan carries ${formatInr(res.totalUninsured)} uninsured exposure (principal + accrued interest) across held or selected banks; add eligible banks or joint capacities in Safe mode to lower it.`
+              : `DICGC covers up to ₹5,00,000 (principal + accrued interest) per depositor capacity per bank. Current plan carries ${formatInr(res.totalUninsured)} uninsured exposure across held or selected banks; add eligible banks or switch to Safe mode to lower it.`)
+            : (isJointAccount
+              ? `Joint Account (${processedHoldersCount > 0 ? processedHoldersCount : 1} entered holder name(s) processed) insures ₹5,00,000 per distinct active holder capacity per bank. Banks rated below CRISIL AA- or with weak financials are always capped within ₹5,00,000 DICGC coverage.`
+              : t("note4Desc")))}</td>
         </tr>
       </table>
       <div class="rep-safety-diff-box">
@@ -9855,18 +10006,31 @@ function renderChecklistReport() {
   `;
 
   // Page 2: Complete Input Data Verification Table + Applicable Break Rate Column + CRISIL Guide
+  const evalInfoByItem = new Map();
   const evalInfoByRow = new Map();
   (res.sec1Matured || []).forEach(entry => {
-    if (entry && entry.rowNumber) evalInfoByRow.set(entry.rowNumber, { kind: "matured", entry });
+    if (entry) {
+      if (entry.sourceItemRef) evalInfoByItem.set(entry.sourceItemRef, { kind: "matured", entry });
+      if (entry.rowNumber) evalInfoByRow.set(entry.rowNumber, { kind: "matured", entry });
+    }
   });
   (res.sec2BreakMove || []).forEach(entry => {
-    if (entry && entry.rowNumber) evalInfoByRow.set(entry.rowNumber, { kind: "active", entry });
+    if (entry) {
+      if (entry.sourceItemRef) evalInfoByItem.set(entry.sourceItemRef, { kind: "active", entry });
+      if (entry.rowNumber) evalInfoByRow.set(entry.rowNumber, { kind: "active", entry });
+    }
   });
   (res.sec3Verify || []).forEach(entry => {
-    if (entry && entry.rowNumber) evalInfoByRow.set(entry.rowNumber, { kind: "scss", entry });
+    if (entry) {
+      if (entry.sourceItemRef) evalInfoByItem.set(entry.sourceItemRef, { kind: "scss", entry });
+      if (entry.rowNumber) evalInfoByRow.set(entry.rowNumber, { kind: "scss", entry });
+    }
   });
   (res.sec4Retain || []).forEach(entry => {
-    if (entry && entry.rowNumber) evalInfoByRow.set(entry.rowNumber, { kind: "active", entry });
+    if (entry) {
+      if (entry.sourceItemRef) evalInfoByItem.set(entry.sourceItemRef, { kind: "active", entry });
+      if (entry.rowNumber) evalInfoByRow.set(entry.rowNumber, { kind: "active", entry });
+    }
   });
 
   const inputRowsHtml = getProcessablePortfolio().map((item, idx) => {
@@ -9875,7 +10039,7 @@ function renderChecklistReport() {
       ? rowHolders.actualNames.join(", ")
       : (actualAccountNames.length > 0 ? actualAccountNames.join(", ") : "—");
     const mappedRow = item.rowNumber || (idx + 2);
-    const evalWrap = evalInfoByRow.get(mappedRow) || evalInfoByRow.get(idx + 1);
+    const evalWrap = evalInfoByItem.get(item) || evalInfoByRow.get(mappedRow) || evalInfoByRow.get(idx + 1);
     const fdCode = (evalWrap && evalWrap.entry && evalWrap.entry.fdNo) || `FD-${String(idx + 1).padStart(2, "0")}`;
 
     let applicableColHtml = `<span class="rep-cell-muted">—</span>`;
@@ -10082,7 +10246,7 @@ function renderChecklistReport() {
         sec1Count: res.sec1Matured.length,
         sec1Amt: formatInr(sec1Principal),
         sec2Count: res.sec2BreakMove.length,
-        sec2Amt: formatInr(res.totalReallocatedPrincipal),
+        sec2Amt: formatInr(sec2Principal),
         gain: formatInr(res.totalNetGain),
         sec3Count: res.sec3Verify.length
       }))}
@@ -10115,12 +10279,220 @@ function renderChecklistReport() {
   container.innerHTML = reportHtml;
 }
 
+function buildUnifiedStrategyReportModel(strategyKey, ctx) {
+  const {
+    res, activeKey, isRetainedSimulation, totalInv, rawPool,
+    payoutFreq, avgTenureDays, holderCount, actualNames
+  } = ctx;
+  const sKey = window.DynamicAllocationEngine.normalizeStrategyKey(strategyKey);
+  const cfg = window.DynamicAllocationEngine.STRATEGY_CONFIGS[sKey];
+
+  let plan = null;
+  let allocEntries = [];
+  let heldAboveCapPrincipal = 0;
+
+  if (!isRetainedSimulation) {
+    plan = sKey === activeKey ? res : computePortfolioOptimizationPlan(sKey);
+    [...(plan.sec1Matured || []), ...(plan.sec2BreakMove || [])].forEach(item => {
+      const list = (item.allocations && item.allocations.length)
+        ? item.allocations
+        : [{
+            bank: item.moveToBank,
+            baseBank: stripJointSuffix(item.moveToBank),
+            amount: Number(item.amount) || 0,
+            rate: parseFloat(String(item.newRate || "0")) / 100 || 0,
+            expectedInterest: Number(item.totalEarn) || 0,
+            maturityValue: (Number(item.amount) || 0) + (Number(item.totalEarn) || 0),
+            insuredAmount: Math.min(500000, Number(item.amount) || 0),
+            uninsuredAmount: Math.max(0, (Number(item.amount) || 0) - 500000)
+          }];
+      list.forEach(a => allocEntries.push({
+        alloc: a,
+        itemPayout: item.payoutFrequency || payoutFreq,
+        itemDays: Number(item.remainingDays || item.tenureDays || avgTenureDays) || avgTenureDays
+      }));
+    });
+    [...(plan.sec3Verify || []), ...(plan.sec4Retain || [])].forEach(item => {
+      if (item && Number(item.retainedUninsuredAmount) > 0) {
+        heldAboveCapPrincipal += Number(item.amount) || 0;
+      }
+    });
+  } else {
+    const simBanks = getActiveTargetBanks(state.fdType, avgTenureDays, sKey);
+    const simSplit = getDynamicDicgcSplit(
+      totalInv,
+      simBanks,
+      { count: holderCount, names: actualNames },
+      null,
+      state.bankSplitLimit,
+      {},
+      true,
+      {
+        payoutFrequency: payoutFreq,
+        horizonDays: avgTenureDays,
+        evalDays: avgTenureDays,
+        riskMode: sKey
+      }
+    );
+    const simUninsured = Math.round(Number(simSplit && simSplit.uninsuredAmount) || 0);
+    plan = {
+      totalReallocatedPrincipal: totalInv,
+      reallocatedUninsured: simUninsured,
+      retainedUninsured: 0,
+      totalUninsured: simUninsured,
+      sec3Verify: [],
+      sec4Retain: []
+    };
+    (simSplit.allocations || []).forEach(a => allocEntries.push({
+      alloc: a,
+      itemPayout: payoutFreq,
+      itemDays: avgTenureDays
+    }));
+  }
+
+  const bankMap = new Map();
+  allocEntries.forEach(({ alloc: a, itemPayout, itemDays }) => {
+    const amt = Math.round(Number(a.amount) || 0);
+    if (amt <= 0) return;
+    const rawName = stripJointSuffix(a.baseBank || a.bank || "");
+    const rec = findRbiBankRecord(rawName);
+    const canonName = (rec && rec.name) ? rec.name : (BANK_NAME_ALIASES[rawName.toLowerCase()] || rawName);
+    const rate = typeof a.rate === "number" && !Number.isNaN(a.rate) ? a.rate : (getCategoryRateForBank(rec, state.fdType) || 0);
+    const days = Number(a.bookingHorizonDays || itemDays || avgTenureDays) || avgTenureDays;
+    let expInt = typeof a.expectedInterest === "number" && !Number.isNaN(a.expectedInterest)
+      ? Math.round(a.expectedInterest)
+      : 0;
+    if (expInt <= 0 && rate > 0) {
+      const eff = getEffectiveFrequencyMultiplierAndRate(rate, itemPayout, days);
+      expInt = Math.round(eff.compoundFactor > 1 ? amt * (eff.compoundFactor - 1) : amt * eff.effectiveAnnualRate * (days / 365));
+    }
+    const matVal = typeof a.maturityValue === "number" && !Number.isNaN(a.maturityValue)
+      ? Math.round(a.maturityValue)
+      : (amt + expInt);
+    const hasExactDicgc = typeof a.uninsuredAmount === "number" && !Number.isNaN(a.uninsuredAmount);
+    const insAmt = hasExactDicgc ? Math.round(Number(a.insuredAmount) || 0) : Math.min(500000, amt);
+    const uninsAmt = hasExactDicgc ? Math.round(Number(a.uninsuredAmount) || 0) : Math.max(0, amt - 500000);
+    const slotKey = String(a.slotKey || a.bank || canonName);
+
+    const prev = bankMap.get(canonName) || {
+      bank: canonName,
+      amount: 0,
+      rateWeighted: 0,
+      expectedInterest: 0,
+      maturityValue: 0,
+      insuredAmount: 0,
+      uninsuredAmount: 0,
+      slotKeys: new Set()
+    };
+    prev.amount += amt;
+    prev.rateWeighted += amt * rate;
+    prev.expectedInterest += expInt;
+    prev.maturityValue += matVal;
+    prev.insuredAmount += insAmt;
+    prev.uninsuredAmount += uninsAmt;
+    prev.slotKeys.add(slotKey);
+    bankMap.set(canonName, prev);
+  });
+
+  const rowsRaw = Array.from(bankMap.values()).sort((a, b) => b.amount - a.amount);
+  const totalAllocated = Math.round(rowsRaw.reduce((s, r) => s + r.amount, 0));
+
+  const evalMap = new Map();
+  const excludedBanks = [];
+  rawPool.forEach(rawBankObj => {
+    const rateForEval = getCategoryRateForBank(rawBankObj, state.fdType);
+    const ev = window.DynamicAllocationEngine.evaluateBankData(rawBankObj, state.fdType, rateForEval, cfg, holderCount >= 1);
+    evalMap.set(rawBankObj.name, ev);
+    if (!ev.eligible) {
+      excludedBanks.push({ bank: rawBankObj.name, reason: ev.excludeReason });
+    }
+  });
+
+  const rows = rowsRaw.map(r => {
+    const strength = getBankStrengthInfo(r.bank);
+    const sharePct = totalAllocated > 0 ? (r.amount / totalAllocated) * 100 : 0;
+    const rate = r.amount > 0 ? r.rateWeighted / r.amount : 0;
+    const slotCap = Math.max(1, r.slotKeys.size) * 500000;
+    const insuranceUtilizationPct = Math.min(100, ((r.insuredAmount + r.uninsuredAmount) / slotCap) * 100);
+    const covDesc = r.uninsuredAmount > 0
+      ? `${formatInr(r.insuredAmount)} DICGC-insured + ${formatInr(r.uninsuredAmount)} uninsured`
+      : `100% DICGC-insured (P+accrued ≤ ₹5L/slot)`;
+    return {
+      bank: r.bank,
+      rating: strength.rating,
+      amount: r.amount,
+      sharePct,
+      rate,
+      expectedInterest: r.expectedInterest,
+      maturityValue: r.maturityValue,
+      insuredAmount: r.insuredAmount,
+      uninsuredAmount: r.uninsuredAmount,
+      insuranceUtilizationPct,
+      explanation: `${r.bank}: ${formatInr(r.amount)} (${sharePct.toFixed(1)}%) @ ${(rate * 100).toFixed(2)}% — ${strength.rating}, CAR ${strength.car.toFixed(1)}%, GNPA ${strength.gnpa.toFixed(1)}%; ${covDesc}.`
+    };
+  });
+
+  const bankCount = rows.length;
+  const weightedAvgRate = totalAllocated > 0 ? rows.reduce((s, r) => s + r.amount * r.rate, 0) / totalAllocated : 0;
+  const totalInterest = Math.round(rows.reduce((s, r) => s + r.expectedInterest, 0));
+  const totalMaturityValue = Math.round(rows.reduce((s, r) => s + r.maturityValue, 0));
+  const totalInsured = Math.round(rows.reduce((s, r) => s + r.insuredAmount, 0));
+  const reallocatedUninsured = Math.round(plan ? (plan.reallocatedUninsured || 0) : rows.reduce((s, r) => s + r.uninsuredAmount, 0));
+  const retainedUninsured = !isRetainedSimulation ? Math.round(plan ? (plan.retainedUninsured || 0) : 0) : 0;
+  const totalUninsured = !isRetainedSimulation
+    ? Math.round(plan ? (plan.totalUninsured || 0) : (reallocatedUninsured + retainedUninsured))
+    : reallocatedUninsured;
+
+  const hhi = totalAllocated > 0 ? rows.reduce((s, r) => s + Math.pow(r.amount / totalAllocated, 2), 0) : 1;
+  const diversificationScore = Math.round(Math.max(0, Math.min(100, (1 - hhi) * 100)));
+  const avgBankRisk = totalAllocated > 0
+    ? rows.reduce((s, r) => {
+        const ev = evalMap.get(r.bank);
+        return s + (r.amount / totalAllocated) * (100 - (ev ? ev.strengthScore : 70));
+      }, 0)
+    : 35;
+  const uninsuredPenalty = Math.min(45, (totalUninsured / Math.max(1, totalAllocated + heldAboveCapPrincipal)) * 55);
+  const riskScore = Math.round(Math.max(1, Math.min(99, avgBankRisk + uninsuredPenalty)));
+  const riskLabel = riskScore < 30 ? "Low" : (riskScore <= 55 ? "Moderate" : "Elevated");
+
+  const poolNotice = [];
+  if (!isRetainedSimulation && sKey === "safe" && totalUninsured > 0) {
+    poolNotice.push(`Safe mode shows ${formatInr(totalUninsured)} uninsured exposure due to existing held FDs or limited selected bank/holder capacities.`);
+  }
+  if (!isRetainedSimulation && bankCount === 0 && retainedUninsured > 0) {
+    poolNotice.push(`No FDs are broken & moved under ${cfg.shortLabel}; existing held FDs carry ${formatInr(retainedUninsured)} uninsured exposure above ₹5,00,000.`);
+  }
+
+  return {
+    strategyKey: sKey,
+    config: cfg,
+    rows,
+    totalAllocated,
+    heldAboveCapPrincipal,
+    bankCount,
+    weightedAvgRate,
+    totalInterest,
+    totalMaturityValue,
+    totalInsured,
+    reallocatedUninsured,
+    retainedUninsured,
+    totalUninsured,
+    diversificationScore,
+    riskScore,
+    riskLabel,
+    excludedBanks,
+    poolNotice,
+    assumptions: [
+      "All three strategies share the exact same RBI bank pool, tenure slabs, accrued-interest headroom, and depositor-ordered DICGC rules as KPI cards & Checklist tables.",
+      "Insured and uninsured exposure figures combine principal and accrued interest exposed between interest payouts.",
+      "Allocations are rounded to ₹5,000 multiples; existing retained or verify-first FDs consume bank DICGC limits before new splits."
+    ]
+  };
+}
+
 function renderThreeStrategyComparisonSection(res) {
   if (typeof window.DynamicAllocationEngine === "undefined" || !res) return "";
-  const actionableInv = Math.round(
-    (res.sec1Matured || []).reduce((s, r) => s + (Number(r.amount) || 0), 0) +
-    (res.totalReallocatedPrincipal || 0)
-  );
+  const actionableInv = Math.round(res.totalReallocatedPrincipal || 0);
   const retainedDeposits = (res.sec4Retain || []).filter(r => r && r.type && String(r.type).toUpperCase() === "DEPOSIT" && r.amount > 0);
   const retainedInv = Math.round(retainedDeposits.reduce((s, r) => s + (Number(r.amount) || 0), 0));
   const isRetainedSimulation = actionableInv <= 0 && retainedInv > 0;
@@ -10141,73 +10513,19 @@ function renderThreeStrategyComparisonSection(res) {
   const avgTenureDays = tenures.length > 0 ? Math.max(minStratDays, Math.round(tenures.reduce((a, b) => a + b, 0) / tenures.length)) : 365;
   const firstSrc = (res.sec2BreakMove && res.sec2BreakMove[0]) || (res.sec1Matured && res.sec1Matured[0]) || (isRetainedSimulation ? retainedDeposits[0] : {}) || {};
   const payoutFreq = normalizePayoutFrequency(firstSrc.payoutFrequency) || "End of the tenure";
-  const holderCount = Math.max(1, getPortfolioActualHoldersSummary().length || 1);
-
-  // Aggregate existing retained & held deposits (including SCSS/verify-first) per canonical bank
-  const existingByBank = {};
-  if (!isRetainedSimulation) {
-    const heldDeposits = [
-      ...retainedDeposits,
-      ...((res.sec3Verify || []).filter(r => r && r.amount > 0))
-    ];
-    heldDeposits.forEach(r => {
-      const rawName = r.companyName || r.bank || "";
-      if (rawName) {
-        const stripped = stripJointSuffix(rawName);
-        const rec = findRbiBankRecord(stripped);
-        const canonName = (rec && rec.name) ? rec.name : (BANK_NAME_ALIASES[stripped.toLowerCase()] || stripped);
-        const k = String(canonName).toLowerCase();
-        let elapsed = Number(r.elapsedDays) || 0;
-        if (elapsed <= 0 && r.startDate) {
-          const sD = new Date(r.startDate);
-          const eD = state.executionDate ? new Date(state.executionDate) : new Date();
-          if (!Number.isNaN(sD.getTime()) && !Number.isNaN(eD.getTime()) && eD > sD) {
-            elapsed = Math.round((eD - sD) / 86400000);
-          }
-        }
-        const accrued = estimateExistingAccruedInterestAtRisk(
-          Number(r.amount) || 0,
-          Number(r.interestRate ?? r.currentRate) || 0,
-          r.payoutFrequency,
-          elapsed
-        );
-        existingByBank[k] = (existingByBank[k] || 0) + Number(r.amount) + accrued;
-      }
-    });
-  }
-
-  const comparison = window.DynamicAllocationEngine.compareAllThreeStrategies({
-    totalInvestment: totalInv,
-    tenureDays: avgTenureDays,
-    fdType: state.fdType,
-    payoutFrequency: payoutFreq,
-    holderCapacities: holderCount,
-    existingDepositsByBank: existingByBank,
-    banks: rawPool,
-    ownershipInfoAvailable: holderCount >= 1,
-    getRateForBankFn: (bankObj, fdType, tDays) => {
-      if (typeof TenureSlabUtils !== "undefined" && Array.isArray(bankObj.tenure_slabs) && bankObj.tenure_slabs.length > 0) {
-        const picked = TenureSlabUtils.selectApplicableSlabForTenure(bankObj.tenure_slabs, tDays, fdType, bankObj);
-        const slabRate = picked && (typeof picked.cardRate === "number" ? picked.cardRate : picked.rate);
-        if (typeof slabRate === "number" && slabRate > 0) return slabRate;
-      }
-      return getCategoryRateForBank(bankObj, fdType);
-    },
-    computeInterestFn: (principal, nominalRate, tDays, freq) => {
-      const eff = getEffectiveFrequencyMultiplierAndRate(nominalRate, freq, tDays);
-      const yrs = Math.max(1, tDays) / 365;
-      const interest = eff.compoundFactor > 1
-        ? principal * (eff.compoundFactor - 1)
-        : principal * eff.effectiveAnnualRate * yrs;
-      return { interest, maturityValue: principal + interest };
-    }
-  });
+  const actualNames = getPortfolioActualHoldersSummary(true);
+  const holderCount = Math.max(1, actualNames.length || 1);
 
   const activeKey = window.DynamicAllocationEngine.normalizeStrategyKey(state.riskMode);
-  const sSafe = comparison.safe;
-  const sBal = comparison.balanced;
-  const sHigh = comparison.high_risk;
-  const activeStrat = comparison[activeKey];
+  const ctx = {
+    res, activeKey, isRetainedSimulation, totalInv, rawPool,
+    payoutFreq, avgTenureDays, holderCount, actualNames
+  };
+  const sSafe = buildUnifiedStrategyReportModel("safe", ctx);
+  const sBal = buildUnifiedStrategyReportModel("balanced", ctx);
+  const sHigh = buildUnifiedStrategyReportModel("high_risk", ctx);
+  const byKey = { safe: sSafe, balanced: sBal, high_risk: sHigh };
+  const activeStrat = byKey[activeKey] || sSafe;
   const strategies = [sSafe, sBal, sHigh];
 
   const colHdr = (s) => `
@@ -10219,6 +10537,7 @@ function renderThreeStrategyComparisonSection(res) {
     </th>
   `;
   const cell = (s, val) => `<td class="${s.strategyKey === activeKey ? "is-active-col" : ""}">${val}</td>`;
+  const uninsuredMetricLabel = isRetainedSimulation ? "Fresh Simulation Uninsured" : "Uninsured Exposure";
 
   const compTableHtml = `
     <table class="strat-comp-table">
@@ -10237,8 +10556,8 @@ function renderThreeStrategyComparisonSection(res) {
         <tr><td><strong>Expected Interest</strong></td>${strategies.map(s => cell(s, `<strong>${formatInr(s.totalInterest)}</strong>`)).join("")}</tr>
         <tr><td><strong>Maturity Value</strong></td>${strategies.map(s => cell(s, `<strong>${formatInr(s.totalMaturityValue)}</strong>`)).join("")}</tr>
         <tr><td><strong>Insured (Principal+Int)</strong></td>${strategies.map(s => cell(s, formatInr(s.totalInsured))).join("")}</tr>
-        <tr><td><strong>Uninsured Exposure</strong></td>${strategies.map(s => cell(s, `<span style="color:${s.totalUninsured > 0 ? "#B45309" : "#166534"};font-weight:700;">${formatInr(s.totalUninsured)}</span>`)).join("")}</tr>
-        <tr><td><strong>Number of Banks</strong></td>${strategies.map(s => cell(s, `${s.bankCount}`)).join("")}</tr>
+        <tr><td><strong>${uninsuredMetricLabel}</strong></td>${strategies.map(s => cell(s, `<span style="color:${s.totalUninsured > 0 ? "#B45309" : "#166534"};font-weight:700;">${formatInr(s.totalUninsured)}</span>`)).join("")}</tr>
+        <tr><td><strong>Number of Banks</strong></td>${strategies.map(s => cell(s, `${s.bankCount}${!isRetainedSimulation && s.totalAllocated !== activeStrat.totalAllocated ? ` (${formatInr(s.totalAllocated)} moved)` : ""}`)).join("")}</tr>
       </tbody>
     </table>
   `;
@@ -10254,6 +10573,20 @@ function renderThreeStrategyComparisonSection(res) {
       <td style="color:${r.uninsuredAmount > 0 ? "#B45309" : "#166534"};font-weight:700;">${formatInr(r.uninsuredAmount)}</td>
     </tr>
   `).join("");
+
+  const retainedUninsuredRowHtml = (!isRetainedSimulation && activeStrat.retainedUninsured > 0)
+    ? `
+      <tr class="strat-retained-uninsured-row">
+        <td><strong>Existing Retained / Verify-First FDs</strong><br><span class="rep-cell-muted">Held in current bank(s) above ₹5L DICGC limit</span></td>
+        <td><span class="rep-cell-muted">Held (${formatInr(activeStrat.heldAboveCapPrincipal)})</span></td>
+        <td><span class="rep-cell-muted">—</span></td>
+        <td><span class="rep-cell-muted">—</span></td>
+        <td><span class="rep-cell-muted">—</span></td>
+        <td><span class="rep-cell-muted">Counted in limit</span></td>
+        <td style="color:#B45309;font-weight:700;">${formatInr(activeStrat.retainedUninsured)}</td>
+      </tr>
+    `
+    : "";
 
   const barChartHtml = activeStrat.rows.map(r => `
     <div class="strat-bar-row">
@@ -10275,7 +10608,7 @@ function renderThreeStrategyComparisonSection(res) {
   const noticeHtml = (activeStrat.poolNotice || []).map(n => `<div class="strat-notice-warn" style="margin-bottom:6px;padding:6px 8px;background:#FFFBEB;border:1px solid #FCD34D;border-radius:6px;font-size:10px;color:#92400E;">⚠️ ${escapeHtml(n)}</div>`).join("");
 
   const retainedBannerHtml = isRetainedSimulation
-    ? `<div class="strat-notice-info" style="margin-bottom:8px;padding:7px 10px;background:#EFF6FF;border:1px solid #93C5FD;border-radius:8px;font-size:10.5px;color:#1E3A8A;">📌 <strong>Retain As-Is Notice:</strong> Breaking your existing FDs early would incur a net loss after premature exit penalty (see Section 4 / Justification table). Below is the dynamic three-strategy split for deploying your full <strong>${formatInr(totalInv)}</strong> at maturity or as fresh capital.</div>`
+    ? `<div class="strat-notice-info" style="margin-bottom:8px;padding:7px 10px;background:#EFF6FF;border:1px solid #93C5FD;border-radius:8px;font-size:10.5px;color:#1E3A8A;">📌 <strong>Retain As-Is Notice:</strong> Breaking your existing FDs early would incur a net loss after premature exit penalty (see Section 4 / Justification table).${res.totalUninsured > 0 ? ` Current retained FDs hold <strong>${formatInr(res.totalUninsured)}</strong> uninsured exposure above ₹5L DICGC cover; below` : " Below"} is the dynamic three-strategy simulation for deploying your full <strong>${formatInr(totalInv)}</strong> at maturity or as fresh capital.</div>`
     : "";
 
   return `
@@ -10303,14 +10636,15 @@ function renderThreeStrategyComparisonSection(res) {
         </thead>
         <tbody>
           ${allocRowsHtml}
+          ${retainedUninsuredRowHtml}
           <tr class="strat-total-row" style="background:#F1F5F9;font-weight:800;">
-            <td>Total (${activeStrat.bankCount} banks)</td>
+            <td>Total (${activeStrat.bankCount} bank${activeStrat.bankCount === 1 ? "" : "s"}${!isRetainedSimulation && activeStrat.retainedUninsured > 0 ? " + held" : ""})</td>
             <td>${formatInr(activeStrat.totalAllocated)}</td>
             <td>${(activeStrat.weightedAvgRate * 100).toFixed(2)}% avg</td>
             <td>${formatInr(activeStrat.totalInterest)}</td>
             <td>${formatInr(activeStrat.totalMaturityValue)}</td>
             <td>${formatInr(activeStrat.totalInsured)}</td>
-            <td>${formatInr(activeStrat.totalUninsured)}</td>
+            <td style="color:${activeStrat.totalUninsured > 0 ? "#B45309" : "#166534"};font-weight:800;">${formatInr(activeStrat.totalUninsured)}</td>
           </tr>
         </tbody>
       </table>

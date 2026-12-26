@@ -1520,7 +1520,8 @@ body {
 
 .manual-date-text-input {
   flex: 1 1 auto;
-  min-width: 112px;
+  min-width: 124px;
+  padding: 8px 8px !important;
 }
 
 .manual-date-picker-wrap {
@@ -3592,11 +3593,15 @@ table.rep-crisil-table td.crisil-col-rating {
 }
 
 .data-table .manual-cell-input.input-date-error,
-.data-table .manual-cell-input.input-tab-invalid {
+.data-table .manual-cell-input.input-date-error:focus,
+.data-table .manual-cell-input.input-date-error:focus-visible,
+.data-table .manual-cell-input.input-tab-invalid,
+.data-table .manual-cell-input.input-tab-invalid:focus,
+.data-table .manual-cell-input.input-tab-invalid:focus-visible {
   border: 2px solid #DC2626 !important;
   border-color: #DC2626 !important;
   background-color: #FEF2F2 !important;
-  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.18) !important;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.22) !important;
 }
 
 /* Inline Row Error Sub-Row (Directly below each incomplete/invalid Add-Row) */
@@ -5835,11 +5840,15 @@ body.dark-mode .manual-date-wrap.is-valid .manual-date-picker-wrap {
 }
 
 body.dark-mode .data-table .manual-cell-input.input-date-error,
-body.dark-mode .data-table .manual-cell-input.input-tab-invalid {
+body.dark-mode .data-table .manual-cell-input.input-date-error:focus,
+body.dark-mode .data-table .manual-cell-input.input-date-error:focus-visible,
+body.dark-mode .data-table .manual-cell-input.input-tab-invalid,
+body.dark-mode .data-table .manual-cell-input.input-tab-invalid:focus,
+body.dark-mode .data-table .manual-cell-input.input-tab-invalid:focus-visible {
   border-color: #F87171 !important;
   background-color: #450A0A !important;
   color: #FECACA !important;
-  box-shadow: 0 0 0 3px rgba(248, 113, 113, 0.24) !important;
+  box-shadow: 0 0 0 3px rgba(248, 113, 113, 0.28) !important;
 }
 
 body.dark-mode .data-table td.manual-row-error-td {
