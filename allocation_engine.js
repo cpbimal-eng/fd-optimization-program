@@ -20,6 +20,14 @@
 
   const DICGC_LIMIT_PER_CAPACITY = 500000;
   const DEFAULT_MIN_BOOKING = 1000;
+  const RATE_ANCHOR_MIN = 0.045;
+  const RATE_ANCHOR_MAX = 0.095;
+  const DSIB_KEYWORDS = ["state bank of india", "hdfc bank", "icici bank"];
+
+  function isDsibBankName(name) {
+    const lower = String(name || "").trim().toLowerCase();
+    return DSIB_KEYWORDS.some(k => lower.includes(k));
+  }
 
   // Independently configurable scoring & risk-limit models (weights sum to 1.00)
   const STRATEGY_CONFIGS = {
@@ -31,7 +39,7 @@
       safetyPriority: "Highest",
       returnPriority: "Lower",
       objective: "Protect invested capital and maximize DICGC-insured safety while earning reasonable FD returns.",
-      riskNotice: "Prioritises highest-rated, financially strong banks and strict ₹5,00,000 DICGC protection per depositor capacity per insured bank (including accrued interest where headroom allows). Interest rates are considered only after safety eligibility is satisfied.",
+      riskNotice: "Prioritises highest-rated, financially strong banks (incl. RBI D-SIB stability bonus), max 40% Small Finance Bank share when non-SFBs exist, and strict ₹5,00,000 DICGC protection per depositor capacity per insured bank (including accrued interest).",
       weights: {
         financialStrength: 0.35,
         creditRating: 0.30,
@@ -39,6 +47,8 @@
         fdRate: 0.10,
         penalty: 0.05
       },
+      dsibBonus: 6,
+      maxSfbPortfolioShare: 0.40,
       scoreExponent: 2.2,
       minStrengthScore: 68,
       minRatingScore: 70, // At least CRISIL A+ / equivalent
@@ -63,7 +73,7 @@
       safetyPriority: "High",
       returnPriority: "Medium",
       objective: "Achieve a balanced mix of financial strength, DICGC protection, competitive FD interest rates, and diversification.",
-      riskNotice: "Balances bank strength, credit ratings, DICGC protection, premature closure penalties, and competitive FD rates. Strong well-rated banks may carry moderate exposure above ₹5,00,000; weaker banks stay strictly ₹5,00,000-capped.",
+      riskNotice: "Balances bank strength, credit ratings, DICGC protection, premature closure penalties, and competitive FD rates (max 60% SFB share when non-SFBs exist). Strong well-rated banks may carry moderate exposure above ₹5,00,000; weaker banks stay strictly ₹5,00,000-capped.",
       weights: {
         financialStrength: 0.25,
         creditRating: 0.20,
@@ -71,6 +81,8 @@
         fdRate: 0.30,
         penalty: 0.10
       },
+      dsibBonus: 3,
+      maxSfbPortfolioShare: 0.60,
       scoreExponent: 2.0,
       minStrengthScore: 62,
       minRatingScore: 65,
@@ -94,7 +106,7 @@
       safetyPriority: "Lower relative priority",
       returnPriority: "Highest",
       objective: "Improve potential FD interest income and maturity value while retaining minimum financial safety safeguards and bank exposure limits.",
-      riskNotice: "⚠️ Higher-Risk Disclosure: This strategy gives greater weight to competitive FD interest rates and may place larger uninsured amounts above the ₹5,00,000 DICGC limit per capacity. It does NOT guarantee higher actual returns or protection against every possible loss. Banks failing minimum safety thresholds are still excluded.",
+      riskNotice: "⚠️ Higher-Risk Disclosure: This strategy gives greater weight to competitive FD interest rates (max 85% SFB share when non-SFBs exist) and may place larger uninsured amounts above the ₹5,00,000 DICGC limit per capacity. It does NOT guarantee higher actual returns or protection against every possible loss. Banks failing minimum safety thresholds are still excluded.",
       weights: {
         financialStrength: 0.10,
         creditRating: 0.10,
@@ -102,6 +114,8 @@
         fdRate: 0.65,
         penalty: 0.10
       },
+      dsibBonus: 0,
+      maxSfbPortfolioShare: 0.85,
       scoreExponent: 3.0,
       minStrengthScore: 55,
       minRatingScore: 60,
@@ -179,6 +193,7 @@
     const catLower = category.toLowerCase();
     const isSfb = catLower.includes("small finance") || name.toLowerCase().includes("small finance");
     const isPublic = catLower.includes("public sector");
+    const isDsib = isDsibBankName(name);
     const ratingInfo = parseRatingInfo(bankObj);
     const penaltyInfo = parsePenaltyPercent(bankObj, fdType);
 
@@ -218,7 +233,7 @@
     }
 
     const strengthScore = Math.round(strengthParts.reduce((s, p) => s + p.w * p.v, 0) * 10) / 10;
-    const isStrongTier = ratingInfo.available && ratingInfo.score >= 76 && (!hasGnpa || gnpa < 4.0) && (!hasCar || car >= 14.0);
+    const isStrongTier = ratingInfo.available && ratingInfo.score >= 76 && hasGnpa && gnpa < 4.0 && hasCar && car >= 14.0;
 
     const minBooking = typeof bankObj.min_booking === "number" && bankObj.min_booking > 0 ? bankObj.min_booking : DEFAULT_MIN_BOOKING;
     const maxBooking = typeof bankObj.max_booking === "number" && bankObj.max_booking > 0 ? bankObj.max_booking : Infinity;
@@ -229,6 +244,7 @@
       isSfb,
       isPublic,
       isPrivate: !isSfb && !isPublic,
+      isDsib,
       ratingInfo,
       car,
       gnpa,
@@ -356,6 +372,11 @@
     for (const rawBank of bankPool) {
       if (!rawBank) continue;
       const ev = evaluateBankData(rawBank, fdType);
+      const fdLower = fdType.toLowerCase();
+      if ((fdLower.includes("nri") || fdLower.includes("nro")) && rawBank.nri_allowed === false) {
+        excluded.push({ bank: ev.name, category: ev.category, reason: "Bank does not accept NRI/NRE/NRO deposits for this category." });
+        continue;
+      }
       const rate = getRateFn
         ? Number(getRateFn(rawBank, fdType, tenureDays)) || 0
         : Number(fdType.toLowerCase().includes("senior") ? rawBank.senior_rate : rawBank.general_rate) || 0;
@@ -416,20 +437,17 @@
       }
     }
 
-    // Normalize FD rates across eligible pool for dynamic scoring
-    const rates = eligible.map(e => e.rate);
-    const minRate = rates.length ? Math.min(...rates) : 0;
-    const maxRate = rates.length ? Math.max(...rates) : 0;
-    const rateSpan = Math.max(0.0025, maxRate - minRate);
-
+    // Fixed realistic rate normalization band (4.50%–9.50%) avoids stretching tiny 0.25% spreads across 0–100
     const w = cfg.weights;
+    const dsibBonus = Number(cfg.dsibBonus) || 0;
     for (const item of eligible) {
-      const rateScore = Math.max(0, Math.min(100, ((item.rate - minRate) / rateSpan) * 100));
+      const rateScore = Math.max(0, Math.min(100, ((item.rate - RATE_ANCHOR_MIN) / (RATE_ANCHOR_MAX - RATE_ANCHOR_MIN)) * 100));
       const dicgcScore = item.ev.dicgcEligible
         ? (item.capInfo.insuredRemaining > 0 ? 100 : 40)
         : 0;
+      const adjustedStrength = Math.min(100, item.ev.strengthScore + (item.ev.isDsib ? dsibBonus : 0));
       const totalScore = (
-        w.financialStrength * item.ev.strengthScore +
+        w.financialStrength * adjustedStrength +
         w.creditRating * item.ev.ratingInfo.score +
         w.dicgcProtection * dicgcScore +
         w.fdRate * rateScore +
@@ -437,6 +455,7 @@
       );
       item.rateScore = Math.round(rateScore * 10) / 10;
       item.dicgcScore = dicgcScore;
+      item.adjustedStrength = Math.round(adjustedStrength * 10) / 10;
       item.score = Math.max(1, Math.round(totalScore * 10) / 10);
       item.weightRaw = Math.pow(item.score / 100, cfg.scoreExponent);
     }
@@ -445,38 +464,76 @@
     eligible.sort((a, b) => b.score - a.score || b.rate - a.rate);
 
     // Determine target number of banks dynamically (avoid micro-splits for small amounts,
-    // and ensure strong diversification + stay under ₹3 Cr retail FD threshold for large amounts!)
+    // scale smoothly for ₹1 Cr+ portfolios, and respect ₹3 Cr retail FD threshold!)
     const RETAIL_THRESHOLD = 30000000;
     const avgSafeCapPerBank = (!cfg.allowUninsuredAboveDicgc && eligible.length > 0)
       ? Math.max(100000, eligible.reduce((s, e) => s + e.capInfo.availableCap, 0) / eligible.length)
       : dicgcCapacityPerBank;
     const minBanksForSafety = Math.min(eligible.length, totalInvestment > avgSafeCapPerBank ? Math.ceil(totalInvestment / avgSafeCapPerBank) : Math.min(3, eligible.length));
     const minBanksForRetailLimit = totalInvestment > RETAIL_THRESHOLD ? Math.min(eligible.length, Math.ceil(totalInvestment / (RETAIL_THRESHOLD * 0.95))) : 1;
+    const minBanksForSize = totalInvestment > 2000000 ? Math.min(eligible.length, Math.ceil(totalInvestment / 2000000)) : 1;
     const baseMax = key === "safe" ? 8 : (key === "balanced" ? 6 : 5);
-    const maxActiveBanks = Math.min(eligible.length, Math.max(baseMax, minBanksForSafety, minBanksForRetailLimit));
+    const maxActiveBanks = Math.min(eligible.length, Math.max(baseMax, minBanksForSafety, minBanksForRetailLimit, minBanksForSize));
     const selectedPool = eligible.slice(0, maxActiveBanks);
 
-    // Iterative water-filling proportional allocation respecting exact caps
+    // Portfolio-wide Small Finance Bank (SFB) sector concentration cap when eligible non-SFB banks exist
+    const hasNonSfbEligible = eligible.some(it => !it.ev.isSfb);
+    const maxSfbShare = Number(cfg.maxSfbPortfolioShare) || 1;
+    const enforceSfbCap = hasNonSfbEligible && maxSfbShare < 1;
+    const sfbTotalBudget = enforceSfbCap
+      ? (totalInvestment >= 10000
+        ? Math.floor((totalInvestment * maxSfbShare) / 1000) * 1000
+        : Math.round(totalInvestment * maxSfbShare))
+      : totalInvestment;
+    // Ensure selectedPool contains non-SFB banks to absorb the non-SFB share
+    if (enforceSfbCap && selectedPool.every(it => it.ev.isSfb)) {
+      const topNonSfbs = eligible.filter(it => !it.ev.isSfb).slice(0, Math.max(2, Math.min(4, maxActiveBanks)));
+      topNonSfbs.forEach(it => { if (!selectedPool.includes(it)) selectedPool.push(it); });
+    }
+    let sfbAllocatedSoFar = 0;
+
+    // Iterative water-filling proportional allocation respecting exact caps AND SFB sector cap
     const allocMap = new Map();
     selectedPool.forEach(item => allocMap.set(item.ev.name, 0));
 
     let remaining = totalInvestment;
     let active = selectedPool.slice();
     let guard = 0;
+    let sfbCapHit = false;
 
-    while (remaining > 0.5 && active.length > 0 && guard < 40) {
+    while (remaining > 0.5 && active.length > 0 && guard < 50) {
       guard++;
       const totalW = active.reduce((s, it) => s + it.weightRaw, 0) || active.length;
       let cappedAny = false;
       const nextActive = [];
 
+      // Compute provisional SFB shares to cap collective SFB allocation cleanly
+      const activeSfbs = enforceSfbCap ? active.filter(it => it.ev.isSfb) : [];
+      const sfbBudgetLeft = Math.max(0, sfbTotalBudget - sfbAllocatedSoFar);
+      const sfbRawSum = activeSfbs.reduce((s, it) => s + remaining * (totalW > 0 ? it.weightRaw / totalW : 1 / active.length), 0);
+      const sfbScale = (enforceSfbCap && sfbRawSum > sfbBudgetLeft + 0.5 && sfbRawSum > 0)
+        ? (sfbBudgetLeft / sfbRawSum)
+        : 1;
+      if (sfbScale < 1) sfbCapHit = true;
+
       for (const it of active) {
         const cur = allocMap.get(it.ev.name) || 0;
         const room = Math.max(0, it.capInfo.availableCap - cur);
         if (room <= 0.5) continue;
-        const share = remaining * (totalW > 0 ? it.weightRaw / totalW : 1 / active.length);
+        let share = remaining * (totalW > 0 ? it.weightRaw / totalW : 1 / active.length);
+        if (it.ev.isSfb && sfbScale < 1) {
+          const sfbTake = Math.min(room, share * sfbScale);
+          if (sfbTake > 0) {
+            allocMap.set(it.ev.name, cur + sfbTake);
+            sfbAllocatedSoFar += sfbTake;
+            remaining -= sfbTake;
+          }
+          cappedAny = true;
+          continue;
+        }
         if (share >= room) {
           allocMap.set(it.ev.name, cur + room);
+          if (it.ev.isSfb) sfbAllocatedSoFar += room;
           remaining -= room;
           cappedAny = true;
         } else {
@@ -489,6 +546,7 @@
           const cur = allocMap.get(it.ev.name) || 0;
           const share = remaining * (totalW > 0 ? it.weightRaw / totalW : 1 / nextActive.length);
           allocMap.set(it.ev.name, cur + share);
+          if (it.ev.isSfb) sfbAllocatedSoFar += share;
         }
         remaining = 0;
         break;
@@ -496,18 +554,49 @@
       active = nextActive;
     }
 
-    // If selectedPool couldn't absorb everything under caps, expand to remaining eligible banks in score order
+    // If selectedPool couldn't absorb everything under caps, expand to remaining eligible banks (non-SFBs first if SFB cap hit)
     if (remaining > 0.5 && eligible.length > selectedPool.length) {
-      for (const it of eligible.slice(selectedPool.length)) {
+      const rest = eligible.slice(selectedPool.length);
+      const orderedRest = sfbCapHit
+        ? [...rest.filter(it => !it.ev.isSfb), ...rest.filter(it => it.ev.isSfb)]
+        : rest;
+      for (const it of orderedRest) {
         if (remaining <= 0.5) break;
+        const cur = allocMap.get(it.ev.name) || 0;
+        let room = Math.max(0, it.capInfo.availableCap - cur);
+        if (enforceSfbCap && it.ev.isSfb) {
+          room = Math.min(room, Math.max(0, sfbTotalBudget - sfbAllocatedSoFar));
+        }
+        if (room <= 0.5) continue;
+        const take = Math.min(remaining, room);
+        allocMap.set(it.ev.name, cur + take);
+        if (it.ev.isSfb) sfbAllocatedSoFar += take;
+        remaining -= take;
+        if (!selectedPool.includes(it)) selectedPool.push(it);
+      }
+    }
+
+    // If non-SFBs still couldn't absorb remaining amount under their individual caps, relax SFB cap before uninsured overflow
+    if (remaining > 0.5 && enforceSfbCap) {
+      let relaxedSfb = false;
+      for (const it of eligible) {
+        if (remaining <= 0.5) break;
+        if (!it.ev.isSfb) continue;
         const cur = allocMap.get(it.ev.name) || 0;
         const room = Math.max(0, it.capInfo.availableCap - cur);
         if (room <= 0.5) continue;
         const take = Math.min(remaining, room);
         allocMap.set(it.ev.name, cur + take);
+        sfbAllocatedSoFar += take;
         remaining -= take;
-        selectedPool.push(it);
+        relaxedSfb = true;
+        if (!selectedPool.includes(it)) selectedPool.push(it);
       }
+      if (relaxedSfb) {
+        poolNotice.push(`Non-SFB eligible bank capacity was exhausted; SFB concentration cap (${Math.round(maxSfbShare * 100)}%) was partially relaxed to keep funds DICGC-covered.`);
+      }
+    } else if (sfbCapHit) {
+      poolNotice.push(`Small Finance Bank (SFB) exposure capped at ≤ ${Math.round(maxSfbShare * 100)}% of portfolio for ${cfg.shortLabel} safety diversification.`);
     }
 
     // Final residual (occurs when total investment > combined ₹5L-scaled caps of eligible banks, e.g., ₹19 Crore)
@@ -585,19 +674,41 @@
       remaining = 0;
     }
 
-    // Integer rupee rounding with exact residual adjustment so sum === totalInvestment exactly
+    // Clean ₹1,000-multiple rounding (when portfolio >= ₹10,000) with min_booking pruning & exact residual reconciliation
+    const useThousandRounding = totalInvestment >= 10000;
     const allocations = [];
     for (const it of selectedPool) {
       const rawAmt = allocMap.get(it.ev.name) || 0;
-      const amt = Math.round(rawAmt);
+      if (rawAmt <= 0.5) continue;
+      const amt = useThousandRounding
+        ? Math.floor(rawAmt / 1000) * 1000
+        : Math.round(rawAmt);
       if (amt <= 0) continue;
+      if (amt < it.ev.minBooking && selectedPool.length > 1) continue;
       allocations.push({ item: it, amount: amt });
+    }
+    if (allocations.length === 0 && selectedPool.length > 0 && totalInvestment > 0) {
+      allocations.push({ item: selectedPool[0], amount: totalInvestment });
     }
     const sumRounded = allocations.reduce((s, a) => s + a.amount, 0);
     let diff = totalInvestment - sumRounded;
     if (diff > 0 && allocations.length > 0) {
+      // First pass: add clean ₹1,000 chunks respecting cap headroom
+      for (let i = 0; i < allocations.length && diff >= 1000; i++) {
+        const room = exceededAllCaps
+          ? Math.floor(diff / 1000) * 1000
+          : Math.floor(((allocations[i].item.capInfo.availableCap || 0) - allocations[i].amount) / 1000) * 1000;
+        if (room >= 1000) {
+          const add = Math.min(Math.floor(diff / 1000) * 1000, room);
+          allocations[i].amount += add;
+          diff -= add;
+        }
+      }
+      // Second pass: place any final sub-₹1,000 exact remainder onto a slot with headroom (or first strong bank)
       for (let i = 0; i < allocations.length && diff > 0; i++) {
-        const room = Math.floor((allocations[i].item.capInfo.availableCap || 0) - allocations[i].amount);
+        const room = exceededAllCaps
+          ? diff
+          : Math.floor((allocations[i].item.capInfo.availableCap || 0) - allocations[i].amount);
         if (room > 0) {
           const add = Math.min(diff, room);
           allocations[i].amount += add;
@@ -606,7 +717,11 @@
       }
       if (diff > 0) allocations[0].amount += diff;
     } else if (diff < 0 && allocations.length > 0) {
-      allocations[0].amount = Math.max(0, allocations[0].amount + diff);
+      for (let i = allocations.length - 1; i >= 0 && diff < 0; i--) {
+        const take = Math.min(allocations[i].amount, Math.abs(diff));
+        allocations[i].amount -= take;
+        diff += take;
+      }
     }
 
     // Compute exact interest, maturity, DICGC insured/uninsured (principal + interest), and explanations
@@ -618,9 +733,17 @@
     let weightedRateSum = 0;
     let weightedRiskSum = 0;
 
-    const rows = allocations.map(({ item, amount }) => {
+    const rows = allocations.map(({ item, amount }, rowIdx) => {
       const { ev, rate, capInfo, score } = item;
-      const { interest, maturityValue } = computeInterestFn(amount, rate, tenureDays, payoutFreq);
+      const enableLadder = Boolean(params.enableLadder) && allocations.length >= 3;
+      const ladderRungs = [
+        { label: "1 Year", days: 365 },
+        { label: "2 Years", days: 730 },
+        { label: "3 Years", days: 1095 }
+      ];
+      const rung = ladderRungs[rowIdx % ladderRungs.length];
+      const rowTenureDays = enableLadder ? (fdType === "NRI FD" ? Math.max(365, rung.days) : rung.days) : tenureDays;
+      const { interest, maturityValue } = computeInterestFn(amount, rate, rowTenureDays, payoutFreq);
       const roundedInterest = Math.round(interest);
       const roundedMaturity = amount + roundedInterest;
       const sharePct = totalInvestment > 0 ? (amount / totalInvestment) * 100 : 0;
@@ -683,6 +806,9 @@
         gnpaPercent: ev.hasGnpa ? ev.gnpa : null,
         penalty: ev.penaltyInfo.label,
         dicgcStatus: ev.dicgcLabel,
+        isDsib: ev.isDsib,
+        isSfb: ev.isSfb,
+        suggestedLadderRung: (allocations.length >= 3 && totalInvestment >= 300000) ? rung.label : null,
         missingFields: ev.missingFields,
         explanation
       };

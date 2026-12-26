@@ -635,7 +635,7 @@ async function extractBatchDirectWithGemini(directItems, apiKey) {
 
 function computeRateSignalHash(text) {
   const matches = [...String(text || "").matchAll(/\b([3-9](?:\.\d{1,2})?|10(?:\.\d{1,2})?)\s*%/g)].map(m => m[1]);
-  const sig = matches.slice(0, 40).join("|");
+  const sig = matches.slice(0, 250).join("|");
   return crypto.createHash("sha256").update(sig).digest("hex").slice(0, 16);
 }
 
@@ -872,11 +872,14 @@ function verifyDirectDeterministic(bank, rateText, nowIso, summary, methodPrefix
     }
   }
   if (slabs.length >= 3) {
-    safeApplyBankSlabs(bank, slabs, summary, { forceSyncRates: true });
+    const slabRes = safeApplyBankSlabs(bank, slabs, summary, { forceSyncRates: true });
+    if (!slabRes.applied && slabRes.reason !== "pdf_peak_protected") {
+      return false;
+    }
   }
   if (isValidRate(bank.senior_rate) && isValidRate(bank.general_rate) && bank.senior_rate < bank.general_rate) {
-    bank.senior_rate = Number(Math.min(0.10, bank.general_rate + 0.005).toFixed(4));
-    summary.updated = true;
+    flagBankForReview(bank, summary, `Quarantined inverted senior/general rate (${(bank.senior_rate * 100).toFixed(2)}% < ${(bank.general_rate * 100).toFixed(2)}%)`);
+    return false;
   }
 
   const pctValues = [...String(rateText || "").matchAll(/\b([3-9](?:\.\d{1,2})?|10(?:\.\d{1,2})?)\s*%/g)]
@@ -885,13 +888,12 @@ function verifyDirectDeterministic(bank, rateText, nowIso, summary, methodPrefix
   if (slabs.length < 3 && (pctValues.length === 0 || !hasCompleteValidRecord(bank))) return false;
 
   if (slabs.length < 3) {
-    const sortedDesc = [...new Set(pctValues)].sort((a, b) => b - a);
-    if (!sortedDesc.includes(Number(bank.senior_rate.toFixed(4))) && !sortedDesc.includes(Number(bank.general_rate.toFixed(4)))) {
-      const candMax = sortedDesc.find(v => v >= 0.055 && v <= 0.0975);
-      if (candMax && Math.abs(candMax - bank.senior_rate) <= 0.01) {
-        bank.senior_rate = candMax;
-        summary.updated = true;
-      }
+    const uniquePct = new Set(pctValues);
+    const hasBothStoredRates =
+      uniquePct.has(Number(bank.senior_rate.toFixed(4))) &&
+      uniquePct.has(Number(bank.general_rate.toFixed(4)));
+    if (!hasBothStoredRates) {
+      return false;
     }
   }
   bank.rate_hash = computeRateSignalHash(rateText);
@@ -1000,6 +1002,53 @@ function applyParsedData(bank, parsedInput, summary) {
 
   const nextSenior = isValidRate(candSenior) ? candSenior : bank.senior_rate;
   const nextGeneral = isValidRate(candGeneral) ? candGeneral : bank.general_rate;
+  const hasVerifiedPdfNote = /verified\s+w\.e\.f\..*\bpdf\b/i.test(String(bank.notes || ""));
+  const existingContaminated = isBankRecordContaminated(bank);
+  const isSfb = /small\s*finance/i.test(String(bank.category || ""));
+  const maxAllowedSenior = isSfb ? 0.095 : 0.0885;
+
+  if (isValidRate(nextSenior) && !hasVerifiedPdfNote && nextSenior > maxAllowedSenior) {
+    flagBankForReview(bank, summary, `Quarantined implausible AI senior_rate (${(nextSenior * 100).toFixed(2)}% > ${(maxAllowedSenior * 100).toFixed(2)}% cap)`);
+    return false;
+  }
+  if (!existingContaminated && hasVerifiedPdfNote && isValidRate(bank.senior_rate) && isValidRate(candSenior) && candSenior < bank.senior_rate - 0.0001) {
+    flagBankForReview(bank, summary, `Blocked AI downgrade of verified PDF peak (${(bank.senior_rate * 100).toFixed(2)}% -> ${(candSenior * 100).toFixed(2)}%)`);
+    return false;
+  }
+  if (!existingContaminated && isValidRate(bank.senior_rate) && isValidRate(candSenior)) {
+    if (candSenior < bank.senior_rate - 0.0015) {
+      flagBankForReview(bank, summary, `Quarantined AI senior_rate drop >= 0.15% (${(bank.senior_rate * 100).toFixed(2)}% -> ${(candSenior * 100).toFixed(2)}%)`);
+      return false;
+    }
+    if (!hasVerifiedPdfNote && candSenior > bank.senior_rate + 0.005) {
+      flagBankForReview(bank, summary, `Quarantined AI senior_rate spike >= 0.50% (${(bank.senior_rate * 100).toFixed(2)}% -> ${(candSenior * 100).toFixed(2)}%)`);
+      return false;
+    }
+  }
+
+  let slabsRejected = false;
+  if (Array.isArray(parsed.tenure_slabs) && parsed.tenure_slabs.length > 0) {
+    const spread = (typeof nextSenior === "number" && typeof nextGeneral === "number")
+      ? Math.max(0.0025, nextSenior - nextGeneral)
+      : 0.005;
+    const cleanedSlabs = mergeSlabList(
+      parsed.tenure_slabs.map(s => ({
+        minDays: Number(s && (s.minDays ?? s.min_days)),
+        maxDays: Number(s && (s.maxDays ?? s.max_days)),
+        label: String((s && s.label) || ""),
+        generalRate: normalizeRateDecimal(s && (s.generalRate ?? s.general_rate)),
+        seniorRate: normalizeRateDecimal(s && (s.seniorRate ?? s.senior_rate))
+      })),
+      spread
+    );
+    if (cleanedSlabs.length >= 3) {
+      const slabRes = safeApplyBankSlabs(bank, cleanedSlabs, summary, { syncRates: true });
+      if (!slabRes.applied && slabRes.reason !== "pdf_peak_protected") {
+        slabsRejected = true;
+      }
+    }
+  }
+  if (slabsRejected) return false;
 
   if (nextGeneral <= nextSenior + 0.0001) {
     if (nextSenior !== bank.senior_rate || nextGeneral !== bank.general_rate) {
@@ -1038,25 +1087,12 @@ function applyParsedData(bank, parsedInput, summary) {
   if (!bank.penalty_url && typeof parsed.penalty_url === "string" && /^https?:\/\//i.test(parsed.penalty_url.trim())) {
     bank.penalty_url = parsed.penalty_url.trim();
   }
-  if (Array.isArray(parsed.tenure_slabs) && parsed.tenure_slabs.length > 0) {
-    const spread = (typeof bank.senior_rate === "number" && typeof bank.general_rate === "number")
-      ? Math.max(0.0025, bank.senior_rate - bank.general_rate)
-      : 0.005;
-    const cleanedSlabs = mergeSlabList(
-      parsed.tenure_slabs.map(s => ({
-        minDays: Number(s && (s.minDays ?? s.min_days)),
-        maxDays: Number(s && (s.maxDays ?? s.max_days)),
-        label: String((s && s.label) || ""),
-        generalRate: normalizeRateDecimal(s && (s.generalRate ?? s.general_rate)),
-        seniorRate: normalizeRateDecimal(s && (s.seniorRate ?? s.senior_rate))
-      })),
-      spread
-    );
-    if (cleanedSlabs.length >= 3) {
-      safeApplyBankSlabs(bank, cleanedSlabs, summary, { syncRates: true });
-    }
+  const hasPerfFields = Boolean(normalizeCrisilRating(parsed.crisil_rating)) ||
+    normalizeMetricPercent(parsed.car_percent, 5, 60) !== null ||
+    normalizeMetricPercent(parsed.gnpa_percent, 0, 25) !== null;
+  if (hasPerfFields) {
+    applyPerformanceData(bank, parsed, summary, new Date().toISOString());
   }
-  applyPerformanceData(bank, parsed, summary, new Date().toISOString());
   if (typeof parsed.notes === "string" && parsed.notes.trim() && (!bank.notes || bank.notes.startsWith("Newly added from official RBI"))) {
     bank.notes = parsed.notes.trim().slice(0, 240);
   }
@@ -1140,13 +1176,17 @@ async function processDirectAndBrowser(bank, nowIso, apiKey) {
   const { page: ratePage, method } = await fetchWithUrlCandidates(bank.rate_url, bank.name, bank);
 
   if (method !== "Unreachable" && ratePage.ok) {
-    if (ratePage.finalUrl && /^https?:\/\//i.test(ratePage.finalUrl) && !isBadRedirectUrl(ratePage.finalUrl)) {
-      bank.rate_url = ratePage.finalUrl;
-      bank.tenure_url = ratePage.finalUrl;
-    }
     const parsedSlabs = extractTenureSlabsFromHtmlOrText(ratePage.rawHtml || ratePage.text, bank);
     if (parsedSlabs.length >= 3) {
-      safeApplyBankSlabs(bank, parsedSlabs, null, { syncRates: false });
+      const slabRes = safeApplyBankSlabs(bank, parsedSlabs, null, { syncRates: false });
+      const finalUrlOk = ratePage.finalUrl &&
+        /^https?:\/\//i.test(ratePage.finalUrl) &&
+        !isBadRedirectUrl(ratePage.finalUrl) &&
+        !/\bloans?\b/i.test(ratePage.finalUrl);
+      if (slabRes.applied && finalUrlOk) {
+        bank.rate_url = ratePage.finalUrl;
+        bank.tenure_url = ratePage.finalUrl;
+      }
     }
   }
 
@@ -1498,7 +1538,6 @@ async function main() {
       const batchResults = await Promise.all(
         batch.map(b => {
           if (catchupOnly && getIstDateKey(b.last_verified) === todayIstKey && !isAggregatorSource(b.rate_source) && hasCompleteValidRecord(b)) {
-            b.last_verified = nowIso;
             b.rate_source = b.rate_source || "Official Bank Website";
             return Promise.resolve({
               name: b.name,
@@ -1507,6 +1546,7 @@ async function main() {
               penaltyStatus: "Cached Today",
               updated: false,
               needsFallback: false,
+              cachedToday: true,
               bankRef: b
             });
           }
@@ -1742,6 +1782,19 @@ async function main() {
   // Ensure all pool records keep senior_rate, general_rate, tenure, and tenure_slabs strictly consistent
   banks.forEach(b => reconcileBankPeakFromSlabs(b));
 
+  // Snapshot and strip internal runtime flags BEFORE writing banks_pool.json / banks_data.js
+  const flaggedForReview = results
+    .filter(r => r.bankRef && r.bankRef._flaggedForReview)
+    .map(r => ({
+      name: r.name,
+      category: r.bankRef ? r.bankRef.category : "",
+      reason: r.bankRef._flaggedForReview
+    }));
+  banks.forEach(b => {
+    delete b._flaggedForReview;
+    delete b._slabsVerifiedThisRun;
+  });
+
   // Save full verified RBI pool (for dynamic re-ranking on future runs)
   fs.writeFileSync(POOL_PATH, JSON.stringify(banks, null, 4) + "\n", "utf8");
 
@@ -1790,7 +1843,7 @@ async function main() {
   const top30Results = results.filter(r => top30NameSet.has(r.name));
   const failedBanks = top30Results.filter(r => {
     const b = r.bankRef || {};
-    const verifiedThisRun = b.last_verified === nowIso;
+    const verifiedThisRun = b.last_verified === nowIso || Boolean(r.cachedToday && getIstDateKey(b.last_verified) === todayIstKey);
     const hasRates =
       isValidRate(b.senior_rate) &&
       isValidRate(b.general_rate) &&
@@ -1809,7 +1862,7 @@ async function main() {
   );
   const hasExact10Each = CATEGORY_ORDER.every(cat => categoryCounts[cat] === TOP_PER_CATEGORY);
   const verifiedTop30Count = top30Results.length - failedBanks.length;
-  const verifiedPoolCount = results.filter(r => r.bankRef && r.bankRef.last_verified === nowIso).length;
+  const verifiedPoolCount = results.filter(r => r.bankRef && (r.bankRef.last_verified === nowIso || Boolean(r.cachedToday && getIstDateKey(r.bankRef.last_verified) === todayIstKey))).length;
   const all30Successful = top30Banks.length === 30 && hasExact10Each && failedBanks.length === 0;
   const istTime = new Date(nowIso).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
   const registryNote = registry.rbiSynced
@@ -1830,6 +1883,9 @@ async function main() {
       rotationNote,
       `Source breakdown (pool): ${directCount} Direct HTML, ${playwrightCount} Playwright JS, ${searchCount} Official Site Search, ${aggregatorCount} Picked from Aggregator.`,
       `Rate/performance updates applied: ${updatedCount}`,
+      ...(flaggedForReview.length > 0
+        ? [``, `⚠️ Quarantined / Flagged for Review (${flaggedForReview.length}):`, ...flaggedForReview.map(f => `- ${f.name}: ${f.reason}`)]
+        : []),
       ``,
       ...CATEGORY_ORDER.flatMap(cat => [
         `=== ${cat}s (Top 10) ===`,
@@ -1893,15 +1949,6 @@ async function main() {
     subject: emailSubject,
     text: emailBody
   });
-
-  const flaggedForReview = results
-    .filter(r => r.bankRef && r.bankRef._flaggedForReview)
-    .map(r => ({
-      name: r.name,
-      category: r.bankRef ? r.bankRef.category : "",
-      reason: r.bankRef._flaggedForReview
-    }));
-  banks.forEach(b => { delete b._flaggedForReview; });
 
   try {
     fs.writeFileSync(

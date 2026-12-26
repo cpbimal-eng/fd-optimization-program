@@ -3,8 +3,11 @@ const fs = require('fs');
 const { sendDailySyncNotificationEmail } = require('./email_notifier');
 
 function parsePenaltyPercent(penaltyText, fallback) {
-  const match = String(penaltyText || '').match(/(\d+(?:\.\d+)?)\s*%/);
-  return match ? parseFloat(match[1]) : fallback;
+  const matches = [...String(penaltyText || '').matchAll(/(\d+(?:\.\d+)?)\s*%/g)]
+    .map(m => parseFloat(m[1]))
+    .filter(Number.isFinite);
+  if (matches.length === 0) return fallback;
+  return Number((matches.reduce((s, v) => s + v, 0) / matches.length).toFixed(2));
 }
 
 function syncDatabase(customDbPath) {
