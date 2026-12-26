@@ -20,6 +20,7 @@
 
   const DICGC_LIMIT_PER_CAPACITY = 500000;
   const DEFAULT_MIN_BOOKING = 1000;
+  const SPLIT_ROUND_UNIT = 5000;
   const RATE_ANCHOR_MIN = 0.045;
   const RATE_ANCHOR_MAX = 0.095;
   const DSIB_KEYWORDS = ["state bank of india", "hdfc bank", "icici bank"];
@@ -320,7 +321,7 @@
       const factor = Number.isFinite(safeInterestFactor) && safeInterestFactor > 1 ? safeInterestFactor : 1;
       const rawSafePrincipal = Math.max(0, (insuredRemaining - 0.5) / factor);
       const safePrincipal = rawSafePrincipal >= 10000
-        ? Math.floor(rawSafePrincipal / 1000) * 1000
+        ? Math.floor(rawSafePrincipal / SPLIT_ROUND_UNIT) * SPLIT_ROUND_UNIT
         : Math.floor(rawSafePrincipal);
       availableCap = Math.max(0, Math.min(ev.maxBooking, safePrincipal));
     } else {
@@ -482,7 +483,7 @@
     const enforceSfbCap = hasNonSfbEligible && maxSfbShare < 1;
     const sfbTotalBudget = enforceSfbCap
       ? (totalInvestment >= 10000
-        ? Math.floor((totalInvestment * maxSfbShare) / 1000) * 1000
+        ? Math.floor((totalInvestment * maxSfbShare) / SPLIT_ROUND_UNIT) * SPLIT_ROUND_UNIT
         : Math.round(totalInvestment * maxSfbShare))
       : totalInvestment;
     // Ensure selectedPool contains non-SFB banks to absorb the non-SFB share
@@ -674,15 +675,21 @@
       remaining = 0;
     }
 
-    // Clean ₹1,000-multiple rounding (when portfolio >= ₹10,000) with min_booking pruning & exact residual reconciliation
-    const useThousandRounding = totalInvestment >= 10000;
+    // Nearest ₹5,000-multiple rounding (when portfolio >= ₹10,000) respecting DICGC caps + exact residual reconciliation
+    const useRound5k = totalInvestment >= 10000;
     const allocations = [];
     for (const it of selectedPool) {
       const rawAmt = allocMap.get(it.ev.name) || 0;
       if (rawAmt <= 0.5) continue;
-      const amt = useThousandRounding
-        ? Math.floor(rawAmt / 1000) * 1000
-        : Math.round(rawAmt);
+      let amt;
+      if (useRound5k) {
+        const capFloored = exceededAllCaps
+          ? Infinity
+          : Math.floor((it.capInfo.availableCap || 0) / SPLIT_ROUND_UNIT) * SPLIT_ROUND_UNIT;
+        amt = Math.min(capFloored, Math.round(rawAmt / SPLIT_ROUND_UNIT) * SPLIT_ROUND_UNIT);
+      } else {
+        amt = Math.round(rawAmt);
+      }
       if (amt <= 0) continue;
       if (amt < it.ev.minBooking && selectedPool.length > 1) continue;
       allocations.push({ item: it, amount: amt });
@@ -693,19 +700,19 @@
     const sumRounded = allocations.reduce((s, a) => s + a.amount, 0);
     let diff = totalInvestment - sumRounded;
     if (diff > 0 && allocations.length > 0) {
-      // First pass: add clean ₹1,000 chunks respecting cap headroom
-      for (let i = 0; i < allocations.length && diff >= 1000; i++) {
+      // First pass: add clean ₹5,000 chunks respecting cap headroom
+      for (let i = 0; i < allocations.length && diff >= SPLIT_ROUND_UNIT; i++) {
         const room = exceededAllCaps
-          ? Math.floor(diff / 1000) * 1000
-          : Math.floor(((allocations[i].item.capInfo.availableCap || 0) - allocations[i].amount) / 1000) * 1000;
-        if (room >= 1000) {
-          const add = Math.min(Math.floor(diff / 1000) * 1000, room);
+          ? Math.floor(diff / SPLIT_ROUND_UNIT) * SPLIT_ROUND_UNIT
+          : Math.floor(((allocations[i].item.capInfo.availableCap || 0) - allocations[i].amount) / SPLIT_ROUND_UNIT) * SPLIT_ROUND_UNIT;
+        if (room >= SPLIT_ROUND_UNIT) {
+          const add = Math.min(Math.floor(diff / SPLIT_ROUND_UNIT) * SPLIT_ROUND_UNIT, room);
           allocations[i].amount += add;
           diff -= add;
         }
       }
-      // Second pass: place any final sub-₹1,000 exact remainder onto a slot with headroom (or first strong bank)
-      for (let i = 0; i < allocations.length && diff > 0; i++) {
+      // Second pass: place any final sub-₹5,000 exact remainder onto a slot with headroom (or last bank if overflow)
+      for (let i = allocations.length - 1; i >= 0 && diff > 0; i--) {
         const room = exceededAllCaps
           ? diff
           : Math.floor((allocations[i].item.capInfo.availableCap || 0) - allocations[i].amount);
@@ -717,6 +724,16 @@
       }
       if (diff > 0) allocations[0].amount += diff;
     } else if (diff < 0 && allocations.length > 0) {
+      // First pass: trim clean ₹5,000 chunks from tail banks first (keeping above minBooking)
+      for (let i = allocations.length - 1; i >= 0 && diff <= -SPLIT_ROUND_UNIT; i--) {
+        const reducible = Math.floor(Math.max(0, allocations[i].amount - allocations[i].item.ev.minBooking) / SPLIT_ROUND_UNIT) * SPLIT_ROUND_UNIT;
+        if (reducible >= SPLIT_ROUND_UNIT) {
+          const take = Math.min(reducible, Math.floor(Math.abs(diff) / SPLIT_ROUND_UNIT) * SPLIT_ROUND_UNIT);
+          allocations[i].amount -= take;
+          diff += take;
+        }
+      }
+      // Second pass: trim exact sub-₹5,000 remainder if needed
       for (let i = allocations.length - 1; i >= 0 && diff < 0; i--) {
         const take = Math.min(allocations[i].amount, Math.abs(diff));
         allocations[i].amount -= take;

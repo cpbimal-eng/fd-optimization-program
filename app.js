@@ -92,7 +92,7 @@ const TRANSLATIONS = {
     popupTagline: "<em>Make your money work harder, with peace of mind.</em>",
     simpleHeading: "💡 What This App Does (In Simple Words)",
     welcomeHeadline: "Earn more interest on your Fixed Deposits safely — without the guesswork.",
-    simpleText: "Earn higher interest on your existing Fixed Deposits with peace of mind. Upload our Excel template or enter your FDs below — this app automatically picks top-performing RBI-scheduled Indian banks with the highest interest rates and splits large deposits within ₹5 Lakh government insurance limits.",
+    simpleText: "Earn higher interest on your existing Fixed Deposits with peace of mind. Upload our Excel template or enter your FDs below — this app automatically picks top-performing RBI-scheduled Indian banks with the highest interest rates and splits large deposits within ₹5 Lakh government insurance limits whenever possible.",
     simplePoint1: "<strong>Earn more on existing FDs:</strong> This program gets live rates from credible websites to find the highest interest-paying banks and shows your exact extra earnings from switching—even after the premature breaking penalty.",
     simplePoint2: "<strong>Only RBI-regulated banks:</strong> Every recommended bank is governed by the Reserve Bank of India (RBI).",
     simplePoint3: "<strong>Keeps your money insured:</strong> Advises keeping large FDs under ₹5 lakh per bank; if that isn't possible, ₹5 lakh stays insured.",
@@ -7347,8 +7347,9 @@ function getDynamicDicgcSplit(
     ? 0.85
     : ((state.riskMode === "balanced" || state.riskMode === "partial_risk") ? 0.60 : 0.40);
   const nonSfbExistsInPool = rankedBanks.some(b => getBankTierRule(b).tier !== "sfb");
+  const SPLIT_ROUND_UNIT = 5000;
   const sfbBudgetForFd = (nonSfbExistsInPool && amount >= 10000)
-    ? Math.floor((amount * sfbShareLimit) / 1000) * 1000
+    ? Math.floor((amount * sfbShareLimit) / SPLIT_ROUND_UNIT) * SPLIT_ROUND_UNIT
     : amount;
   let sfbUsedThisFd = 0;
 
@@ -7364,7 +7365,7 @@ function getDynamicDicgcSplit(
     if (!Number.isFinite(safeInterestFactor) || safeInterestFactor <= 1) return DICGC_CAP;
     const rawSafePrincipal = Math.max(0, (DICGC_CAP - 0.5) / safeInterestFactor);
     return rawSafePrincipal >= 10000
-      ? Math.floor(rawSafePrincipal / 1000) * 1000
+      ? Math.floor(rawSafePrincipal / SPLIT_ROUND_UNIT) * SPLIT_ROUND_UNIT
       : Math.floor(rawSafePrincipal);
   };
 
@@ -7499,24 +7500,24 @@ function getDynamicDicgcSplit(
     return took;
   };
 
-  // Helper: distribute overflow in clean ₹1,000 multiples (reconciling exact remainder on last bank)
+  // Helper: distribute overflow in clean ₹5,000 multiples (reconciling exact remainder on last bank)
   const distributeOverflowCleanly = (targets, remAmount) => {
     if (!targets.length || remAmount <= 0) return;
-    const useThousand = remAmount >= 1000 && Math.floor(remAmount / 1000) >= 1;
-    if (!useThousand) {
+    const useRound5k = remAmount >= SPLIT_ROUND_UNIT && Math.floor(remAmount / SPLIT_ROUND_UNIT) >= 1;
+    if (!useRound5k) {
       const take = Math.round(remAmount);
       if (take > 0) allocateIntoBank(targets[0], take, true, true);
       return;
     }
     const remRounded = Math.round(remAmount);
-    const totalThousands = Math.floor(remRounded / 1000);
-    const baseThousands = Math.floor(totalThousands / targets.length);
-    let extraThousands = totalThousands - baseThousands * targets.length;
-    const subThousandTail = remRounded - totalThousands * 1000;
+    const totalUnits = Math.floor(remRounded / SPLIT_ROUND_UNIT);
+    const baseUnits = Math.floor(totalUnits / targets.length);
+    let extraUnits = totalUnits - baseUnits * targets.length;
+    const subUnitTail = remRounded - totalUnits * SPLIT_ROUND_UNIT;
     targets.forEach((ob, idx) => {
-      let take = (baseThousands + (extraThousands > 0 ? 1 : 0)) * 1000;
-      if (extraThousands > 0) extraThousands--;
-      if (idx === targets.length - 1 && subThousandTail > 0) take += subThousandTail;
+      let take = (baseUnits + (extraUnits > 0 ? 1 : 0)) * SPLIT_ROUND_UNIT;
+      if (extraUnits > 0) extraUnits--;
+      if (idx === targets.length - 1 && subUnitTail > 0) take += subUnitTail;
       if (take > 0) allocateIntoBank(ob, take, true, true);
     });
   };
@@ -7591,16 +7592,16 @@ function getDynamicDicgcSplit(
       chosenBanks.length = Math.min(requestedN, chosenBanks.length);
     }
 
-    const useThousandSplit = amount >= 10000;
-    const totalUnits = useThousandSplit ? Math.floor(Math.round(amount) / 1000) : Math.round(amount);
+    const useRound5kSplit = amount >= 10000;
+    const totalUnits = useRound5kSplit ? Math.floor(Math.round(amount) / SPLIT_ROUND_UNIT) : Math.round(amount);
     const baseUnits = Math.floor(totalUnits / chosenBanks.length);
     let remUnits = totalUnits - baseUnits * chosenBanks.length;
-    const tailRupees = useThousandSplit ? (Math.round(amount) - totalUnits * 1000) : 0;
+    const tailRupees = useRound5kSplit ? (Math.round(amount) - totalUnits * SPLIT_ROUND_UNIT) : 0;
     let overflowTotal = 0;
 
     for (let i = 0; i < chosenBanks.length; i++) {
       const b = chosenBanks[i];
-      let bankShare = (baseUnits + (remUnits > 0 ? 1 : 0)) * (useThousandSplit ? 1000 : 1);
+      let bankShare = (baseUnits + (remUnits > 0 ? 1 : 0)) * (useRound5kSplit ? SPLIT_ROUND_UNIT : 1);
       if (remUnits > 0) remUnits--;
       if (i === chosenBanks.length - 1 && tailRupees > 0) bankShare += tailRupees;
       const took = allocateIntoBank(b, bankShare, false, true);
