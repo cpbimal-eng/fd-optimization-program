@@ -3569,13 +3569,27 @@ function renderBankRatesDirectoryTable() {
     const sourceBadgeHtml = isAggregator
       ? `<span class="br-source-badge is-aggregator" title="${escapeHtml(srcTitle)}">! Taken from Aggregator: ${escapeHtml(providerName)}${aggDateLabel ? ` • ${escapeHtml(aggDateLabel)}` : ""}</span>`
       : "";
-    const aggMatchesSync = Boolean(isAggregator && aggDateLabel && aggDateLabel === ver.dateOnly);
-    const primaryDateText = (isAggregator && aggDateLabel) ? aggDateLabel : ver.dateOnly;
+    const toIstDateKey = (ts) => {
+      if (!ts || !Number.isFinite(ts)) return "";
+      try {
+        return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(ts));
+      } catch (_) {
+        return new Date(ts).toISOString().slice(0, 10);
+      }
+    };
+    const syncDateKey = toIstDateKey(ver.ts);
+    const aggDateKey = aggVer ? toIstDateKey(aggVer.ts) : "";
+    const useSyncAsUpdated = Boolean(syncDateKey && (!aggDateKey || syncDateKey >= aggDateKey));
+    const syncTimeText = ver.hasTime ? ver.fullIst.replace(ver.dateOnly + ", ", "") : "";
+    const primaryDateText = (isAggregator && !useSyncAsUpdated && aggDateLabel) ? aggDateLabel : ver.dateOnly;
     const subDateText = isAggregator
-      ? (aggDateLabel && !aggMatchesSync
-          ? `${providerName} updated${ver.dateOnly !== "—" ? ` • Sync ${ver.dateOnly}` : ""}`
-          : `${providerName} • ${ver.fullIst.replace(ver.dateOnly + ", ", "")}`)
-      : ver.fullIst.replace(ver.dateOnly + ", ", "");
+      ? (useSyncAsUpdated
+          ? (syncTimeText ? `${providerName} • ${syncTimeText}` : providerName)
+          : `${providerName} updated`)
+      : syncTimeText;
+    const updatedPillClass = (isNewest && useSyncAsUpdated)
+      ? "br-updated-pill"
+      : (isAggregator && !useSyncAsUpdated ? "br-source-badge is-aggregator" : "");
 
     const rawSlabs = Array.isArray(bank.tenure_slabs) ? bank.tenure_slabs.slice() : [];
     rawSlabs.sort((a, b) => (Number(a.minDays) || 0) - (Number(b.minDays) || 0));
@@ -3661,7 +3675,7 @@ function renderBankRatesDirectoryTable() {
         <td>${escapeHtml(cleanUiDashText(bank.tenure || "—"))}</td>
         <td>${escapeHtml(bank.penalty || "—")}</td>
         <td class="br-updated-cell">
-          <span class="${isNewest && (!isAggregator || aggMatchesSync) ? "br-updated-pill" : (isAggregator && !aggMatchesSync ? "br-source-badge is-aggregator" : "")}">${escapeHtml(primaryDateText)}</span>
+          <span class="${updatedPillClass}">${escapeHtml(primaryDateText)}</span>
           <div class="br-updated-date-sub">${escapeHtml(subDateText)}</div>
         </td>
       </tr>
