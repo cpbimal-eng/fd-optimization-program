@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-25T23:57:04.148Z",
+  "timestamp": "2026-12-26T07:03:27.074Z",
   "totalPoolBanks": 44,
   "verifiedPoolCount": 44,
   "selectedCount": 30,
@@ -106,12 +106,12 @@
     "note": "44 active RBI banks verified"
   },
   "breakdown": {
-    "directCount": 25,
+    "directCount": 26,
     "playwrightCount": 5,
     "searchCount": 0,
-    "aggregatorCount": 14
+    "aggregatorCount": 13
   },
-  "updatedCount": 1,
+  "updatedCount": 0,
   "failedBanks": [],
   "emailResult": {
     "status": "Skipped",
