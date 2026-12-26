@@ -4943,6 +4943,19 @@ function buildExcelHolderValidFormula(sheet1Ref) {
   return `AND(LEN(SUBSTITUTE(TRIM(${sheet1Ref})," ",""))>=2,LEN(${stripped})=0)`;
 }
 
+function formatHolderNameSentenceCase(rawVal, trimEdges = false) {
+  let str = String(rawVal || "");
+  if (trimEdges) str = str.trim().replace(/\s+/g, " ");
+  if (!str) return "";
+  const firstLetterIdx = str.search(/[A-Za-z]/);
+  if (firstLetterIdx === -1) return str;
+  return (
+    str.slice(0, firstLetterIdx) +
+    str.charAt(firstLetterIdx).toUpperCase() +
+    str.slice(firstLetterIdx + 1).toLowerCase()
+  );
+}
+
 function evaluateSequentialHolders(rawNames, maxAllowed = 5) {
   const limit = Math.max(1, Math.min(5, parseInt(maxAllowed, 10) || 1));
   const rawSlice = (Array.isArray(rawNames) ? rawNames : []).slice(0, limit).map(v => String(v || ""));
@@ -4971,7 +4984,7 @@ function evaluateSequentialHolders(rawNames, maxAllowed = 5) {
         if (firstBlankIdx === -1) firstBlankIdx = i;
         break;
       }
-      actualNames.push(val);
+      actualNames.push(formatHolderNameSentenceCase(val, true));
     }
   }
   return { actualNames, seqError, firstBlankIdx };
@@ -6298,7 +6311,16 @@ window.handleRowHolderInput = function(idx, holderIdx, el) {
   const item = state.portfolio[idx];
   if (!item) return;
   if (!Array.isArray(item.holders)) item.holders = [""];
-  const val = String(el.value || "");
+  const rawVal = String(el.value || "");
+  const val = formatHolderNameSentenceCase(rawVal, false);
+  if (val !== rawVal) {
+    const selStart = el.selectionStart;
+    const selEnd = el.selectionEnd;
+    el.value = val;
+    if (typeof selStart === "number" && typeof selEnd === "number") {
+      try { el.setSelectionRange(selStart, selEnd); } catch (_) {}
+    }
+  }
 
   if (holderIdx > 0 && val.trim() !== "") {
     for (let p = 0; p < holderIdx; p++) {
@@ -6312,7 +6334,7 @@ window.handleRowHolderInput = function(idx, holderIdx, el) {
   }
 
   item.holders[holderIdx] = val;
-  if (holderIdx === 0) item.depositFirstName = val.trim();
+  if (holderIdx === 0) item.depositFirstName = formatHolderNameSentenceCase(val, true);
 
   const errMsg = getHolderNameValidationError(holderIdx, val);
   if (errMsg && (val.length > 0 || holderIdx === 0)) {
@@ -6358,6 +6380,15 @@ window.handleRowHolderInput = function(idx, holderIdx, el) {
   updateStrategyHints();
   updatePortfolioStats();
   validateAllRequired();
+};
+
+window.handleRowHolderBlur = function(idx, holderIdx, el) {
+  const item = state.portfolio[idx];
+  if (!item || !Array.isArray(item.holders)) return;
+  const cleaned = formatHolderNameSentenceCase(el.value, true);
+  if (el.value !== cleaned) el.value = cleaned;
+  item.holders[holderIdx] = cleaned;
+  if (holderIdx === 0) item.depositFirstName = cleaned;
 };
 
 window.handleAddRowHolder = function(idx) {
@@ -6473,7 +6504,8 @@ function renderManualTable() {
     if (item.holders.length > 5) item.holders = item.holders.slice(0, 5);
     let holderStackItemsHtml = "";
     for (let h = 0; h < item.holders.length; h++) {
-      const hVal = String(item.holders[h] || "");
+      const hVal = formatHolderNameSentenceCase(String(item.holders[h] || ""), false);
+      if (item.holders[h] !== hVal) item.holders[h] = hVal;
       let prevAllValid = true;
       for (let p = 0; p < h; p++) {
         if (!isValidHolderName(item.holders[p])) {
@@ -6499,6 +6531,7 @@ function renderManualTable() {
             value="${escapeHtml(hVal)}"
             ${isLocked ? "disabled" : ""}
             oninput="handleRowHolderInput(${index}, ${h}, this)"
+            onblur="handleRowHolderBlur(${index}, ${h}, this)"
             onkeydown="handleManualCellKeydown(event, ${index}, 'holder_${h}', this)">
           ${removeBtnHtml}
         </div>
