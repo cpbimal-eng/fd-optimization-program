@@ -3522,15 +3522,111 @@ table.rep-crisil-table td.crisil-col-rating {
   border-radius: 8px;
   padding: 10px 14px;
   margin-bottom: 12px;
-  font-size: 15px;
+  font-size: 14.5px;
   font-weight: 700;
   box-shadow: 0 2px 6px rgba(220, 38, 38, 0.08);
 }
 
-.data-table .input-tab-invalid {
+.upload-error-banner {
+  margin-top: 12px;
+  margin-bottom: 4px;
+}
+
+.tab-nav-error-banner ul {
+  margin: 6px 0 0;
+  padding-left: 20px;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.val-banner-warn {
+  background: #FFFBEB;
+  border: 1.5px solid #F59E0B;
+  border-left: 5px solid #D97706;
+  color: #92400E;
+  border-radius: 14px;
+  padding: 11px 16px;
+  margin-top: 10px;
+  font-size: 13px;
+}
+
+.val-banner-warn ul {
+  margin: 6px 0 0;
+  padding-left: 20px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+/* Add-Row Validation Border States: Orange while incomplete -> Green once properly filled */
+.data-table .manual-cell-input.manual-field-pending {
+  border: 2px solid #F97316 !important;
+  box-shadow: 0 0 0 2px rgba(249, 115, 22, 0.14);
+}
+
+.data-table .manual-cell-input.manual-field-pending:focus,
+.data-table .manual-cell-input.manual-field-pending:focus-visible,
+.row-bank-combobox.is-open .row-bank-trigger.manual-field-pending {
+  border-color: #EA580C !important;
+  box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.24) !important;
+}
+
+.manual-date-wrap.is-pending .manual-date-picker-wrap {
+  border-color: #F97316 !important;
+}
+
+.data-table .manual-cell-input.manual-field-valid {
+  border: 2px solid #16A34A !important;
+  box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.12);
+}
+
+.data-table .manual-cell-input.manual-field-valid:focus,
+.data-table .manual-cell-input.manual-field-valid:focus-visible,
+.row-bank-combobox.is-open .row-bank-trigger.manual-field-valid {
+  border-color: #15803D !important;
+  box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.22) !important;
+}
+
+.manual-date-wrap.is-valid .manual-date-picker-wrap {
+  border-color: #16A34A !important;
+}
+
+.data-table .manual-cell-input.input-date-error,
+.data-table .manual-cell-input.input-tab-invalid {
+  border: 2px solid #DC2626 !important;
   border-color: #DC2626 !important;
   background-color: #FEF2F2 !important;
-  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.16) !important;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.18) !important;
+}
+
+/* Inline Row Error Sub-Row (Directly below each incomplete/invalid Add-Row) */
+.data-table tr.manual-row-error-tr,
+.data-table tr.manual-row-error-tr:hover {
+  background: transparent !important;
+}
+
+.data-table td.manual-row-error-td {
+  padding: 4px 10px 10px 10px !important;
+  background: #FFFBEB !important;
+  border-bottom: 2px solid #F59E0B !important;
+}
+
+.manual-row-error-inline {
+  position: sticky;
+  left: 10px;
+  width: max-content;
+  max-width: min(920px, calc(100vw - 84px));
+  background: #FEF2F2;
+  border: 1.5px solid #F87171;
+  border-left: 5px solid #DC2626;
+  color: #991B1B;
+  border-radius: 8px;
+  padding: 7px 12px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.45;
+  white-space: normal;
+  box-shadow: 0 2px 6px rgba(220, 38, 38, 0.08);
 }
 
 .data-table input.holder-locked-input {
@@ -5697,6 +5793,64 @@ body.dark-mode .step-gate-banner,
 body.dark-mode .tab-nav-error-banner {
   background: #450A0A !important;
   border-color: #DC2626 !important;
+  color: #FECACA !important;
+}
+
+body.dark-mode .val-banner-warn {
+  background: #451A03 !important;
+  border-color: #F59E0B !important;
+  color: #FDE68A !important;
+}
+
+body.dark-mode .data-table .manual-cell-input.manual-field-pending {
+  border-color: #FB923C !important;
+  box-shadow: 0 0 0 2px rgba(251, 146, 60, 0.22) !important;
+}
+
+body.dark-mode .data-table .manual-cell-input.manual-field-pending:focus,
+body.dark-mode .data-table .manual-cell-input.manual-field-pending:focus-visible,
+body.dark-mode .row-bank-combobox.is-open .row-bank-trigger.manual-field-pending {
+  border-color: #F97316 !important;
+  box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.30) !important;
+}
+
+body.dark-mode .manual-date-wrap.is-pending .manual-date-picker-wrap {
+  border-color: #FB923C !important;
+}
+
+body.dark-mode .data-table .manual-cell-input.manual-field-valid {
+  border-color: #22C55E !important;
+  box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.22) !important;
+}
+
+body.dark-mode .data-table .manual-cell-input.manual-field-valid:focus,
+body.dark-mode .data-table .manual-cell-input.manual-field-valid:focus-visible,
+body.dark-mode .row-bank-combobox.is-open .row-bank-trigger.manual-field-valid {
+  border-color: #4ADE80 !important;
+  box-shadow: 0 0 0 3px rgba(74, 222, 128, 0.28) !important;
+}
+
+body.dark-mode .manual-date-wrap.is-valid .manual-date-picker-wrap {
+  border-color: #22C55E !important;
+}
+
+body.dark-mode .data-table .manual-cell-input.input-date-error,
+body.dark-mode .data-table .manual-cell-input.input-tab-invalid {
+  border-color: #F87171 !important;
+  background-color: #450A0A !important;
+  color: #FECACA !important;
+  box-shadow: 0 0 0 3px rgba(248, 113, 113, 0.24) !important;
+}
+
+body.dark-mode .data-table td.manual-row-error-td {
+  background: #27170A !important;
+  border-bottom-color: #F59E0B !important;
+}
+
+body.dark-mode .manual-row-error-inline {
+  background: #450A0A !important;
+  border-color: #EF4444 !important;
+  border-left-color: #F87171 !important;
   color: #FECACA !important;
 }
 

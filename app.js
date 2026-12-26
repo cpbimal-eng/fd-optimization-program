@@ -45,6 +45,7 @@ const state = {
   executionDate: getTodayLocalIso(),
   inputMode: "", // "" | "upload" | "manual"
   portfolio: [],
+  uploadRowErrors: [],
   analysisResults: null,
   livePrematureRatesCache: {},
   livePrematureSyncState: { status: "idle", message: "" }
@@ -3372,10 +3373,33 @@ function bindBankSelectionEvents() {
     });
   }
 
+  let selectedBanksFocusOpenedAt = 0;
+  let suppressSelectedBanksFocusUntil = 0;
+  let selectedBanksOpeningTick = false;
+
   if (triggerBtn && menu) {
+    triggerBtn.addEventListener("focus", () => {
+      if (Date.now() < suppressSelectedBanksFocusUntil) return;
+      if (menu.style.display === "none") {
+        selectedBanksOpeningTick = true;
+        setTimeout(() => { selectedBanksOpeningTick = false; }, 0);
+        renderSelectedBanksDropdownList();
+        setSelectedBanksDropdownOpen(true);
+        selectedBanksFocusOpenedAt = Date.now();
+      }
+    });
     triggerBtn.addEventListener("click", () => {
+      if (menu.style.display !== "none" && (Date.now() - selectedBanksFocusOpenedAt) < 350) {
+        return;
+      }
       const opening = menu.style.display === "none";
-      if (opening) renderSelectedBanksDropdownList();
+      if (opening) {
+        selectedBanksOpeningTick = true;
+        setTimeout(() => { selectedBanksOpeningTick = false; }, 0);
+        renderSelectedBanksDropdownList();
+      } else {
+        suppressSelectedBanksFocusUntil = Date.now() + 300;
+      }
       setSelectedBanksDropdownOpen(opening);
     });
   }
@@ -3386,6 +3410,7 @@ function bindBankSelectionEvents() {
     });
     jumpInput.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
+        suppressSelectedBanksFocusUntil = Date.now() + 300;
         setSelectedBanksDropdownOpen(false);
         triggerBtn?.focus();
       } else if (e.key === "Enter") {
@@ -3404,6 +3429,7 @@ function bindBankSelectionEvents() {
     if (e.target === jumpInput) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === "Escape") {
+      suppressSelectedBanksFocusUntil = Date.now() + 300;
       setSelectedBanksDropdownOpen(false);
       triggerBtn?.focus();
       return;
@@ -3444,6 +3470,7 @@ function bindBankSelectionEvents() {
   }
 
   document.addEventListener("click", (e) => {
+    if (selectedBanksOpeningTick) return;
     if (!dropdown || !menu || menu.style.display === "none") return;
     if (!e.target || !e.target.isConnected) return;
     if (!dropdown.contains(e.target)) {
@@ -3958,6 +3985,10 @@ function getPayoutFrequencyOptions(selectedFreq) {
 
 let activeRowBankIdx = -1;
 let activeRowBankTrigger = null;
+let suppressRowBankFocusUntil = 0;
+let rowBankFocusOpenedAt = 0;
+let rowBankFocusOpenedTrigger = null;
+let rowBankOpeningTick = false;
 
 function getOrCreateRowBankMenu() {
   let menu = document.getElementById("rowBankFloatingMenu");
@@ -4025,18 +4056,39 @@ function getOrCreateRowBankMenu() {
       rows[nextIdx].classList.add("is-jump-match");
       listEl.scrollTop = Math.max(0, rows[nextIdx].offsetTop - 8);
     } else if (e.key === "Enter" || e.key === "Tab") {
+      if (e.key === "Tab" && e.shiftKey) {
+        e.preventDefault();
+        closeRowBankMenu(true);
+        return;
+      }
+      e.preventDefault();
       const highlighted = listEl.querySelector(".row-bank-option.is-jump-match")
         || jumpRowBankMatch(searchInp.value);
       if (highlighted && activeRowBankIdx >= 0) {
-        if (e.key === "Enter") e.preventDefault();
         selectRowBankFromCombobox(activeRowBankIdx, highlighted.dataset.bank, e.key === "Tab");
-      } else if (e.key === "Tab") {
-        closeRowBankMenu(false);
+      } else if (e.key === "Tab" && activeRowBankIdx >= 0) {
+        const idxNow = activeRowBankIdx;
+        const trigNow = activeRowBankTrigger;
+        const itemNow = state.portfolio[idxNow];
+        const existingBank = itemNow ? String(itemNow.companyName || "").trim() : "";
+        if (existingBank) {
+          const trNow = trigNow ? trigNow.closest("tr") : null;
+          closeRowBankMenu(false);
+          const amtEl = trNow ? trNow.querySelector('input[data-field="amount"]') : null;
+          if (amtEl) amtEl.focus();
+        } else {
+          closeRowBankMenu(true);
+          const msg = validateManualFieldValue(idxNow, "companyName", "", itemNow);
+          if (msg && trigNow) {
+            showManualTabError(msg, trigNow);
+          }
+        }
       }
     }
   });
 
   document.addEventListener("click", (e) => {
+    if (rowBankOpeningTick) return;
     if (menu.style.display === "none") return;
     if (!e.target || !e.target.isConnected) return;
     if (menu.contains(e.target)) return;
@@ -4113,9 +4165,10 @@ function selectRowBankFromCombobox(idx, bankName, moveNextOnTab = false) {
     }
   }
   closeRowBankMenu(false);
+  syncManualRowFieldBorders(idx);
   updatePortfolioStats();
   validateAllRequired();
-  if (!moveNextOnTab && tr) {
+  if (tr) {
     const amtEl = tr.querySelector('input[data-field="amount"]');
     if (amtEl) amtEl.focus();
   }
@@ -4124,24 +4177,45 @@ function selectRowBankFromCombobox(idx, bankName, moveNextOnTab = false) {
 function closeRowBankMenu(restoreFocus = false) {
   const menu = document.getElementById("rowBankFloatingMenu");
   if (menu) menu.style.display = "none";
-  if (activeRowBankTrigger) {
-    const box = activeRowBankTrigger.closest(".row-bank-combobox");
+  const trigToRestore = activeRowBankTrigger;
+  if (trigToRestore) {
+    const box = trigToRestore.closest(".row-bank-combobox");
     if (box) box.classList.remove("is-open");
-    activeRowBankTrigger.setAttribute("aria-expanded", "false");
-    if (restoreFocus) activeRowBankTrigger.focus();
+    trigToRestore.setAttribute("aria-expanded", "false");
   }
   activeRowBankIdx = -1;
   activeRowBankTrigger = null;
+  if (restoreFocus && trigToRestore) {
+    suppressRowBankFocusUntil = Date.now() + 300;
+    trigToRestore.focus();
+  }
 }
 
-window.openRowBankMenu = function(idx, triggerEl, initialQuery = "") {
+window.handleRowBankFocus = function(idx, triggerEl) {
+  if (!triggerEl || Date.now() < suppressRowBankFocusUntil) return;
+  const menu = document.getElementById("rowBankFloatingMenu");
+  if (menu && menu.style.display !== "none" && activeRowBankIdx === idx) return;
+  rowBankFocusOpenedAt = Date.now();
+  rowBankFocusOpenedTrigger = triggerEl;
+  openRowBankMenu(idx, triggerEl, "", false);
+};
+
+window.openRowBankMenu = function(idx, triggerEl, initialQuery = "", fromClick = false) {
   const menu = getOrCreateRowBankMenu();
   const isSameOpen = menu.style.display !== "none" && activeRowBankIdx === idx && !initialQuery;
   if (isSameOpen) {
+    if (fromClick && rowBankFocusOpenedTrigger === triggerEl && (Date.now() - rowBankFocusOpenedAt) < 350) {
+      const searchInp = menu.querySelector("#rowBankSearchInput");
+      const isTouchMobile = window.innerWidth <= 767 && !initialQuery;
+      if (!isTouchMobile && searchInp) searchInp.focus();
+      return;
+    }
     closeRowBankMenu(true);
     return;
   }
   closeRowBankMenu(false);
+  rowBankOpeningTick = true;
+  setTimeout(() => { rowBankOpeningTick = false; }, 0);
 
   activeRowBankIdx = idx;
   activeRowBankTrigger = triggerEl;
@@ -4258,6 +4332,32 @@ if (document.readyState === "loading") {
 }
 
 function initEventListeners() {
+  // Automatically open any <select> dropdown when keyboard/programmatic focus lands on it
+  let pointerDownSelect = null;
+  let suppressNextSelectOpen = null;
+  document.addEventListener("pointerdown", (e) => {
+    const sel = e.target && e.target.closest ? e.target.closest("select") : null;
+    if (sel) {
+      pointerDownSelect = sel;
+      setTimeout(() => { if (pointerDownSelect === sel) pointerDownSelect = null; }, 350);
+    }
+  }, true);
+  document.addEventListener("change", (e) => {
+    const sel = e.target && e.target.closest ? e.target.closest("select") : null;
+    if (sel) {
+      suppressNextSelectOpen = sel;
+      setTimeout(() => { if (suppressNextSelectOpen === sel) suppressNextSelectOpen = null; }, 350);
+    }
+  }, true);
+  document.addEventListener("focusin", (e) => {
+    const sel = e.target && e.target.tagName === "SELECT" ? e.target : null;
+    if (!sel || sel.disabled || sel.multiple) return;
+    if (pointerDownSelect === sel || suppressNextSelectOpen === sel) return;
+    if (typeof sel.showPicker === "function") {
+      try { sel.showPicker(); } catch (_) {}
+    }
+  });
+
   const fdCategorySelect = document.getElementById("fdCategorySelect");
   const customerDob = document.getElementById("customerDob");
   const strategySliderInput = document.getElementById("strategySliderInput");
@@ -4453,7 +4553,10 @@ function initEventListeners() {
         state.reportDetailMode = "detailed";
         state.inputMode = "";
         state.portfolio = [];
+        state.uploadRowErrors = [];
         state.analysisResults = null;
+        renderUploadRowErrorBanner([]);
+        clearManualTabError();
         state.livePrematureRatesCache = {};
         state.livePrematureSyncState = { status: "idle", message: "" };
 
@@ -4635,7 +4738,10 @@ function initEventListeners() {
     const resSec = document.getElementById("resultsSection");
     if (fInput) fInput.value = "";
     state.portfolio = [];
+    state.uploadRowErrors = [];
     state.analysisResults = null;
+    renderUploadRowErrorBanner([]);
+    clearManualTabError();
     if (aCard) aCard.style.display = "none";
     if (dZone) dZone.style.display = "flex";
     if (sText) sText.textContent = t("privacyLine");
@@ -4862,7 +4968,9 @@ function initEventListeners() {
       if (state.portfolio.length === 0) return;
       if (confirm("Are you sure you want to clear all rows?")) {
         state.portfolio = [];
+        state.uploadRowErrors = [];
         state.analysisResults = null;
+        clearManualTabError();
         renderManualTable();
         updatePortfolioStats();
         validateAllRequired();
@@ -5052,10 +5160,11 @@ function resolveEffectiveHolders(item = null) {
   };
 }
 
-function getPortfolioActualHoldersSummary() {
+function getPortfolioActualHoldersSummary(useProcessableOnly = false) {
   const maxAllowed = 5;
   let longest = [];
-  for (const item of (state.portfolio || [])) {
+  const sourceList = useProcessableOnly ? getProcessablePortfolio() : (state.portfolio || []);
+  for (const item of sourceList) {
     const rowRes = resolveEffectiveHolders(item);
     if (rowRes.hasExplicitNames && rowRes.actualNames.length > longest.length) {
       longest = rowRes.actualNames.slice(0, maxAllowed);
@@ -5648,7 +5757,9 @@ function deleteAttachedFile() {
 
   if (fileInput) fileInput.value = "";
   state.portfolio = [];
+  state.uploadRowErrors = [];
   state.analysisResults = null;
+  renderUploadRowErrorBanner([]);
   renderManualTable();
   updatePortfolioStats();
   validateAllRequired();
@@ -5782,38 +5893,426 @@ async function annotateMaturedRowsInExcel(workbook, sheetName, headerRowIdx, mat
   return { annotated: true, inPlace: false, outFileName: outName };
 }
 
+function colIndexToExcelLetter(colIdx) {
+  if (colIdx < 0) return "";
+  if (typeof XLSX !== "undefined" && XLSX.utils && typeof XLSX.utils.encode_col === "function") {
+    return XLSX.utils.encode_col(colIdx);
+  }
+  let n = colIdx + 1;
+  let out = "";
+  while (n > 0) {
+    const rem = (n - 1) % 26;
+    out = String.fromCharCode(65 + rem) + out;
+    n = Math.floor((n - 1) / 26);
+  }
+  return out;
+}
+
+function isStrictIsoDate(isoStr) {
+  const m = String(isoStr || "").trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return false;
+  const y = parseInt(m[1], 10);
+  const mo = parseInt(m[2], 10);
+  const d = parseInt(m[3], 10);
+  if (y < 1950 || y > 2100 || mo < 1 || mo > 12 || d < 1 || d > 31) return false;
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d;
+}
+
+function parseStrictUploadDate(val) {
+  if (val === null || val === undefined || String(val).trim() === "") {
+    return { isEmpty: true, isValid: false, iso: "", rawDisplay: "" };
+  }
+  if (val instanceof Date) {
+    if (isNaN(val.getTime())) return { isEmpty: false, isValid: false, iso: "", rawDisplay: String(val) };
+    let y = val.getFullYear();
+    if (y === 1930) y = 2030;
+    if (y === 1931) y = 2031;
+    const iso = `${y}-${String(val.getMonth() + 1).padStart(2, "0")}-${String(val.getDate()).padStart(2, "0")}`;
+    return isStrictIsoDate(iso)
+      ? { isEmpty: false, isValid: true, iso, rawDisplay: formatIsoToDdmmyyyy(iso) }
+      : { isEmpty: false, isValid: false, iso: "", rawDisplay: String(val) };
+  }
+  if (typeof val === "number") {
+    if (!Number.isFinite(val) || val <= 1000) {
+      return { isEmpty: false, isValid: false, iso: "", rawDisplay: String(val) };
+    }
+    const baseUtc = Date.UTC(1899, 11, 30);
+    const dt = new Date(baseUtc + Math.floor(val + 1e-6) * 86400000);
+    if (isNaN(dt.getTime())) return { isEmpty: false, isValid: false, iso: "", rawDisplay: String(val) };
+    let y = dt.getUTCFullYear();
+    if (y === 1930) y = 2030;
+    if (y === 1931) y = 2031;
+    const iso = `${y}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}-${String(dt.getUTCDate()).padStart(2, "0")}`;
+    return isStrictIsoDate(iso)
+      ? { isEmpty: false, isValid: true, iso, rawDisplay: formatIsoToDdmmyyyy(iso) }
+      : { isEmpty: false, isValid: false, iso: "", rawDisplay: String(val) };
+  }
+  const str = String(val).trim();
+  if (/^\d{4}[-/]\d{1,2}[-/]\d{1,2}$/.test(str)) {
+    const parts = str.split(/[-/]/);
+    let y = parseInt(parts[0], 10);
+    if (y === 1930) y = 2030;
+    if (y === 1931) y = 2031;
+    const iso = `${y}-${String(parseInt(parts[1], 10)).padStart(2, "0")}-${String(parseInt(parts[2], 10)).padStart(2, "0")}`;
+    return isStrictIsoDate(iso)
+      ? { isEmpty: false, isValid: true, iso, rawDisplay: formatIsoToDdmmyyyy(iso) }
+      : { isEmpty: false, isValid: false, iso: "", rawDisplay: str };
+  }
+  const dmy = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2}|\d{4})$/);
+  if (dmy) {
+    let y = parseInt(dmy[3], 10);
+    if (dmy[3].length === 2) y += 2000;
+    if (y === 1930) y = 2030;
+    if (y === 1931) y = 2031;
+    const iso = `${y}-${String(parseInt(dmy[2], 10)).padStart(2, "0")}-${String(parseInt(dmy[1], 10)).padStart(2, "0")}`;
+    return isStrictIsoDate(iso)
+      ? { isEmpty: false, isValid: true, iso, rawDisplay: str }
+      : { isEmpty: false, isValid: false, iso: "", rawDisplay: str };
+  }
+  return { isEmpty: false, isValid: false, iso: "", rawDisplay: str };
+}
+
+function splitCsvLine(line) {
+  const result = [];
+  let cur = "";
+  let inQuotes = false;
+  const s = String(line || "");
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (ch === '"') {
+      if (inQuotes && s[i + 1] === '"') {
+        cur += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === "," && !inQuotes) {
+      result.push(cur.trim());
+      cur = "";
+    } else {
+      cur += ch;
+    }
+  }
+  result.push(cur.trim());
+  return result;
+}
+
+function renderUploadRowErrorBanner(errors, validCount = 0, fileName = "") {
+  const banner = document.getElementById("uploadRowErrorBanner");
+  if (!banner) return;
+  const list = Array.isArray(errors) ? errors.filter(Boolean) : [];
+  if (list.length === 0) {
+    banner.innerHTML = "";
+    banner.style.display = "none";
+    return;
+  }
+  const srcLabel = fileName ? ` in '${fileName}'` : "";
+  const heading = validCount > 0
+    ? `⚠️ Invalid content detected${srcLabel} — excluded invalid row(s) from processing (${validCount} valid row${validCount === 1 ? "" : "s"} kept):`
+    : `🚫 Invalid content detected${srcLabel} — no valid FD rows taken for processing:`;
+  banner.innerHTML = `
+    <div>${escapeHtml(heading)}</div>
+    <ul>${list.map(err => `<li>${escapeHtml(err)}</li>`).join("")}</ul>
+  `;
+  banner.style.display = "block";
+}
+
+function validateTabularUploadRow({ sheetRowNumber, rawHeaderNames, rowArr, colMap, todayIso, fileLabel = "Row" }) {
+  const getCol = (idx) => (idx >= 0 && idx < rowArr.length && rowArr[idx] !== null && rowArr[idx] !== undefined) ? rowArr[idx] : "";
+  const hasAnyCellContent = rowArr.some(cell => String(cell ?? "").trim() !== "");
+  if (!hasAnyCellContent) return { skipQuietly: true, valid: false, errors: [] };
+
+  const colRef = (colIdx, fallback) => {
+    if (colIdx < 0) return `Column "${fallback}"`;
+    const letter = colIndexToExcelLetter(colIdx);
+    const hdrText = String((rawHeaderNames && rawHeaderNames[colIdx]) || fallback).trim();
+    return `Column ${letter} (${hdrText})`;
+  };
+
+  const todayDmy = formatIsoToDdmmyyyy(todayIso);
+  const rawBank = String(getCol(colMap.cBank)).trim();
+  const rawAmtCell = getCol(colMap.cAmt);
+  const rawRateCell = getCol(colMap.cRate);
+  const rawStartCell = getCol(colMap.cStart);
+  const rawMatCell = getCol(colMap.cMat);
+  const rawType = String(getCol(colMap.cType) || "DEPOSIT").trim() || "DEPOSIT";
+  const rawStatus = String(getCol(colMap.cStatus) || "").trim();
+  const hasHolderCols = colMap.holderCols.some(ci => ci >= 0);
+
+  const otherCellsNonEmpty = [
+    rawAmtCell,
+    rawRateCell,
+    rawStartCell,
+    rawMatCell,
+    hasHolderCols ? colMap.holderCols.map(ci => getCol(ci)).join("") : getCol(colMap.cLegacyHolder)
+  ].some(v => String(v ?? "").trim() !== "");
+
+  if (rawBank.startsWith("---") && !otherCellsNonEmpty) {
+    return { skipQuietly: true, valid: false, errors: [] };
+  }
+
+  const rowErrors = [];
+
+  if (!rawBank || rawBank.startsWith("---") || /^\d+(\.\d+)?$/.test(rawBank) || rawBank.length < 2) {
+    rowErrors.push(`${fileLabel} #${sheetRowNumber}, ${colRef(colMap.cBank, "Company / Bank Name")}: ${!rawBank ? "Missing Bank Name" : `Invalid Bank Name "${rawBank}"`}.`);
+  }
+
+  const rawAmtStr = String(rawAmtCell ?? "").trim();
+  const cleanAmtStr = rawAmtStr.replace(/[₹,\s]/g, "");
+  const amtNum = /^\-?\d+(\.\d+)?$/.test(cleanAmtStr) ? parseFloat(cleanAmtStr) : NaN;
+  if (!rawAmtStr) {
+    rowErrors.push(`${fileLabel} #${sheetRowNumber}, ${colRef(colMap.cAmt, "Amount")}: Missing FD Amount (must be > 0).`);
+  } else if (!Number.isFinite(amtNum) || amtNum <= 0) {
+    rowErrors.push(`${fileLabel} #${sheetRowNumber}, ${colRef(colMap.cAmt, "Amount")}: Invalid FD Amount "${rawAmtStr}" (must be greater than 0).`);
+  }
+
+  const rawRateStr = String(rawRateCell ?? "").trim();
+  const cleanRateStr = rawRateStr.replace(/[%\s]/g, "");
+  const rateNum = /^\-?\d+(\.\d+)?$/.test(cleanRateStr) ? parseFloat(cleanRateStr) : NaN;
+  if (!rawRateStr) {
+    rowErrors.push(`${fileLabel} #${sheetRowNumber}, ${colRef(colMap.cRate, "Int %")}: Missing Interest Rate % (0.01–25).`);
+  } else if (!Number.isFinite(rateNum) || rateNum <= 0 || rateNum > 25) {
+    rowErrors.push(`${fileLabel} #${sheetRowNumber}, ${colRef(colMap.cRate, "Int %")}: Invalid Interest Rate "${rawRateStr}" (must be between 0.01 and 25).`);
+  }
+
+  let resolvedExistingFreq = "End of the tenure";
+  if (colMap.cExistingFreq >= 0) {
+    const rawEf = String(getCol(colMap.cExistingFreq)).trim();
+    const normEf = normalizePayoutFrequency(rawEf);
+    if (!rawEf) {
+      rowErrors.push(`${fileLabel} #${sheetRowNumber}, ${colRef(colMap.cExistingFreq, "Interest Frequency")}: Missing Interest Frequency.`);
+    } else if (!normEf) {
+      rowErrors.push(`${fileLabel} #${sheetRowNumber}, ${colRef(colMap.cExistingFreq, "Interest Frequency")}: Invalid Interest Frequency "${rawEf}".`);
+    } else {
+      resolvedExistingFreq = normEf;
+    }
+  }
+
+  const parsedStart = parseStrictUploadDate(rawStartCell);
+  if (parsedStart.isEmpty) {
+    rowErrors.push(`${fileLabel} #${sheetRowNumber}, ${colRef(colMap.cStart, "Start Date")}: Missing FD Start Date (DD/MM/YYYY).`);
+  } else if (!parsedStart.isValid) {
+    rowErrors.push(`${fileLabel} #${sheetRowNumber}, ${colRef(colMap.cStart, "Start Date")}: Invalid calendar Start Date "${parsedStart.rawDisplay}" (expected DD/MM/YYYY).`);
+  } else if (parsedStart.iso > todayIso) {
+    rowErrors.push(`${fileLabel} #${sheetRowNumber}, ${colRef(colMap.cStart, "Start Date")}: Start Date (${formatIsoToDdmmyyyy(parsedStart.iso)}) cannot be after today (${todayDmy}).`);
+  }
+
+  const parsedMat = parseStrictUploadDate(rawMatCell);
+  let isMatured = false;
+  if (parsedMat.isEmpty) {
+    rowErrors.push(`${fileLabel} #${sheetRowNumber}, ${colRef(colMap.cMat, "Maturity Date")}: Missing FD Maturity Date (DD/MM/YYYY).`);
+  } else if (!parsedMat.isValid) {
+    rowErrors.push(`${fileLabel} #${sheetRowNumber}, ${colRef(colMap.cMat, "Maturity Date")}: Invalid calendar Maturity Date "${parsedMat.rawDisplay}" (expected DD/MM/YYYY).`);
+  } else {
+    if (parsedMat.iso <= todayIso) {
+      isMatured = true;
+      rowErrors.push(`${fileLabel} #${sheetRowNumber}, ${colRef(colMap.cMat, "Maturity Date")}: FD is already matured (${formatIsoToDdmmyyyy(parsedMat.iso)}) — excluded (only running FDs processed).`);
+    }
+    if (parsedStart.isValid && parsedMat.iso <= parsedStart.iso) {
+      rowErrors.push(`${fileLabel} #${sheetRowNumber}, ${colRef(colMap.cMat, "Maturity Date")}: Maturity Date (${formatIsoToDdmmyyyy(parsedMat.iso)}) must be after Start Date (${formatIsoToDdmmyyyy(parsedStart.iso)}).`);
+    }
+  }
+
+  let resolvedFreq = "End of the tenure";
+  if (colMap.cFreq >= 0) {
+    const rawF = String(getCol(colMap.cFreq)).trim();
+    const normF = normalizePayoutFrequency(rawF);
+    if (!rawF) {
+      rowErrors.push(`${fileLabel} #${sheetRowNumber}, ${colRef(colMap.cFreq, "Interest Payout Frequency")}: Missing Interest Payout Frequency.`);
+    } else if (!normF) {
+      rowErrors.push(`${fileLabel} #${sheetRowNumber}, ${colRef(colMap.cFreq, "Interest Payout Frequency")}: Invalid Interest Payout Frequency "${rawF}".`);
+    } else {
+      resolvedFreq = normF;
+    }
+  }
+
+  let rowHoldersRaw = [];
+  if (hasHolderCols) {
+    rowHoldersRaw = colMap.holderCols.map(ci => (ci >= 0 ? String(getCol(ci)).trim() : ""));
+    if (colMap.holderCols[0] >= 0) {
+      const h1Err = getHolderNameValidationError(0, rowHoldersRaw[0]);
+      if (h1Err) {
+        rowErrors.push(`${fileLabel} #${sheetRowNumber}, ${colRef(colMap.holderCols[0], "Holder 1 Name")}: ${h1Err}`);
+      }
+    }
+    let gapSeen = false;
+    let firstGapColIdx = -1;
+    for (let h = 0; h < rowHoldersRaw.length; h++) {
+      const val = rowHoldersRaw[h];
+      const ci = colMap.holderCols[h];
+      if (!val) {
+        if (!gapSeen) {
+          gapSeen = true;
+          firstGapColIdx = ci;
+        }
+        continue;
+      }
+      if (gapSeen && h > 0) {
+        rowErrors.push(`${fileLabel} #${sheetRowNumber}, ${colRef(ci >= 0 ? ci : firstGapColIdx, `Holder ${h + 1} Name`)}: Sequential holders required — fill previous holder name first.`);
+      }
+      if (h > 0) {
+        const hErr = getHolderNameValidationError(h, val);
+        if (hErr) {
+          rowErrors.push(`${fileLabel} #${sheetRowNumber}, ${colRef(ci, `Holder ${h + 1} Name`)}: ${hErr}`);
+        }
+      }
+    }
+  } else if (colMap.cLegacyHolder >= 0) {
+    const legacyStr = String(getCol(colMap.cLegacyHolder) || "").trim();
+    if (!legacyStr) {
+      rowErrors.push(`${fileLabel} #${sheetRowNumber}, ${colRef(colMap.cLegacyHolder, "Holder Name")}: Missing Holder Name.`);
+    } else {
+      rowHoldersRaw = legacyStr.split(/[,&+/]/).map(s => s.trim()).filter(Boolean).slice(0, 5);
+      rowHoldersRaw.forEach((hName, hIdx) => {
+        const hErr = getHolderNameValidationError(hIdx, hName);
+        if (hErr) {
+          rowErrors.push(`${fileLabel} #${sheetRowNumber}, ${colRef(colMap.cLegacyHolder, "Holder Name")}: ${hErr}`);
+        }
+      });
+    }
+  }
+
+  if (rowErrors.length > 0) {
+    return {
+      skipQuietly: false,
+      valid: false,
+      errors: rowErrors,
+      isMatured,
+      maturedDate: isMatured ? parsedMat.iso : ""
+    };
+  }
+
+  const cleanRowHolders = rowHoldersRaw.map(v => formatHolderNameSentenceCase(v, true)).filter(Boolean);
+  const fallbackName = ((state.jointHolderNames && state.jointHolderNames[0]) || state.customerName || "").trim();
+  const rawHolder = cleanRowHolders[0] || fallbackName;
+  const resolvedStatus = rawStatus || "On Going";
+
+  return {
+    skipQuietly: false,
+    valid: true,
+    errors: [],
+    isMatured: false,
+    record: {
+      rowNumber: sheetRowNumber,
+      companyName: rawBank,
+      type: rawType,
+      amount: amtNum,
+      interestRate: rateNum,
+      startDate: parsedStart.iso,
+      maturityDate: parsedMat.iso,
+      startDateDisplay: formatIsoToDdmmyyyy(parsedStart.iso),
+      maturityDateDisplay: formatIsoToDdmmyyyy(parsedMat.iso),
+      maturityStatus: resolvedStatus,
+      holders: cleanRowHolders,
+      depositFirstName: rawHolder,
+      existingInterestFrequency: resolvedExistingFreq,
+      payoutFrequency: resolvedFreq
+    }
+  };
+}
+
 function handleFileUpload(file, fileHandle = null) {
   const status = document.getElementById("fileStatusText");
   if (status) status.textContent = `Reading ${file.name}...`;
+  state.uploadRowErrors = [];
+  renderUploadRowErrorBanner([]);
 
   const sizeStr = (file.size / 1024).toFixed(1) + " KB";
   const ext = file.name.split(".").pop().toLowerCase();
   const reader = new FileReader();
 
+  const applyUploadRejectedState = (uploadErrors, summaryMsg, excelAnnotationResult = null) => {
+    state.portfolio = [];
+    state.uploadRowErrors = uploadErrors;
+    state.analysisResults = null;
+    const attachedCard = document.getElementById("attachedFileCard");
+    const dropZone = document.getElementById("dropZone");
+    const resultsSection = document.getElementById("resultsSection");
+    if (attachedCard) attachedCard.style.display = "none";
+    if (dropZone) dropZone.style.display = "flex";
+    if (resultsSection) resultsSection.style.display = "none";
+    if (status) status.textContent = summaryMsg;
+    renderUploadRowErrorBanner(uploadErrors, 0, file.name);
+    renderManualTable();
+    updatePortfolioStats();
+    validateAllRequired();
+    if (excelAnnotationResult && excelAnnotationResult.annotated) {
+      const note = excelAnnotationResult.inPlace
+        ? `Matured FD(s) have been marked with a red underline and a Remark directly inside '${excelAnnotationResult.outFileName}'. Only running FDs are accepted.`
+        : `Matured FD(s) have been marked in '${excelAnnotationResult.outFileName}' (downloaded separately). Only running FDs are accepted.`;
+      showShareConfirmModal("⚠️ FD Already Matured", note);
+    }
+  };
+
   if (ext === "json") {
     reader.onload = (e) => {
       try {
         const data = JSON.parse(e.target.result);
-        const parsed = Array.isArray(data) ? data : (data.portfolio || []);
-        ingestParsedPortfolio(file.name, sizeStr, parsed);
+        const rawList = Array.isArray(data) ? data : (data.portfolio || []);
+        if (!Array.isArray(rawList) || rawList.length === 0) {
+          applyUploadRejectedState([`JSON file contains 0 records.`], `⚠️ No FD records found in ${file.name}.`);
+          return;
+        }
+        const todayIso = getTodayLocalIso();
+        const validRows = [];
+        const jsonErrors = [];
+        rawList.forEach((rawItem, idx) => {
+          const recNum = idx + 1;
+          const issues = getRecordValidationIssues(rawItem, idx, { todayIso, isManual: false, rowLabelPrefix: "JSON Record" });
+          if (issues.length > 0) {
+            issues.forEach(iss => jsonErrors.push(iss.message));
+          } else {
+            const normHolders = Array.isArray(rawItem.holders)
+              ? rawItem.holders.map(h => formatHolderNameSentenceCase(h, true)).filter(Boolean)
+              : (rawItem.depositFirstName ? [formatHolderNameSentenceCase(rawItem.depositFirstName, true)] : []);
+            validRows.push({
+              ...rawItem,
+              rowNumber: rawItem.rowNumber || recNum,
+              companyName: String(rawItem.companyName || "").trim(),
+              type: String(rawItem.type || "DEPOSIT").trim() || "DEPOSIT",
+              amount: parseFloat(rawItem.amount),
+              interestRate: parseFloat(rawItem.interestRate),
+              startDateDisplay: formatIsoToDdmmyyyy(rawItem.startDate),
+              maturityDateDisplay: formatIsoToDdmmyyyy(rawItem.maturityDate),
+              maturityStatus: "On Going",
+              holders: normHolders,
+              depositFirstName: normHolders[0] || formatHolderNameSentenceCase(rawItem.depositFirstName || "", true),
+              existingInterestFrequency: normalizePayoutFrequency(rawItem.existingInterestFrequency) || "End of the tenure",
+              payoutFrequency: normalizePayoutFrequency(rawItem.payoutFrequency) || "End of the tenure"
+            });
+          }
+        });
+        if (validRows.length === 0) {
+          applyUploadRejectedState(jsonErrors, `⚠️ No valid running FD rows found in ${file.name}. Fix the errors below and re-upload.`);
+          return;
+        }
+        ingestParsedPortfolio(file.name, sizeStr, validRows, null, jsonErrors);
       } catch (err) {
-        alert("Error parsing JSON file: " + err.message);
+        applyUploadRejectedState([`JSON parse error: ${err.message}`], `⚠️ Could not parse ${file.name}.`);
       }
     };
     reader.readAsText(file);
   } else if (ext === "csv") {
     reader.onload = (e) => {
       try {
-        parseCsvData(e.target.result);
-        ingestParsedPortfolio(file.name, sizeStr, state.portfolio);
+        const csvResult = parseCsvData(e.target.result);
+        if (csvResult.parsed.length === 0) {
+          applyUploadRejectedState(
+            csvResult.rowErrors.length > 0 ? csvResult.rowErrors : ["No valid running FD rows found in the CSV file."],
+            `⚠️ No valid running FD rows found in ${file.name}. Fix the errors below and re-upload.`
+          );
+          return;
+        }
+        ingestParsedPortfolio(file.name, sizeStr, csvResult.parsed, null, csvResult.rowErrors);
       } catch (err) {
-        alert("Error parsing CSV: " + err.message);
+        applyUploadRejectedState([`CSV parse error: ${err.message}`], `⚠️ Could not parse ${file.name}.`);
       }
     };
     reader.readAsText(file);
   } else if (ext === "xlsx" || ext === "xls") {
     if (typeof XLSX === "undefined") {
-      alert("Excel parser is still loading. Please try again.");
+      applyUploadRejectedState(["Excel parser is still loading. Please try again in a moment."], "⚠️ Excel parser is still loading.");
       return;
     }
     reader.onload = async (e) => {
@@ -5828,7 +6327,8 @@ function handleFileUpload(file, fileHandle = null) {
           Array.isArray(r) && r.some(cell => /COMPANY NAME|BANK|AMOUNT|MATURITY/i.test(String(cell || "")))
         );
         if (headerRowIdx < 0) headerRowIdx = 0;
-        const headers = (aoa[headerRowIdx] || []).map(h => String(h || "").trim().toUpperCase());
+        const rawHeaderNames = (aoa[headerRowIdx] || []).map(h => String(h || "").trim());
+        const headers = rawHeaderNames.map(h => h.toUpperCase());
 
         const findCol = (...candidates) => {
           for (const c of candidates) {
@@ -5840,7 +6340,7 @@ function handleFileUpload(file, fileHandle = null) {
 
         const cBank = findCol("COMPANY NAME", "BANK", "INSTITUTION", "COMPANY");
         const cAmt = findCol("AMOUNT", "PRINCIPAL");
-        const cRate = findCol("INT %", "INTEREST", "RATE");
+        const cRate = findCol("INT %", "INTEREST RATE", "RATE", "INTEREST");
         const cStart = findCol("START DATE", "START");
         const cMat = findCol("MATURITY DATE", "MATURITY");
         const cType = findCol("TYPE");
@@ -5852,80 +6352,44 @@ function handleFileUpload(file, fileHandle = null) {
         );
         const cLegacyHolder = findCol("DEPOSITOR NAME / JOINT NAME", "DEPOSITOR NAME", "JOINT NAME", "DEPOSIT FIRST NAME", "HOLDER", "NAME");
 
+        const missingCoreHeaders = [];
+        if (cBank < 0) missingCoreHeaders.push("COMPANY NAME / BANK");
+        if (cAmt < 0) missingCoreHeaders.push("AMOUNT");
+        if (cRate < 0) missingCoreHeaders.push("INT %");
+        if (cStart < 0) missingCoreHeaders.push("Start Date");
+        if (cMat < 0) missingCoreHeaders.push("Maturity Date");
+        if (missingCoreHeaders.length > 0) {
+          applyUploadRejectedState(
+            [`Sheet '${sheetName}' Header Row #${headerRowIdx + 1}: Missing required column header(s): ${missingCoreHeaders.join(", ")}. Please use our downloadable FD Portfolio Template.`],
+            `⚠️ Invalid Excel template structure in ${file.name}.`
+          );
+          return;
+        }
+
         const todayIso = getTodayLocalIso();
         const parsed = [];
         const maturedSheetRows = [];
+        const uploadRowErrors = [];
 
         for (let r = headerRowIdx + 1; r < aoa.length; r++) {
           const rowArr = aoa[r] || [];
-          const getCol = (idx) => (idx >= 0 && idx < rowArr.length && rowArr[idx] !== null && rowArr[idx] !== undefined) ? rowArr[idx] : "";
-          const rawCompany = String(getCol(cBank)).trim();
-          const amt = parseFloat(String(getCol(cAmt)).replace(/[₹,\s]/g, "")) || 0;
-          if (!rawCompany || rawCompany.startsWith("---") || amt <= 0) continue;
-
-          const rate = parseFloat(String(getCol(cRate)).replace(/[%\s]/g, "")) || 0;
-          const rawStart = normalizeExcelDate(getCol(cStart));
-          const rawMat = normalizeExcelDate(getCol(cMat));
-          const rawType = String(getCol(cType) || "DEPOSIT").trim() || "DEPOSIT";
-          const rawStatus = String(getCol(cStatus) || "").trim();
-          const rawFreq = cFreq >= 0 ? normalizePayoutFrequency(getCol(cFreq)) : "";
-          const resolvedFreq = rawFreq || "End of the tenure";
-          const rawExistingFreq = cExistingFreq >= 0 ? normalizePayoutFrequency(getCol(cExistingFreq)) : "";
-          const resolvedExistingFreq = rawExistingFreq || "End of the tenure";
-
-          let rowHoldersRaw = [];
-          const hasSeparateHolderCols = holderCols.some(ci => ci >= 0);
-          if (hasSeparateHolderCols) {
-            rowHoldersRaw = holderCols.map(ci => (ci >= 0 ? String(getCol(ci)).trim() : ""));
-            const { seqError } = evaluateSequentialHolders(rowHoldersRaw, 5);
-            if (seqError) {
-              alert(`Row #${r + 1}: ${seqError}`);
-              return;
-            }
-          } else {
-            const legacyStr = String(getCol(cLegacyHolder) || "").trim();
-            if (legacyStr) {
-              rowHoldersRaw = legacyStr.split(/[,&+/]/).map(s => s.trim()).filter(Boolean).slice(0, 5);
-            }
-          }
-
-          const cleanRowHolders = rowHoldersRaw.filter(Boolean);
-          const fallbackName = ((state.jointHolderNames && state.jointHolderNames[0]) || state.customerName || "").trim();
-          const rawHolder = cleanRowHolders[0] || fallbackName;
-
-          const isMatured = Boolean(rawMat && rawMat <= todayIso);
-          let resolvedStatus = rawStatus;
-          if (!resolvedStatus && rawMat) {
-            resolvedStatus = isMatured ? "Matured" : "On Going";
-          } else if (!resolvedStatus) {
-            resolvedStatus = "On Going";
-          }
-
-          if (isMatured) {
-            maturedSheetRows.push({ sheetRowIdx: r, maturityDate: rawMat });
-          }
-
-          parsed.push({
-            rowNumber: r + 1,
-            companyName: rawCompany,
-            type: rawType,
-            amount: amt,
-            interestRate: rate,
-            startDate: rawStart,
-            maturityDate: rawMat,
-            startDateDisplay: formatIsoToDdmmyyyy(rawStart),
-            maturityDateDisplay: formatIsoToDdmmyyyy(rawMat),
-            maturityStatus: resolvedStatus,
-            holders: cleanRowHolders,
-            depositFirstName: rawHolder,
-            existingInterestFrequency: resolvedExistingFreq,
-            payoutFrequency: resolvedFreq
+          const res = validateTabularUploadRow({
+            sheetRowNumber: r + 1,
+            rawHeaderNames,
+            rowArr,
+            colMap: { cBank, cAmt, cRate, cStart, cMat, cType, cStatus, cExistingFreq, cFreq, holderCols, cLegacyHolder },
+            todayIso,
+            fileLabel: "Excel Row"
           });
-        }
-
-        if (parsed.length === 0) {
-          alert("No valid FD rows found. Please fill in Bank Name and Amount in the template before uploading.");
-          return;
+          if (res.skipQuietly) continue;
+          if (res.isMatured) {
+            maturedSheetRows.push({ sheetRowIdx: r, maturityDate: res.maturedDate });
+          }
+          if (!res.valid) {
+            res.errors.forEach(err => uploadRowErrors.push(err));
+            continue;
+          }
+          parsed.push(res.record);
         }
 
         let excelAnnotationResult = { annotated: false, inPlace: false };
@@ -5941,28 +6405,37 @@ function handleFileUpload(file, fileHandle = null) {
           );
         }
 
-        ingestParsedPortfolio(file.name, sizeStr, parsed, excelAnnotationResult);
+        if (parsed.length === 0) {
+          applyUploadRejectedState(
+            uploadRowErrors.length > 0 ? uploadRowErrors : ["No valid running FD rows found in the uploaded sheet. Fill required columns (Bank, Amount, Int %, Dates, Holder 1) and re-upload."],
+            `⚠️ No valid running FD rows found in ${file.name}. Fix the errors below and re-upload.`,
+            excelAnnotationResult
+          );
+          return;
+        }
+
+        ingestParsedPortfolio(file.name, sizeStr, parsed, excelAnnotationResult, uploadRowErrors);
       } catch (err) {
-        alert("Error parsing Excel file: " + err.message);
+        applyUploadRejectedState([`Error reading Excel file: ${err.message}`], `⚠️ Could not parse ${file.name}.`);
       }
     };
     reader.readAsArrayBuffer(file);
   } else {
-    alert("Please upload an .xlsx, .xls, .csv, or .json file.");
+    applyUploadRejectedState(["Unsupported file format. Please upload an .xlsx, .xls, .csv, or .json file."], "⚠️ Unsupported file format.");
   }
 }
 
-function ingestParsedPortfolio(fileName, sizeStr, parsed, excelAnnotationResult = null) {
+function ingestParsedPortfolio(fileName, sizeStr, parsed, excelAnnotationResult = null, uploadRowErrors = []) {
   runTaskWithProgress(`Reading ${fileName}`, [
-    { percent: 40, detail: `Validated ${parsed.length} holdings...` },
+    { percent: 40, detail: `Validated ${parsed.length} valid holding(s)...` },
     { percent: 100, detail: "Complete!" }
   ], () => {
     state.portfolio = parsed;
+    state.uploadRowErrors = Array.isArray(uploadRowErrors) ? uploadRowErrors : [];
     renderManualTable();
     updatePortfolioStats();
     displayAttachedFile(fileName, sizeStr, state.portfolio.length);
-    const todayIso = getTodayLocalIso();
-    const hasMaturedRow = parsed.some(item => item.maturityDate && item.maturityDate <= todayIso);
+    renderUploadRowErrorBanner(state.uploadRowErrors, state.portfolio.length, fileName);
     if (validateAllRequired(true)) {
       runOptimization();
       refreshLivePrematureRatesForPortfolio();
@@ -5970,97 +6443,86 @@ function ingestParsedPortfolio(fileName, sizeStr, parsed, excelAnnotationResult 
       state.analysisResults = null;
       const resultsSection = document.getElementById("resultsSection");
       if (resultsSection) resultsSection.style.display = "none";
-      if (hasMaturedRow) {
-        let note = "One or more uploaded FDs are already matured. Only for running FDs this program can be used — please update or remove matured rows.";
-        if (excelAnnotationResult && excelAnnotationResult.annotated) {
-          note = excelAnnotationResult.inPlace
-            ? `Matured FD(s) have been marked with a red underline and a Remark at the end directly inside '${excelAnnotationResult.outFileName}'. Only for running FDs this program can be used.`
-            : `Matured FD(s) have been marked with a red underline and a Remark at the end in '${excelAnnotationResult.outFileName}' (downloaded because your browser blocked overwriting the original file directly). Only for running FDs this program can be used.`;
-        }
-        showShareConfirmModal("⚠️ FD Already Matured", note);
-      }
+    }
+    if (excelAnnotationResult && excelAnnotationResult.annotated) {
+      const note = excelAnnotationResult.inPlace
+        ? `Matured FD row(s) were excluded from processing and marked with a red underline and Remark directly inside '${excelAnnotationResult.outFileName}'.`
+        : `Matured FD row(s) were excluded from processing and marked in '${excelAnnotationResult.outFileName}' (downloaded separately).`;
+      showShareConfirmModal("⚠️ Matured FD Rows Excluded", note);
     }
   });
 }
 
 function normalizeExcelDate(val) {
-  if (!val) return "";
-  if (val instanceof Date && !isNaN(val.getTime())) {
-    let y = val.getFullYear();
-    if (y === 1930) y = 2030;
-    if (y === 1931) y = 2031;
-    return `${y}-${String(val.getMonth() + 1).padStart(2, "0")}-${String(val.getDate()).padStart(2, "0")}`;
-  }
-  if (typeof val === "number" && val > 1000) {
-    const base = new Date(1899, 11, 30);
-    const d = new Date(base.getTime() + val * 86400000);
-    let y = d.getFullYear();
-    if (y === 1930) y = 2030;
-    if (y === 1931) y = 2031;
-    return `${y}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  }
-  const str = String(val).trim();
-  if (/^\d{4}[-/]\d{2}[-/]\d{2}$/.test(str)) {
-    const clean = str.replace(/\//g, "-");
-    if (clean.startsWith("1930-")) return "2030" + clean.substring(4);
-    if (clean.startsWith("1931-")) return "2031" + clean.substring(4);
-    return clean;
-  }
-  const dmy = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
-  if (dmy) {
-    let y = parseInt(dmy[3], 10);
-    if (y === 1930) y = 2030;
-    if (y === 1931) y = 2031;
-    return `${y}-${String(dmy[2]).padStart(2, "0")}-${String(dmy[1]).padStart(2, "0")}`;
-  }
-  return str;
+  const res = parseStrictUploadDate(val);
+  return res.isValid ? res.iso : "";
 }
 
 function parseCsvData(csvText) {
-  const lines = csvText.split(/\r?\n/).filter(l => l.trim().length > 0);
-  if (lines.length < 2) return;
-  const headers = lines[0].split(",").map(h => h.trim().toUpperCase());
+  const lines = String(csvText || "").split(/\r?\n/).filter(l => l.trim().length > 0);
+  if (lines.length < 2) {
+    return { parsed: [], rowErrors: ["CSV file must contain a header row and at least one FD data row."] };
+  }
+  const rawHeaderNames = splitCsvLine(lines[0]).map(h => h.replace(/^"|"$/g, "").trim());
+  const headers = rawHeaderNames.map(h => h.toUpperCase());
 
-  const compIdx = headers.findIndex(h => h.includes("COMPANY") || h.includes("BANK"));
-  const typeIdx = headers.findIndex(h => h === "TYPE");
-  const amtIdx = headers.findIndex(h => h.includes("AMOUNT"));
-  const rateIdx = headers.findIndex(h => h.includes("INT") || h.includes("RATE"));
-  const startIdx = headers.findIndex(h => h.includes("START"));
-  const matIdx = headers.findIndex(h => h.includes("MATURITY") && !h.includes("STATUS"));
-  const statusIdx = headers.findIndex(h => h.includes("STATUS"));
-  const existingFreqIdx = headers.findIndex(h => h.includes("INTEREST FREQUENCY"));
-  const freqIdx = headers.findIndex(h => h.includes("PAYOUT") || (h.includes("FREQUENCY") && !h.includes("INTEREST FREQUENCY")));
-  const holderIdx = headers.findIndex(h => h.includes("DEPOSITOR") || h.includes("JOINT") || h.includes("NAME") || h.includes("HOLDER"));
+  const findCol = (...candidates) => {
+    for (const c of candidates) {
+      const idx = headers.findIndex(h => h === c || h.includes(c));
+      if (idx >= 0) return idx;
+    }
+    return -1;
+  };
+
+  const cBank = findCol("COMPANY NAME", "BANK", "INSTITUTION", "COMPANY");
+  const cAmt = findCol("AMOUNT", "PRINCIPAL");
+  const cRate = findCol("INT %", "INTEREST RATE", "RATE", "INTEREST");
+  const cStart = findCol("START DATE", "START");
+  const cMat = findCol("MATURITY DATE", "MATURITY");
+  const cType = findCol("TYPE");
+  const cStatus = findCol("MATURITY STATUS", "STATUS");
+  const cExistingFreq = findCol("INTEREST FREQUENCY", "CURRENT INTEREST FREQUENCY", "EXISTING INTEREST FREQUENCY");
+  const cFreq = findCol("INTEREST PAYOUT FREQUENCY", "PAYOUT FREQUENCY", "FREQUENCY");
+  const holderCols = [1, 2, 3, 4, 5].map(num =>
+    headers.findIndex(h => h === `HOLDER ${num} NAME` || h === `HOLDER ${num}` || h.includes(`HOLDER ${num}`))
+  );
+  const cLegacyHolder = findCol("DEPOSITOR NAME / JOINT NAME", "DEPOSITOR NAME", "JOINT NAME", "DEPOSIT FIRST NAME", "HOLDER", "NAME");
+
+  const missingCoreHeaders = [];
+  if (cBank < 0) missingCoreHeaders.push("COMPANY NAME / BANK");
+  if (cAmt < 0) missingCoreHeaders.push("AMOUNT");
+  if (cRate < 0) missingCoreHeaders.push("INT %");
+  if (cStart < 0) missingCoreHeaders.push("Start Date");
+  if (cMat < 0) missingCoreHeaders.push("Maturity Date");
+  if (missingCoreHeaders.length > 0) {
+    return {
+      parsed: [],
+      rowErrors: [`CSV Header Row #1: Missing required column header(s): ${missingCoreHeaders.join(", ")}.`]
+    };
+  }
 
   const todayIso = getTodayLocalIso();
-  state.portfolio = [];
+  const parsed = [];
+  const rowErrors = [];
   for (let i = 1; i < lines.length; i++) {
-    const cols = lines[i].split(",").map(c => c.trim().replace(/^"|"$/g, ""));
-    const comp = cols[compIdx !== -1 ? compIdx : 0] || "";
-    const amt = parseFloat((cols[amtIdx !== -1 ? amtIdx : 1] || "0").replace(/[₹,\s]/g, "")) || 0;
-    if (!comp || comp.startsWith("---") || amt <= 0) continue;
-
-    const rate = parseFloat((cols[rateIdx !== -1 ? rateIdx : 2] || "0").replace(/[%\s]/g, "")) || 0;
-    const rawStart = normalizeExcelDate(cols[startIdx !== -1 ? startIdx : 3]);
-    const rawMat = normalizeExcelDate(cols[matIdx !== -1 ? matIdx : 4]);
-    const derivedStatus = rawMat && rawMat <= todayIso ? "Matured" : "On Going";
-    const parsedExistingFreq = existingFreqIdx !== -1 ? normalizePayoutFrequency(cols[existingFreqIdx]) : "";
-    const parsedFreq = freqIdx !== -1 ? normalizePayoutFrequency(cols[freqIdx]) : "";
-
-    state.portfolio.push({
-      rowNumber: i + 1,
-      companyName: comp,
-      type: typeIdx !== -1 ? (cols[typeIdx] || "DEPOSIT") : "DEPOSIT",
-      amount: amt,
-      interestRate: rate,
-      startDate: rawStart,
-      maturityDate: rawMat,
-      maturityStatus: statusIdx !== -1 ? (cols[statusIdx] || derivedStatus) : derivedStatus,
-      depositFirstName: cols[holderIdx !== -1 ? holderIdx : 5] || "",
-      existingInterestFrequency: parsedExistingFreq || "End of the tenure",
-      payoutFrequency: parsedFreq || "End of the tenure"
+    const rowArr = splitCsvLine(lines[i]);
+    const res = validateTabularUploadRow({
+      sheetRowNumber: i + 1,
+      rawHeaderNames,
+      rowArr,
+      colMap: { cBank, cAmt, cRate, cStart, cMat, cType, cStatus, cExistingFreq, cFreq, holderCols, cLegacyHolder },
+      todayIso,
+      fileLabel: "CSV Row"
     });
+    if (res.skipQuietly) continue;
+    if (!res.valid) {
+      res.errors.forEach(err => rowErrors.push(err));
+      continue;
+    }
+    parsed.push(res.record);
   }
+  state.portfolio = parsed;
+  return { parsed, rowErrors };
 }
 
 // ============================================================================
@@ -6140,12 +6602,96 @@ function getManualHolderColCount() {
   return 5;
 }
 
-function showManualTabError(msg, el = null) {
-  const banner = document.getElementById("manualTabNavError");
-  if (banner) {
-    banner.textContent = msg;
-    banner.style.display = "block";
+const MANUAL_COLUMN_META = {
+  companyName: { colNum: 2, label: "Bank Name" },
+  amount: { colNum: 3, label: "Amount (₹)" },
+  interestRate: { colNum: 4, label: "Int %" },
+  existingInterestFrequency: { colNum: 5, label: "Interest Frequency" },
+  startDate: { colNum: 6, label: "FD Start Date" },
+  maturityDate: { colNum: 7, label: "FD Maturity Date" },
+  holder_0: { colNum: 8, label: "FD Holder's Name (Holder 1)" },
+  holder_1: { colNum: 8, label: "FD Holder's Name (Holder 2)" },
+  holder_2: { colNum: 8, label: "FD Holder's Name (Holder 3)" },
+  holder_3: { colNum: 8, label: "FD Holder's Name (Holder 4)" },
+  holder_4: { colNum: 8, label: "FD Holder's Name (Holder 5)" },
+  payoutFrequency: { colNum: 9, label: "Interest Payout Frequency" }
+};
+
+function getManualColumnLabel(fieldKey) {
+  if (MANUAL_COLUMN_META[fieldKey]) return MANUAL_COLUMN_META[fieldKey].label;
+  if (fieldKey && fieldKey.startsWith("holder_")) {
+    const hNum = (parseInt(fieldKey.split("_")[1], 10) || 0) + 1;
+    return `FD Holder's Name (Holder ${hNum})`;
   }
+  return String(fieldKey || "Field");
+}
+
+let activeManualNavError = null;
+
+function formatRowIssueSummary(issues, rowNum) {
+  const missingCols = issues.filter(i => i.kind === "missing").map(i => `Column "${i.colLabel}"`);
+  const invalidDetails = issues.filter(i => i.kind !== "missing").map(i => i.message.replace(new RegExp(`^Row #${rowNum}, `), ""));
+  const parts = [];
+  if (invalidDetails.length > 0) parts.push(invalidDetails.join("; "));
+  if (missingCols.length > 0) parts.push(`Missing ${missingCols.join(", ")}`);
+  return parts.join(" | ");
+}
+
+function syncManualRowInlineErrors() {
+  const todayIso = getTodayLocalIso();
+  const list = state.portfolio || [];
+  list.forEach((item, idx) => {
+    const errTr = document.querySelector(`#manualTableBody tr[data-error-for-row="${idx}"]`);
+    if (!errTr) return;
+    const box = errTr.querySelector(".manual-row-error-inline");
+    if (!box) return;
+
+    const issues = getRecordValidationIssues(item, idx, { todayIso, isManual: true });
+    const hasActiveForThisRow = Boolean(activeManualNavError && activeManualNavError.rowIdx === idx && activeManualNavError.message);
+
+    if (issues.length === 0 && !hasActiveForThisRow) {
+      box.innerHTML = "";
+      errTr.style.display = "none";
+      return;
+    }
+
+    const rowNum = idx + 1;
+    let html = "";
+    if (hasActiveForThisRow) {
+      html += `<div>${escapeHtml(activeManualNavError.message)}</div>`;
+    }
+    if (issues.length > 0) {
+      const detail = formatRowIssueSummary(issues, rowNum);
+      html += `<div${hasActiveForThisRow ? ' style="margin-top: 3px;"' : ""}>⚠️ Row #${rowNum} is incomplete/invalid (excluded from FDs Entered &amp; processing): ${escapeHtml(detail)}</div>`;
+    }
+    box.innerHTML = html;
+    errTr.style.display = "table-row";
+  });
+}
+
+function renderManualNavErrorBanner(_excludedRowSummaries = []) {
+  // Keep detailed incomplete-row errors right below each offending row itself cleanly
+  syncManualRowInlineErrors();
+  const banner = document.getElementById("manualTabNavError");
+  if (!banner) return;
+  const hasUnboundActive = Boolean(activeManualNavError && activeManualNavError.message && (activeManualNavError.rowIdx === undefined || activeManualNavError.rowIdx === null || activeManualNavError.rowIdx < 0));
+  if (hasUnboundActive) {
+    banner.textContent = activeManualNavError.message;
+    banner.style.display = "block";
+  } else {
+    banner.innerHTML = "";
+    banner.style.display = "none";
+  }
+}
+
+function showManualTabError(msg, el = null) {
+  const rowTr = el ? el.closest("tr[data-row-idx]") : null;
+  const parsedRowIdx = rowTr ? parseInt(rowTr.getAttribute("data-row-idx"), 10) : -1;
+  activeManualNavError = {
+    message: msg,
+    rowIdx: Number.isNaN(parsedRowIdx) ? -1 : parsedRowIdx,
+    fieldKey: el ? (el.getAttribute("data-field") || "") : ""
+  };
   document.querySelectorAll("#manualEntryTable .input-tab-invalid").forEach(node => {
     node.classList.remove("input-tab-invalid");
   });
@@ -6153,62 +6699,361 @@ function showManualTabError(msg, el = null) {
     el.classList.add("input-tab-invalid");
     el.focus();
   }
+  renderManualNavErrorBanner([]);
 }
 
 function clearManualTabError(el = null) {
-  const banner = document.getElementById("manualTabNavError");
-  if (banner) {
-    banner.textContent = "";
-    banner.style.display = "none";
-  }
+  activeManualNavError = null;
   if (el) {
     el.classList.remove("input-tab-invalid");
   }
+  const banner = document.getElementById("manualTabNavError");
+  if (banner) {
+    banner.innerHTML = "";
+    banner.style.display = "none";
+  }
+}
+
+function getManualFieldValidState(idx, fieldKey, item = state.portfolio[idx]) {
+  if (!item) return false;
+  const todayIso = getTodayLocalIso();
+
+  if (fieldKey === "companyName") {
+    return Boolean(String(item.companyName || "").trim());
+  }
+  if (fieldKey === "amount") {
+    const num = Number(item.amount);
+    return item.amount !== "" && item.amount !== null && item.amount !== undefined && Number.isFinite(num) && num > 0;
+  }
+  if (fieldKey === "interestRate") {
+    const rate = Number(item.interestRate);
+    return item.interestRate !== "" && item.interestRate !== null && item.interestRate !== undefined && Number.isFinite(rate) && rate > 0 && rate <= 25;
+  }
+  if (fieldKey === "existingInterestFrequency") {
+    return Boolean(normalizePayoutFrequency(item.existingInterestFrequency));
+  }
+  if (fieldKey === "startDate") {
+    const iso = String(item.startDate || "").trim();
+    const disp = item.startDateDisplay !== undefined ? String(item.startDateDisplay).trim() : formatIsoToDdmmyyyy(iso);
+    if (!iso || !isStrictIsoDate(iso) || iso > todayIso) return false;
+    if (disp && parseDdmmyyyyToIso(disp) !== iso) return false;
+    return true;
+  }
+  if (fieldKey === "maturityDate") {
+    const iso = String(item.maturityDate || "").trim();
+    const disp = item.maturityDateDisplay !== undefined ? String(item.maturityDateDisplay).trim() : formatIsoToDdmmyyyy(iso);
+    if (!iso || !isStrictIsoDate(iso) || iso <= todayIso) return false;
+    if (disp && parseDdmmyyyyToIso(disp) !== iso) return false;
+    const startIso = String(item.startDate || "").trim();
+    if (startIso && isStrictIsoDate(startIso) && iso <= startIso) return false;
+    return true;
+  }
+  if (fieldKey && fieldKey.startsWith("holder_")) {
+    const hIdx = parseInt(fieldKey.split("_")[1], 10);
+    if (Number.isNaN(hIdx)) return false;
+    const holders = Array.isArray(item.holders)
+      ? item.holders
+      : (item.depositFirstName ? [String(item.depositFirstName).trim()] : [""]);
+    for (let p = 0; p < hIdx; p++) {
+      if (!isValidHolderName(holders[p])) return false;
+    }
+    return isValidHolderName(holders[hIdx]);
+  }
+  if (fieldKey === "payoutFrequency") {
+    return Boolean(normalizePayoutFrequency(item.payoutFrequency));
+  }
+  return false;
+}
+
+function syncManualRowFieldBorders(idx) {
+  const tr = document.querySelector(`#manualTableBody tr[data-row-idx="${idx}"]`);
+  const item = state.portfolio[idx];
+  if (!tr || !item) return;
+  tr.querySelectorAll("[data-field]").forEach(ctrl => {
+    const fieldKey = ctrl.getAttribute("data-field");
+    if (!fieldKey) return;
+    const isOk = getManualFieldValidState(idx, fieldKey, item);
+    ctrl.classList.toggle("manual-field-valid", isOk);
+    ctrl.classList.toggle("manual-field-pending", !isOk);
+    const dateWrap = ctrl.closest(".manual-date-wrap");
+    if (dateWrap) {
+      dateWrap.classList.toggle("is-valid", isOk);
+      dateWrap.classList.toggle("is-pending", !isOk);
+    }
+  });
+}
+
+function getRecordValidationIssues(item, idx, options = {}) {
+  const rowNum = (item && item.rowNumber && options.useItemRowNumber) ? item.rowNumber : (idx + 1);
+  const rowPrefix = options.rowLabelPrefix || "Row";
+  const todayIso = options.todayIso || getTodayLocalIso();
+  const todayDmy = formatIsoToDdmmyyyy(todayIso);
+  const issues = [];
+
+  if (!item || typeof item !== "object") {
+    issues.push({
+      rowNum,
+      fieldKey: "companyName",
+      colLabel: "Row Data",
+      kind: "invalid",
+      message: `${rowPrefix} #${rowNum}: Invalid empty record.`
+    });
+    return issues;
+  }
+
+  const colTxt = (fieldKey) => `Column "${getManualColumnLabel(fieldKey)}"`;
+  const company = String(item.companyName || "").trim();
+  if (!company) {
+    issues.push({
+      rowNum,
+      fieldKey: "companyName",
+      colLabel: getManualColumnLabel("companyName"),
+      kind: "missing",
+      message: `${rowPrefix} #${rowNum}, ${colTxt("companyName")}: Select or enter a Bank Name.`
+    });
+  }
+
+  const amtNum = Number(item.amount);
+  if (item.amount === "" || item.amount === null || item.amount === undefined) {
+    issues.push({
+      rowNum,
+      fieldKey: "amount",
+      colLabel: getManualColumnLabel("amount"),
+      kind: "missing",
+      message: `${rowPrefix} #${rowNum}, ${colTxt("amount")}: Enter FD Amount (₹ greater than 0).`
+    });
+  } else if (!Number.isFinite(amtNum) || amtNum <= 0) {
+    issues.push({
+      rowNum,
+      fieldKey: "amount",
+      colLabel: getManualColumnLabel("amount"),
+      kind: "invalid",
+      message: `${rowPrefix} #${rowNum}, ${colTxt("amount")}: FD Amount must be greater than 0.`
+    });
+  }
+
+  const rateNum = Number(item.interestRate);
+  if (item.interestRate === "" || item.interestRate === null || item.interestRate === undefined) {
+    issues.push({
+      rowNum,
+      fieldKey: "interestRate",
+      colLabel: getManualColumnLabel("interestRate"),
+      kind: "missing",
+      message: `${rowPrefix} #${rowNum}, ${colTxt("interestRate")}: Enter Interest Rate % (0.01–25).`
+    });
+  } else if (!Number.isFinite(rateNum) || rateNum <= 0 || rateNum > 25) {
+    issues.push({
+      rowNum,
+      fieldKey: "interestRate",
+      colLabel: getManualColumnLabel("interestRate"),
+      kind: "invalid",
+      message: `${rowPrefix} #${rowNum}, ${colTxt("interestRate")}: Interest Rate % must be between 0.01 and 25.`
+    });
+  }
+
+  if (!normalizePayoutFrequency(item.existingInterestFrequency)) {
+    issues.push({
+      rowNum,
+      fieldKey: "existingInterestFrequency",
+      colLabel: getManualColumnLabel("existingInterestFrequency"),
+      kind: "missing",
+      message: `${rowPrefix} #${rowNum}, ${colTxt("existingInterestFrequency")}: Select Interest Frequency.`
+    });
+  }
+
+  const startIso = String(item.startDate || "").trim();
+  const startDisp = item.startDateDisplay !== undefined ? String(item.startDateDisplay).trim() : "";
+  if (!startIso && !startDisp) {
+    issues.push({
+      rowNum,
+      fieldKey: "startDate",
+      colLabel: getManualColumnLabel("startDate"),
+      kind: "missing",
+      message: `${rowPrefix} #${rowNum}, ${colTxt("startDate")}: Enter valid FD Start Date (DD/MM/YYYY).`
+    });
+  } else if (!isStrictIsoDate(startIso) || (startDisp && parseDdmmyyyyToIso(startDisp) !== startIso)) {
+    issues.push({
+      rowNum,
+      fieldKey: "startDate",
+      colLabel: getManualColumnLabel("startDate"),
+      kind: "invalid",
+      message: `${rowPrefix} #${rowNum}, ${colTxt("startDate")}: Invalid calendar Start Date (expected DD/MM/YYYY).`
+    });
+  } else if (startIso > todayIso) {
+    issues.push({
+      rowNum,
+      fieldKey: "startDate",
+      colLabel: getManualColumnLabel("startDate"),
+      kind: "invalid",
+      message: `${rowPrefix} #${rowNum}, ${colTxt("startDate")}: Start Date cannot be after today (${todayDmy}).`
+    });
+  }
+
+  const matIso = String(item.maturityDate || "").trim();
+  const matDisp = item.maturityDateDisplay !== undefined ? String(item.maturityDateDisplay).trim() : "";
+  if (!matIso && !matDisp) {
+    issues.push({
+      rowNum,
+      fieldKey: "maturityDate",
+      colLabel: getManualColumnLabel("maturityDate"),
+      kind: "missing",
+      message: `${rowPrefix} #${rowNum}, ${colTxt("maturityDate")}: Enter valid FD Maturity Date (DD/MM/YYYY).`
+    });
+  } else if (!isStrictIsoDate(matIso) || (matDisp && parseDdmmyyyyToIso(matDisp) !== matIso)) {
+    issues.push({
+      rowNum,
+      fieldKey: "maturityDate",
+      colLabel: getManualColumnLabel("maturityDate"),
+      kind: "invalid",
+      message: `${rowPrefix} #${rowNum}, ${colTxt("maturityDate")}: Invalid calendar Maturity Date (expected DD/MM/YYYY).`
+    });
+  } else {
+    if (matIso <= todayIso) {
+      issues.push({
+        rowNum,
+        fieldKey: "maturityDate",
+        colLabel: getManualColumnLabel("maturityDate"),
+        kind: "invalid",
+        message: `${rowPrefix} #${rowNum}, ${colTxt("maturityDate")}: FD is already matured (${formatIsoToDdmmyyyy(matIso)}) — only running FDs are processed.`
+      });
+    }
+    if (isStrictIsoDate(startIso) && matIso <= startIso) {
+      issues.push({
+        rowNum,
+        fieldKey: "maturityDate",
+        colLabel: getManualColumnLabel("maturityDate"),
+        kind: "invalid",
+        message: `${rowPrefix} #${rowNum}, ${colTxt("maturityDate")}: Maturity Date must be after Start Date.`
+      });
+    }
+  }
+
+  const holderMax = getManualHolderColCount();
+  const rowHolders = Array.isArray(item.holders)
+    ? item.holders
+    : (item.depositFirstName ? [String(item.depositFirstName).trim()] : []);
+  const h1Err = getHolderNameValidationError(0, rowHolders[0] || "");
+  if (h1Err) {
+    const h1Missing = !String(rowHolders[0] || "").trim();
+    issues.push({
+      rowNum,
+      fieldKey: "holder_0",
+      colLabel: getManualColumnLabel("holder_0"),
+      kind: h1Missing ? "missing" : "invalid",
+      message: `${rowPrefix} #${rowNum}, ${colTxt("holder_0")}: ${h1Err}`
+    });
+  }
+  const seqCheck = evaluateSequentialHolders(rowHolders, holderMax);
+  if (seqCheck.seqError && String(rowHolders[0] || "").trim() !== "") {
+    const badHIdx = Math.max(0, seqCheck.firstBlankIdx >= 0 ? seqCheck.firstBlankIdx : 1);
+    issues.push({
+      rowNum,
+      fieldKey: `holder_${badHIdx}`,
+      colLabel: getManualColumnLabel(`holder_${badHIdx}`),
+      kind: "invalid",
+      message: `${rowPrefix} #${rowNum}, ${colTxt(`holder_${badHIdx}`)}: ${seqCheck.seqError}`
+    });
+  }
+  for (let h = 1; h < Math.min(rowHolders.length, holderMax); h++) {
+    const hv = String(rowHolders[h] || "").trim();
+    if (!hv) continue;
+    const hErr = getHolderNameValidationError(h, hv);
+    if (hErr) {
+      issues.push({
+        rowNum,
+        fieldKey: `holder_${h}`,
+        colLabel: getManualColumnLabel(`holder_${h}`),
+        kind: "invalid",
+        message: `${rowPrefix} #${rowNum}, ${colTxt(`holder_${h}`)}: ${hErr}`
+      });
+    }
+  }
+
+  if (!normalizePayoutFrequency(item.payoutFrequency)) {
+    issues.push({
+      rowNum,
+      fieldKey: "payoutFrequency",
+      colLabel: getManualColumnLabel("payoutFrequency"),
+      kind: "missing",
+      message: `${rowPrefix} #${rowNum}, ${colTxt("payoutFrequency")}: Select Interest Payout Frequency.`
+    });
+  }
+
+  return issues;
+}
+
+function getManualRowErrorSummaries() {
+  const todayIso = getTodayLocalIso();
+  const summaries = [];
+  (state.portfolio || []).forEach((item, idx) => {
+    const issues = getRecordValidationIssues(item, idx, { todayIso, isManual: true });
+    if (issues.length === 0) return;
+    const rowNum = idx + 1;
+    const missingCols = issues.filter(i => i.kind === "missing").map(i => `Column "${i.colLabel}"`);
+    const invalidDetails = issues.filter(i => i.kind !== "missing").map(i => i.message.replace(new RegExp(`^Row #${rowNum}, `), ""));
+    const parts = [];
+    if (invalidDetails.length > 0) parts.push(invalidDetails.join("; "));
+    if (missingCols.length > 0) parts.push(`Missing ${missingCols.join(", ")}`);
+    summaries.push(`Row #${rowNum} — ${parts.join(" | ")}`);
+  });
+  return summaries;
+}
+
+function isProcessableRecord(item, idx = 0, todayIso = getTodayLocalIso()) {
+  if (!item || typeof item !== "object") return false;
+  return getRecordValidationIssues(item, idx, { todayIso, isManual: state.inputMode === "manual" }).length === 0;
+}
+
+function getProcessablePortfolio() {
+  const todayIso = getTodayLocalIso();
+  return (state.portfolio || []).filter((item, idx) => isProcessableRecord(item, idx, todayIso));
 }
 
 function validateManualFieldValue(idx, fieldKey, rawVal, item = state.portfolio[idx]) {
   const rowNum = idx + 1;
+  const colLabel = getManualColumnLabel(fieldKey);
+  const loc = `⚠️ Row #${rowNum}, Column "${colLabel}"`;
   const todayIso = getTodayLocalIso();
   const todayDmy = formatIsoToDdmmyyyy(todayIso);
   const valStr = String(rawVal ?? "").trim();
 
   if (fieldKey === "companyName") {
     if (!valStr) {
-      return `⚠️ Row #${rowNum}: Select a Bank Name before moving on.`;
+      return `${loc}: Select a Bank Name before moving on.`;
     }
   } else if (fieldKey === "amount") {
     const cleanNum = parseFloat(valStr.replace(/[₹,\s]/g, "")) || 0;
     if (!valStr || cleanNum <= 0) {
-      return `⚠️ Row #${rowNum}: Enter a valid FD Amount (₹ greater than 0) before moving on.`;
+      return `${loc}: Enter a valid FD Amount (₹ greater than 0) before moving on.`;
     }
   } else if (fieldKey === "interestRate") {
     const rateNum = parseFloat(valStr);
     if (!valStr || isNaN(rateNum) || rateNum <= 0 || rateNum > 25) {
-      return `⚠️ Row #${rowNum}: Enter a valid Interest Rate % (0.01–25) before moving on.`;
+      return `${loc}: Enter a valid Interest Rate % (0.01–25) before moving on.`;
     }
   } else if (fieldKey === "existingInterestFrequency") {
     if (!normalizePayoutFrequency(valStr)) {
-      return `⚠️ Row #${rowNum}: Select an Interest Frequency for the existing FD before moving on.`;
+      return `${loc}: Select an Interest Frequency for the existing FD before moving on.`;
     }
   } else if (fieldKey === "startDate") {
     const iso = parseDdmmyyyyToIso(valStr) || (/^\d{4}-\d{2}-\d{2}$/.test(valStr) ? valStr : "");
-    if (!valStr || !iso) {
-      return `⚠️ Row #${rowNum}: Enter a valid FD Start Date (DD/MM/YYYY) before moving on.`;
+    if (!valStr || !iso || !isStrictIsoDate(iso)) {
+      return `${loc}: Enter a valid FD Start Date (DD/MM/YYYY) before moving on.`;
     }
     if (iso > todayIso) {
-      return `⚠️ Row #${rowNum}: Start Date must be on or before today (${todayDmy}) before moving on.`;
+      return `${loc}: Start Date must be on or before today (${todayDmy}) before moving on.`;
     }
   } else if (fieldKey === "maturityDate") {
     const iso = parseDdmmyyyyToIso(valStr) || (/^\d{4}-\d{2}-\d{2}$/.test(valStr) ? valStr : "");
-    if (!valStr || !iso) {
-      return `⚠️ Row #${rowNum}: Enter a valid FD Maturity Date (DD/MM/YYYY) before moving on.`;
+    if (!valStr || !iso || !isStrictIsoDate(iso)) {
+      return `${loc}: Enter a valid FD Maturity Date (DD/MM/YYYY) before moving on.`;
     }
     if (iso <= todayIso) {
-      return `⚠️ Row #${rowNum}: FD Maturity Date must be after today (${todayDmy}) — only running FDs are accepted.`;
+      return `${loc}: FD Maturity Date must be after today (${todayDmy}) — only running FDs are accepted.`;
     }
     const startIso = item && item.startDate ? item.startDate : "";
     if (startIso && new Date(iso) <= new Date(startIso)) {
-      return `⚠️ Row #${rowNum}: Maturity Date must be strictly after Start Date before moving on.`;
+      return `${loc}: Maturity Date must be strictly after Start Date before moving on.`;
     }
   } else if (fieldKey && fieldKey.startsWith("holder_")) {
     const hIdx = parseInt(fieldKey.split("_")[1], 10);
@@ -6217,18 +7062,18 @@ function validateManualFieldValue(idx, fieldKey, rawVal, item = state.portfolio[
       if (hIdx > 0 && valStr !== "") {
         for (let p = 0; p < hIdx; p++) {
           if (!isValidHolderName(holders[p])) {
-            return `⚠️ Row #${rowNum}: Enter a valid Holder ${p + 1} Name (min 2 letters; letters and spaces only) before Holder ${hIdx + 1} Name.`;
+            return `⚠️ Row #${rowNum}, Column "${getManualColumnLabel(`holder_${p}`)}": Enter a valid Holder ${p + 1} Name (min 2 letters; letters and spaces only) before Holder ${hIdx + 1} Name.`;
           }
         }
       }
       const nameErr = getHolderNameValidationError(hIdx, rawVal);
       if (nameErr && (hIdx === 0 || rawVal !== "")) {
-        return `⚠️ Row #${rowNum}: ${nameErr}`;
+        return `${loc}: ${nameErr}`;
       }
     }
   } else if (fieldKey === "payoutFrequency") {
     if (!normalizePayoutFrequency(valStr)) {
-      return `⚠️ Row #${rowNum}: Select an Interest Payout Frequency before moving on.`;
+      return `${loc}: Select an Interest Payout Frequency before moving on.`;
     }
   }
   return "";
@@ -6263,9 +7108,10 @@ function getFirstManualRowError(idx) {
 
   const seq = evaluateSequentialHolders(holders, getManualHolderColCount());
   if (seq.seqError) {
+    const fk = `holder_${Math.max(0, seq.firstBlankIdx)}`;
     return {
-      fieldKey: `holder_${Math.max(0, seq.firstBlankIdx)}`,
-      message: `⚠️ Row #${idx + 1}: ${seq.seqError}`
+      fieldKey: fk,
+      message: `⚠️ Row #${idx + 1}, Column "${getManualColumnLabel(fk)}": ${seq.seqError}`
     };
   }
   return null;
@@ -6355,7 +7201,8 @@ window.handleRowHolderInput = function(idx, holderIdx, el) {
       if (!isValidHolderName(item.holders[p])) {
         el.value = "";
         item.holders[holderIdx] = "";
-        showManualTabError(`⚠️ Row #${idx + 1}: Enter a valid Holder ${p + 1} Name (min 2 letters; letters and spaces only) before Holder ${holderIdx + 1} Name.`, el);
+        syncManualRowFieldBorders(idx);
+        showManualTabError(`⚠️ Row #${idx + 1}, Column "${getManualColumnLabel(`holder_${p}`)}": Enter a valid Holder ${p + 1} Name (min 2 letters; letters and spaces only) before Holder ${holderIdx + 1} Name.`, el);
         return;
       }
     }
@@ -6364,13 +7211,12 @@ window.handleRowHolderInput = function(idx, holderIdx, el) {
   item.holders[holderIdx] = val;
   if (holderIdx === 0) item.depositFirstName = formatHolderNameSentenceCase(val, true);
 
-  const errMsg = getHolderNameValidationError(holderIdx, val);
-  if (errMsg && (val.length > 0 || holderIdx === 0)) {
-    if (val.length > 0) {
-      showManualTabError(`⚠️ Row #${idx + 1}: ${errMsg}`, el);
-    } else {
-      clearManualTabError(el);
-    }
+  const trimmed = val.trim();
+  const hasBadChars = trimmed.length > 0 && !/^[A-Za-z ]+$/.test(trimmed);
+  const spaceOnly = val.length > 0 && trimmed.length === 0;
+  if (hasBadChars || spaceOnly) {
+    const errMsg = getHolderNameValidationError(holderIdx, val);
+    showManualTabError(`⚠️ Row #${idx + 1}, Column "${getManualColumnLabel(`holder_${holderIdx}`)}": ${errMsg}`, el);
   } else {
     clearManualTabError(el);
   }
@@ -6405,6 +7251,7 @@ window.handleRowHolderInput = function(idx, holderIdx, el) {
     }
   }
 
+  syncManualRowFieldBorders(idx);
   updateStrategyHints();
   updatePortfolioStats();
   validateAllRequired();
@@ -6417,6 +7264,15 @@ window.handleRowHolderBlur = function(idx, holderIdx, el) {
   if (el.value !== cleaned) el.value = cleaned;
   item.holders[holderIdx] = cleaned;
   if (holderIdx === 0) item.depositFirstName = cleaned;
+  const errMsg = getHolderNameValidationError(holderIdx, cleaned);
+  if (errMsg && (cleaned.length > 0 || holderIdx === 0)) {
+    el.classList.add("input-tab-invalid");
+  } else {
+    el.classList.remove("input-tab-invalid");
+  }
+  syncManualRowFieldBorders(idx);
+  updatePortfolioStats();
+  validateAllRequired();
 };
 
 window.handleAddRowHolder = function(idx) {
@@ -6589,7 +7445,8 @@ function renderManualTable() {
             data-value="${escapeHtml(item.companyName || "")}"
             aria-haspopup="listbox"
             aria-expanded="false"
-            onclick="openRowBankMenu(${index}, this)"
+            onfocus="handleRowBankFocus(${index}, this)"
+            onclick="openRowBankMenu(${index}, this, '', true)"
             onkeydown="handleRowBankTriggerKeydown(event, ${index}, this)">
             <span class="row-bank-trigger-text">${escapeHtml(bankDisplayText)}</span>
             <span aria-hidden="true">▾</span>
@@ -6687,8 +7544,16 @@ function renderManualTable() {
       <td style="text-align: center;"><button type="button" class="btn-del-row" onclick="deleteRow(${index})" title="Delete Row">&times;</button></td>
     `;
     tbody.appendChild(tr);
+    const errTr = document.createElement("tr");
+    errTr.className = "manual-row-error-tr";
+    errTr.setAttribute("data-error-for-row", String(index));
+    errTr.style.display = "none";
+    errTr.innerHTML = `<td colspan="${totalCols}" class="manual-row-error-td"><div class="manual-row-error-inline" role="alert"></div></td>`;
+    tbody.appendChild(errTr);
+    syncManualRowFieldBorders(index);
   });
 
+  syncManualRowInlineErrors();
   validateAllRequired();
 }
 
@@ -6744,6 +7609,7 @@ window.handleNativeDatePick = function(idx, field, pickerEl) {
   const td = pickerEl.closest("td");
   const slot = td ? td.querySelector(".date-err-slot") : null;
   if (slot) slot.innerHTML = errHtml;
+  syncManualRowFieldBorders(idx);
   updatePortfolioStats();
   validateAllRequired();
   if (field === "startDate" && iso && !hasErr) {
@@ -6809,6 +7675,7 @@ window.handleMaskedDateInput = function(idx, field, el, ev) {
       el.classList.remove("input-date-error");
       const slot = td ? td.querySelector(".date-err-slot") : null;
       if (slot) slot.innerHTML = "";
+      syncManualRowFieldBorders(idx);
       updatePortfolioStats();
       validateAllRequired();
       const matInput = tr ? tr.querySelector('input[data-field="maturityDate"]') : null;
@@ -6831,12 +7698,14 @@ window.handleMaskedDateInput = function(idx, field, el, ev) {
         el.classList.remove("input-date-error");
         const slot = td ? td.querySelector(".date-err-slot") : null;
         if (slot) slot.innerHTML = "";
+        syncManualRowFieldBorders(idx);
         updatePortfolioStats();
         validateAllRequired();
         window.scrollAndFocusHolderAccount(tr);
         return;
       }
     }
+    syncManualRowFieldBorders(idx);
     updatePortfolioStats();
     validateAllRequired();
   } else if (formatted.length === 8) {
@@ -6845,11 +7714,13 @@ window.handleMaskedDateInput = function(idx, field, el, ev) {
     item[field] = iso;
     syncPairedDatePicker(el, iso);
     if (field === "startDate") syncRowMaturityPickerMin(tr, iso);
+    syncManualRowFieldBorders(idx);
     validateAllRequired();
   } else {
     item[field] = "";
     syncPairedDatePicker(el, "");
     if (field === "startDate") syncRowMaturityPickerMin(tr, "");
+    syncManualRowFieldBorders(idx);
     validateAllRequired();
   }
 };
@@ -6912,6 +7783,7 @@ window.handleMaskedDateBlur = function(idx, field, el) {
   el.classList.toggle("input-date-error", hasErr);
   const slot = td ? td.querySelector(".date-err-slot") : null;
   if (slot) slot.innerHTML = errHtml;
+  syncManualRowFieldBorders(idx);
   updatePortfolioStats();
   validateAllRequired();
 };
@@ -6929,6 +7801,7 @@ window.handleRowAmountInput = function(idx, el) {
   const td = el.closest("td");
   const sub = td ? td.querySelector(".indian-currency-subtext") : null;
   if (sub) sub.textContent = num ? `₹ ${formatIndianLakhs(num)}` : "";
+  syncManualRowFieldBorders(idx);
   updatePortfolioStats();
   validateAllRequired();
 };
@@ -6940,6 +7813,7 @@ window.handleRowAmountBlur = function(idx, el) {
   const td = el.closest("td");
   const sub = td ? td.querySelector(".indian-currency-subtext") : null;
   if (sub) sub.textContent = state.portfolio[idx] && state.portfolio[idx].amount ? `₹ ${formatIndianLakhs(state.portfolio[idx].amount)}` : "";
+  syncManualRowFieldBorders(idx);
 };
 
 window.updateRowField = function(idx, field, val) {
@@ -6954,6 +7828,7 @@ window.updateRowField = function(idx, field, val) {
       if (val <= todayIso) showMaturedPopup = true;
     }
     if (field === "startDate" || field === "maturityDate") renderManualTable();
+    else syncManualRowFieldBorders(idx);
     updatePortfolioStats();
     validateAllRequired();
     if (showMaturedPopup) {
@@ -7027,6 +7902,9 @@ function validateAllRequired(skipAutoSync = false) {
   if (!execBtn) return false;
 
   const todayIso = getTodayLocalIso();
+  const processable = getProcessablePortfolio();
+  let excludedWarnings = [];
+
   if (step1Valid) {
     if (state.bankSelectionMode === "selected") {
       if (state.bankFilterMode === "exclude") {
@@ -7040,65 +7918,35 @@ function validateAllRequired(skipAutoSync = false) {
     if (!state.inputMode) {
       errors.push("Choose 'Upload Excel File' or 'Enter Directly In-App' in Section 2.");
     } else if (state.inputMode === "upload") {
-      if (!state.portfolio || state.portfolio.length === 0) {
-        errors.push("Upload your filled Excel file (.xlsx / .csv), or switch to Enter Directly In-App in Section 2.");
-      } else {
-        state.portfolio.forEach((item, idx) => {
-          const rowNum = idx + 1;
-          if (item.startDate && item.startDate > todayIso) {
-            errors.push(`Row #${rowNum}: Start Date must be equal to or less than today (${formatIsoToDdmmyyyy(todayIso)}).`);
-          }
-          if (item.maturityDate && item.maturityDate <= todayIso) {
-            errors.push(`Row #${rowNum}: FD is already matured (${formatIsoToDdmmyyyy(item.maturityDate)}). Only for running FDs this program can be used.`);
-          }
-          if (item.startDate && item.maturityDate && new Date(item.maturityDate) <= new Date(item.startDate)) {
-            errors.push(`Row #${rowNum}: Maturity Date must be after Start Date.`);
-          }
-        });
+      renderUploadRowErrorBanner(state.uploadRowErrors, processable.length);
+      if (state.uploadRowErrors && state.uploadRowErrors.length > 0) {
+        excludedWarnings = [...state.uploadRowErrors];
+      }
+      if (!state.portfolio || state.portfolio.length === 0 || processable.length === 0) {
+        if (excludedWarnings.length > 0) {
+          excludedWarnings.forEach(msg => errors.push(msg));
+        } else if (state.portfolio && state.portfolio.length > 0) {
+          state.portfolio.forEach((item, idx) => {
+            getRecordValidationIssues(item, idx, { todayIso, isManual: false, useItemRowNumber: true })
+              .forEach(iss => errors.push(iss.message));
+          });
+        } else {
+          errors.push("Upload your filled Excel file (.xlsx / .csv), or switch to Enter Directly In-App in Section 2.");
+        }
       }
     } else {
+      const manualSummaries = getManualRowErrorSummaries();
+      renderManualNavErrorBanner(manualSummaries);
       if (!state.portfolio || state.portfolio.length === 0) {
         errors.push("Add at least one Fixed Deposit row in Section 2 (click '➕ Add New Row').");
-      } else {
-        const holderMax = getManualHolderColCount();
-        state.portfolio.forEach((item, idx) => {
-          const rowNum = idx + 1;
-          const missing = [];
-          if (!item.companyName || item.companyName.trim() === "") missing.push("Bank Name");
-          if (!item.amount || parseFloat(item.amount) <= 0) missing.push("Amount (₹)");
-          if (item.interestRate === undefined || item.interestRate === null || item.interestRate === "" || parseFloat(item.interestRate) <= 0) missing.push("Int %");
-          if (!normalizePayoutFrequency(item.existingInterestFrequency)) missing.push("Interest Frequency");
-          if (!item.startDate) missing.push("Start Date (DD/MM/YYYY)");
-          if (!item.maturityDate) missing.push("Maturity Date (DD/MM/YYYY)");
-
-          const rowHolders = Array.isArray(item.holders)
-            ? item.holders
-            : (item.depositFirstName ? [String(item.depositFirstName).trim()] : []);
-          const seqCheck = evaluateSequentialHolders(rowHolders, holderMax);
-          if (!rowHolders[0] || !String(rowHolders[0]).trim()) {
-            missing.push("Holder 1 Name");
-          }
-          if (!normalizePayoutFrequency(item.payoutFrequency)) {
-            missing.push("Interest Payout Frequency");
-          }
-
-          if (missing.length > 0) errors.push(`Row #${rowNum}: Missing ${missing.join(", ")}`);
-          if (seqCheck.seqError) errors.push(`Row #${rowNum}: ${seqCheck.seqError}`);
-
-          if (item.startDate && item.startDate > todayIso) {
-            errors.push(`Row #${rowNum}: Start Date must be equal to or less than today (${formatIsoToDdmmyyyy(todayIso)}).`);
-          }
-
-          if (item.maturityDate && item.maturityDate <= todayIso) {
-            errors.push(`Row #${rowNum}: FD is already matured (${formatIsoToDdmmyyyy(item.maturityDate)}). Only for running FDs this program can be used.`);
-          }
-
-          if (item.startDate && item.maturityDate && new Date(item.maturityDate) <= new Date(item.startDate)) {
-            errors.push(`Row #${rowNum}: Maturity Date must be after Start Date.`);
-          }
-        });
+      } else if (processable.length === 0) {
+        errors.push("Complete all required fields in at least one FD row above (missing/invalid details are shown directly below each row).");
+      } else if (manualSummaries.length > 0) {
+        excludedWarnings = manualSummaries;
       }
     }
+  } else {
+    renderManualNavErrorBanner([]);
   }
 
   const isValid = errors.length === 0;
@@ -7109,11 +7957,25 @@ function validateAllRequired(skipAutoSync = false) {
 
   if (statusBox) {
     if (isValid) {
+      const readyText = excludedWarnings.length > 0
+        ? (state.inputMode === "manual"
+          ? `Ready — Processing ${processable.length} complete valid FD${processable.length === 1 ? "" : "s"} (incomplete row(s) flagged below each row are excluded).`
+          : `Ready — Processing ${processable.length} complete valid FD${processable.length === 1 ? "" : "s"} (${excludedWarnings.length} invalid/incomplete row warning(s) excluded below).`)
+        : t("readyBanner");
+      const warnHtml = (excludedWarnings.length > 0 && state.inputMode === "upload")
+        ? `
+          <div class="val-banner-warn">
+            <div style="font-weight: 800; margin-bottom: 4px;">⚠️ Excluded incomplete/invalid row(s) — NOT included in processing:</div>
+            <ul>${excludedWarnings.map(w => `<li>${escapeHtml(w)}</li>`).join("")}</ul>
+          </div>
+        `
+        : "";
       statusBox.innerHTML = `
         <div class="val-banner-ok" style="background: #ECFDF5; border: 1.5px solid #10B981; border-radius: 14px; padding: 10px 18px; color: #065F46; font-size: 13.5px; font-weight: 700; display: flex; align-items: center; gap: 8px;">
           <span>✅</span>
-          <span>${escapeHtml(t("readyBanner"))}</span>
+          <span>${escapeHtml(readyText)}</span>
         </div>
+        ${warnHtml}
       `;
     } else {
       statusBox.innerHTML = `
@@ -7145,18 +8007,23 @@ function updatePortfolioStats() {
   let activeDeposits = 0;
   let totalAmt = 0;
   let maturedItems = 0;
-  const execDate = new Date(state.executionDate);
+  const todayIso = getTodayLocalIso();
+  const execDate = new Date(todayIso);
+  const processable = getProcessablePortfolio();
 
-  state.portfolio.forEach(item => {
+  processable.forEach(item => {
     const isDeposit = item.type && item.type.toUpperCase() === "DEPOSIT";
     if (isDeposit) {
       activeDeposits++;
       totalAmt += item.amount || 0;
-      if (item.maturityDate) {
-        const mat = new Date(item.maturityDate);
-        if (mat <= execDate || (item.maturityStatus && item.maturityStatus.toLowerCase().includes("matured"))) {
-          maturedItems++;
-        }
+    }
+  });
+
+  (state.portfolio || []).forEach(item => {
+    if (item && item.maturityDate) {
+      const mat = new Date(item.maturityDate);
+      if ((!Number.isNaN(mat.getTime()) && mat <= execDate) || (item.maturityStatus && item.maturityStatus.toLowerCase().includes("matured"))) {
+        maturedItems++;
       }
     }
   });
@@ -7750,7 +8617,7 @@ function buildPortfolioPrematureQueries() {
   const execDate = new Date(state.executionDate);
   const seen = new Map();
 
-  (state.portfolio || []).forEach(item => {
+  getProcessablePortfolio().forEach(item => {
     const isDeposit = item && item.type && item.type.toUpperCase() === "DEPOSIT";
     if (!isDeposit || !item.amount || item.amount <= 0 || !item.companyName || !item.startDate || !item.maturityDate) return;
     const startDate = new Date(item.startDate);
@@ -7969,8 +8836,8 @@ function runOptimization() {
   const maturedQueue = [];
   const activeEvalQueue = [];
 
-  // Pass 1: Classify fixed deposits (non-deposits, SCSS, locked/missing dates, <=15d, matured) and collect active break candidates
-  state.portfolio.forEach((item, index) => {
+  // Pass 1: Classify only complete & valid deposits (incomplete/invalid rows are strictly excluded)
+  getProcessablePortfolio().forEach((item, index) => {
     const isDeposit = item.type && item.type.toUpperCase() === "DEPOSIT";
     if (!isDeposit || !item.amount || item.amount <= 0) {
       sec4Retain.push({ ...item, reason: "Non-deposit holding (Account/Bond/Demat/Locker)" });
@@ -8936,8 +9803,8 @@ function renderChecklistReport() {
     `;
   };
 
-  // Account holding & actual names summary (detected dynamically from valid holder names entered per FD)
-  const actualAccountNames = getPortfolioActualHoldersSummary();
+  // Account holding & actual names summary (detected dynamically from complete valid holder entries only)
+  const actualAccountNames = getPortfolioActualHoldersSummary(true);
   const isJointAccount = actualAccountNames.length > 1;
   const processedHoldersCount = Math.max(1, actualAccountNames.length || 1);
   const accountSummaryText = isJointAccount
@@ -9002,7 +9869,7 @@ function renderChecklistReport() {
     if (entry && entry.rowNumber) evalInfoByRow.set(entry.rowNumber, { kind: "active", entry });
   });
 
-  const inputRowsHtml = (state.portfolio || []).map((item, idx) => {
+  const inputRowsHtml = getProcessablePortfolio().map((item, idx) => {
     const rowHolders = resolveEffectiveHolders(item);
     const holderDisplay = rowHolders.hasExplicitNames
       ? rowHolders.actualNames.join(", ")
