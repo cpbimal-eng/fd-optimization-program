@@ -2,10 +2,10 @@ name: Daily RBI Top-30 Bank Rate & Performance Recalibration
 
 on:
   schedule:
-    # Primary: 01:47 AM IST daily (20:17 UTC) — ultra-quiet off-peak GitHub Actions window
-    - cron: '17 20 * * *'
-    # Catch-up 1: 07:53 AM IST daily (02:23 UTC) — runs only unverified banks (exits in 2s if 30/30 already synced)
-    - cron: '23 2 * * *'
+    # Primary: 06:07 AM IST daily (00:37 UTC) — ideal quiet morning window (post-all bank EOD maintenance, well before 9 AM IST peak, off GitHub :00/:30 spikes)
+    - cron: '37 0 * * *'
+    # Catch-up 1: 08:19 AM IST daily (02:49 UTC) — morning catch-up for any unverified banks (exits in ~2s if 30/30 already synced)
+    - cron: '49 2 * * *'
     # Catch-up 2: 11:11 AM IST daily (05:41 UTC) — mid-day catch-up safety window
     - cron: '41 5 * * *'
     # Catch-up 3: 03:43 PM IST daily (10:13 UTC) — afternoon safety window if GitHub cron lagged
@@ -65,7 +65,7 @@ jobs:
           NOTIFY_EMAIL: ${{ secrets.NOTIFY_EMAIL || 'cpbimal@gmail.com' }}
           NODE_PATH: /tmp/pw/node_modules
           PLAYWRIGHT_BROWSERS_PATH: /tmp/pw-browsers
-          CATCHUP_ONLY: ${{ (github.event.schedule == '23 2 * * *' || github.event.schedule == '41 5 * * *' || github.event.schedule == '13 10 * * *') && 'true' || 'false' }}
+          CATCHUP_ONLY: ${{ (github.event.schedule == '49 2 * * *' || github.event.schedule == '41 5 * * *' || github.event.schedule == '13 10 * * *') && 'true' || 'false' }}
         run: node daily_bank_sync.js
 
       - name: ✅ Enforce 100% (30/30) Top-10-per-Category Verification Gate
