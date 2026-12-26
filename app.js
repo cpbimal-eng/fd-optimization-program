@@ -2858,7 +2858,7 @@ function getPrematurePenaltyRate(companyName, amount, elapsedDays, originalTenur
 
 function stripJointSuffix(bankName) {
   let clean = String(bankName || "").trim();
-  clean = clean.replace(/\s*\(Joint\)\s*$/i, "");
+  clean = clean.replace(/\s*\(Joint(?::[^)]*)?\)\s*$/i, "");
   const locSuffix = typeof t === "function" ? String(t("jointSuffix") || "") : "";
   if (locSuffix && clean.endsWith(locSuffix)) {
     clean = clean.slice(0, -locSuffix.length);
@@ -7849,6 +7849,7 @@ function runOptimization() {
       allocations: splitPlan.allocations,
       uninsuredAmount: splitPlan.uninsuredAmount,
       tenure: splitPlan.tenure,
+      tenureDays: targetDays,
       newRate: `${(targetRate * 100).toFixed(2)}%`,
       isBlendedRate: getUniqueRatesFlag(splitPlan.allocations),
       effectiveRateLabel: `${(effectiveTargetRate * 100).toFixed(2)}%`,
@@ -8867,17 +8868,26 @@ function renderThreeStrategyComparisonSection(res) {
     ...(res.sec1Matured || []).map(x => Number(x.tenureDays) || 365),
     ...(isRetainedSimulation ? retainedDeposits.map(x => Number(x.remainingDays) || 365) : [])
   ].filter(d => d > 0);
-  const avgTenureDays = tenures.length > 0 ? Math.max(90, Math.round(tenures.reduce((a, b) => a + b, 0) / tenures.length)) : 365;
+  const minStratDays = state.fdType === "NRI FD" ? 365 : 90;
+  const avgTenureDays = tenures.length > 0 ? Math.max(minStratDays, Math.round(tenures.reduce((a, b) => a + b, 0) / tenures.length)) : 365;
   const firstSrc = (res.sec2BreakMove && res.sec2BreakMove[0]) || (res.sec1Matured && res.sec1Matured[0]) || (isRetainedSimulation ? retainedDeposits[0] : {}) || {};
   const payoutFreq = normalizePayoutFrequency(firstSrc.payoutFrequency) || "End of the tenure";
   const holderCount = Math.max(1, getPortfolioActualHoldersSummary().length || 1);
 
-  // Aggregate existing retained deposits per bank only when reallocating separate actionable funds
+  // Aggregate existing retained & held deposits (including SCSS/verify-first) per canonical bank
   const existingByBank = {};
   if (!isRetainedSimulation) {
-    retainedDeposits.forEach(r => {
-      if (r.companyName) {
-        const k = stripJointSuffix(r.companyName).toLowerCase();
+    const heldDeposits = [
+      ...retainedDeposits,
+      ...((res.sec3Verify || []).filter(r => r && r.amount > 0))
+    ];
+    heldDeposits.forEach(r => {
+      const rawName = r.companyName || r.bank || "";
+      if (rawName) {
+        const stripped = stripJointSuffix(rawName);
+        const rec = findRbiBankRecord(stripped);
+        const canonName = (rec && rec.name) ? rec.name : (BANK_NAME_ALIASES[stripped.toLowerCase()] || stripped);
+        const k = String(canonName).toLowerCase();
         existingByBank[k] = (existingByBank[k] || 0) + Number(r.amount);
       }
     });
@@ -8895,7 +8905,8 @@ function renderThreeStrategyComparisonSection(res) {
     getRateForBankFn: (bankObj, fdType, tDays) => {
       if (typeof TenureSlabUtils !== "undefined" && Array.isArray(bankObj.tenure_slabs) && bankObj.tenure_slabs.length > 0) {
         const picked = TenureSlabUtils.selectApplicableSlabForTenure(bankObj.tenure_slabs, tDays, fdType, bankObj);
-        if (picked && typeof picked.rate === "number" && picked.rate > 0) return picked.rate;
+        const slabRate = picked && (typeof picked.cardRate === "number" ? picked.cardRate : picked.rate);
+        if (typeof slabRate === "number" && slabRate > 0) return slabRate;
       }
       return getCategoryRateForBank(bankObj, fdType);
     },
@@ -9240,6 +9251,9 @@ const AUTH_USERS_KEY = "fd_opt_users_v1";
 const AUTH_PREFS_KEY = "fd_opt_user_prefs_v1";
 const AUTH_SESSION_KEY = "fd_opt_session_v1";
 const DEFAULT_ADMIN_USERNAME = "admin";
+// Temporary toggle to disconnect the login screen without deleting any auth code.
+// Set LOGIN_SCREEN_ENABLED = true when ready to reconnect the login gate.
+const LOGIN_SCREEN_ENABLED = false;
 
 let currentAuthUser = null;
 let pendingPwdUser = null;
@@ -9760,7 +9774,16 @@ function completeUserLogin(user, showAdminOnLogin = false, sessionId = "") {
   }
 }
 
+function bypassLoginGateUi() {
+  setModalVisible("authLoginModal", false);
+  updateAuthHeaderUi();
+}
+
 function showLoginGate() {
+  if (!LOGIN_SCREEN_ENABLED) {
+    bypassLoginGateUi();
+    return;
+  }
   pendingPwdUser = null;
   const fWrap = document.getElementById("authLoginFormWrap");
   const pWrap = document.getElementById("authSetPasswordWrap");
@@ -10215,6 +10238,10 @@ function initAuthSystem() {
           }
           return;
         }
+        if (!LOGIN_SCREEN_ENABLED || (data && data.loginDisabled)) {
+          bypassLoginGateUi();
+          return;
+        }
         restoreLocalOrShowLogin();
       })
       .catch(() => restoreLocalOrShowLogin());
@@ -10225,6 +10252,10 @@ function initAuthSystem() {
 }
 
 function restoreLocalOrShowLogin() {
+  if (!LOGIN_SCREEN_ENABLED) {
+    bypassLoginGateUi();
+    return;
+  }
   // Restore existing local session or show login gate (GitHub Pages / offline mode)
   try {
     const rawSess = localStorage.getItem(AUTH_SESSION_KEY);

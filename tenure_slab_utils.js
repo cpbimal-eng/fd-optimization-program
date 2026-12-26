@@ -692,6 +692,9 @@
     let pickedRate = gen;
     if (fdType === "senior citizen FD") {
       pickedRate = sen;
+    } else if (fdType === "NRO FD" && bankObj && typeof bankObj.nro_rate === "number" && typeof bankObj.general_rate === "number" && bankObj.general_rate > 0) {
+      const ratio = bankObj.nro_rate / bankObj.general_rate;
+      pickedRate = Number(Math.min(0.12, Math.max(0.025, gen * ratio)).toFixed(4));
     } else if (fdType === "NRI FD" && bankObj && typeof bankObj.nri_rate === "number" && typeof bankObj.general_rate === "number" && bankObj.general_rate > 0) {
       const ratio = bankObj.nri_rate / bankObj.general_rate;
       pickedRate = Number(Math.min(0.12, Math.max(0.025, gen * ratio)).toFixed(4));

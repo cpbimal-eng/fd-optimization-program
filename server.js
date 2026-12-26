@@ -24,6 +24,9 @@ function resolveSessionSecret() {
   return EPHEMERAL_FALLBACK_SECRET;
 }
 const AUTH_SECRET = resolveSessionSecret();
+// Temporary toggle to disconnect the login screen without deleting any auth code.
+// Set LOGIN_SCREEN_ENABLED = true when ready to reconnect the login gate.
+const LOGIN_SCREEN_ENABLED = false;
 const SESSION_COOKIE_NAME = 'fd_auth_session';
 const ENTRY_COOKIE_NAME = 'fd_entry_ok';
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
@@ -792,6 +795,9 @@ app.get('/api/health', (req, res) => {
 });
 
 app.get('/login', (req, res) => {
+  if (!LOGIN_SCREEN_ENABLED) {
+    return res.redirect('/');
+  }
   const auth = getAuthConfig();
   clearSessionCookies(req, res);
   const errorMap = {
@@ -1000,6 +1006,21 @@ app.get('/logout', (req, res) => {
 async function requireAuth(req, res, next) {
   try {
     const auth = getAuthConfig();
+    if (!LOGIN_SCREEN_ENABLED) {
+      const cookies = parseCookies(req.headers.cookie);
+      const session = verifySessionToken(cookies[SESSION_COOKIE_NAME], auth.configDigest);
+      if (session) {
+        req.authUser = session.u;
+        req.authRole = session.r === 'admin' ? 'admin' : 'user';
+        req.authSessionId = session.sid || '';
+      } else {
+        req.authUser = null;
+        req.authRole = null;
+        req.authSessionId = '';
+      }
+      req.loginScreenBypassed = true;
+      return next();
+    }
     if (!auth.isConfigured) {
       if (req.path.startsWith('/api/')) {
         return res.status(503).json({ error: 'Server authentication not configured.' });
@@ -1057,7 +1078,16 @@ app.use(requireAuth);
 
 app.get('/api/me', async (req, res) => {
   const username = String(req.authUser || '').trim().toLowerCase();
-  if (!username) return res.status(401).json({ authenticated: false });
+  if (!username) {
+    if (!LOGIN_SCREEN_ENABLED || req.loginScreenBypassed) {
+      return res.json({
+        authenticated: false,
+        loginDisabled: true,
+        storageMode: getStorageMode()
+      });
+    }
+    return res.status(401).json({ authenticated: false });
+  }
   const serverUsers = await loadServerUsersAsync();
   const dbUser = serverUsers.find(u => u && String(u.username || '').toLowerCase() === username);
   const role = (req.authRole === 'admin' && dbUser && dbUser.role === 'admin') ? 'admin' : (req.authRole === 'admin' && username === DEFAULT_ADMIN_USERNAME ? 'admin' : 'user');
@@ -1166,6 +1196,7 @@ app.post('/api/users/reset-password', requireAdminUser, async (req, res) => {
 
 app.post('/api/users/change-password', async (req, res) => {
   const uname = String(req.authUser || '').trim().toLowerCase();
+  if (!uname) return res.status(401).json({ error: 'Authentication required.' });
   const currentPwd = req.body && typeof req.body.currentPassword === 'string' ? req.body.currentPassword.trim() : '';
   const rawPwd = req.body && typeof req.body.password === 'string' ? req.body.password.trim() : '';
   if (rawPwd.length < 6) {
@@ -1195,6 +1226,7 @@ app.post('/api/users/change-password', async (req, res) => {
 
 app.post('/api/users/prefs', async (req, res) => {
   const uname = String(req.authUser || '').trim().toLowerCase();
+  if (!uname) return res.status(401).json({ error: 'Authentication required.' });
   const body = req.body || {};
   const prefs = {
     bankSelectionMode: body.bankSelectionMode === 'selected' ? 'selected' : 'unlimited',

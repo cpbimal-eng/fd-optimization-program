@@ -5,6 +5,8 @@ services:
     runtime: node
     plan: free
     region: singapore # Closest low-latency region to India
+    # Temporarily disconnected — change to commit (or remove) to re-enable Render auto-deploys
+    autoDeployTrigger: off
     buildCommand: npm install
     startCommand: node server.js
     healthCheckPath: /api/health

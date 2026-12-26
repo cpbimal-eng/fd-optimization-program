@@ -41,7 +41,7 @@
       },
       scoreExponent: 2.2,
       minStrengthScore: 68,
-      minRatingScore: 70, // At least CRISIL A / equivalent
+      minRatingScore: 70, // At least CRISIL A+ / equivalent
       minCarPercent: 14.0,
       maxGnpaPercent: 5.0,
       requireRatingData: false,
@@ -152,30 +152,35 @@
     return { label: raw, available: true, score };
   }
 
-  function parsePenaltyPercent(bankObj) {
+  function parsePenaltyPercent(bankObj, fdType = "senior citizen FD") {
     const raw = String((bankObj && bankObj.penalty) || "").trim();
     if (!raw || /^(n\/a|na|not\s*available|unknown|—|-)$/i.test(raw)) {
       return { label: "Not Available", available: false, penaltyPct: null, score: 50 };
     }
     const lower = raw.toLowerCase();
+    const isSeniorFd = String(fdType || "").toLowerCase().includes("senior");
+    const seniorOnlyWaiver = /\bsr\.?\s*citizen|\bsenior\b/i.test(lower);
     if (/\b0(?:\.0+)?\s*%|\bnil\b|\bzero\b|\bno\s*penalty\b/.test(lower)) {
+      if (seniorOnlyWaiver && !isSeniorFd) {
+        return { label: `${raw} (standard 1.00% for non-senior)`, available: true, penaltyPct: 1.0, score: 60 };
+      }
       return { label: raw, available: true, penaltyPct: 0, score: 100 };
     }
-    const m = raw.match(/(\d+(?:\.\d+)?)\s*%/);
-    if (!m) return { label: raw, available: true, penaltyPct: null, score: 55 };
-    const pct = parseFloat(m[1]);
+    const pctMatches = [...raw.matchAll(/(\d+(?:\.\d+)?)\s*%/g)].map(m => parseFloat(m[1])).filter(Number.isFinite);
+    if (pctMatches.length === 0) return { label: raw, available: true, penaltyPct: null, score: 55 };
+    const pct = pctMatches.reduce((s, v) => s + v, 0) / pctMatches.length;
     const score = Math.max(0, Math.min(100, Math.round(100 - pct * 40)));
     return { label: raw, available: true, penaltyPct: pct, score };
   }
 
-  function evaluateBankData(bankObj) {
+  function evaluateBankData(bankObj, fdType = "senior citizen FD") {
     const name = String((bankObj && (bankObj.name || bankObj.bank)) || "").trim();
     const category = String((bankObj && bankObj.category) || "Commercial Bank");
     const catLower = category.toLowerCase();
     const isSfb = catLower.includes("small finance") || name.toLowerCase().includes("small finance");
     const isPublic = catLower.includes("public sector");
     const ratingInfo = parseRatingInfo(bankObj);
-    const penaltyInfo = parsePenaltyPercent(bankObj);
+    const penaltyInfo = parsePenaltyPercent(bankObj, fdType);
 
     const hasCar = typeof bankObj.car_percent === "number" && !Number.isNaN(bankObj.car_percent);
     const hasGnpa = typeof bankObj.gnpa_percent === "number" && !Number.isNaN(bankObj.gnpa_percent);
@@ -271,7 +276,17 @@
     return { interest: maturityValue - p, maturityValue };
   }
 
-  function getDicgcRemainingPrincipalAndCap(ev, dicgcCapacityPerBank, existingDepositAmt, cfg, totalInvestment) {
+  function getAccruedExposureFraction(payoutFreq, tenureDays) {
+    const f = String(payoutFreq || "End of the tenure").toLowerCase();
+    const days = Math.max(1, Number(tenureDays) || 365);
+    if (f.includes("monthly")) return Math.min(1, 31 / days);
+    if (f.includes("quarterly")) return Math.min(1, 92 / days);
+    if (f.includes("half")) return Math.min(1, 183 / days);
+    if (f.includes("annual") || f.includes("yearly")) return Math.min(1, 365 / days);
+    return 1;
+  }
+
+  function getDicgcRemainingPrincipalAndCap(ev, dicgcCapacityPerBank, existingDepositAmt, cfg, totalInvestment, safeInterestFactor = 1) {
     const existing = Math.max(0, Number(existingDepositAmt) || 0);
     const insuredCapTotal = ev.dicgcEligible ? dicgcCapacityPerBank : 0;
     const insuredRemaining = Math.max(0, insuredCapTotal - existing);
@@ -283,17 +298,24 @@
     const mult = cfg.capMultipliers[tierKey] || 1.0;
 
     let maxTotalExposure;
+    let availableCap;
     if (!cfg.allowUninsuredAboveDicgc) {
       maxTotalExposure = insuredCapTotal;
+      const factor = Number.isFinite(safeInterestFactor) && safeInterestFactor > 1 ? safeInterestFactor : 1;
+      const rawSafePrincipal = Math.max(0, (insuredRemaining - 0.5) / factor);
+      const safePrincipal = rawSafePrincipal >= 10000
+        ? Math.floor(rawSafePrincipal / 1000) * 1000
+        : Math.floor(rawSafePrincipal);
+      availableCap = Math.max(0, Math.min(ev.maxBooking, safePrincipal));
     } else {
       const multCap = insuredCapTotal > 0 ? insuredCapTotal * mult : Math.max(DICGC_LIMIT_PER_CAPACITY, totalInvestment * 0.2);
       const shareCap = totalInvestment > insuredCapTotal
         ? Math.max(insuredCapTotal, Math.round(totalInvestment * cfg.maxSingleBankShareWhenOverDicgc))
         : insuredCapTotal;
       maxTotalExposure = ev.isStrongTier ? Math.max(multCap, shareCap) : insuredCapTotal;
+      availableCap = Math.max(0, Math.min(ev.maxBooking, maxTotalExposure - existing));
     }
 
-    const availableCap = Math.max(0, Math.min(ev.maxBooking, maxTotalExposure - existing));
     return { insuredCapTotal, existing, insuredRemaining, maxTotalExposure, availableCap };
   }
 
@@ -306,20 +328,34 @@
     const payoutFreq = String(params.payoutFrequency || "End of the tenure");
     const holderCapacities = Math.max(1, Math.round(Number(params.holderCapacities) || 1));
     const dicgcCapacityPerBank = DICGC_LIMIT_PER_CAPACITY * holderCapacities;
-    const existingByBank = (params.existingDepositsByBank && typeof params.existingDepositsByBank === "object")
+    const rawExistingByBank = (params.existingDepositsByBank && typeof params.existingDepositsByBank === "object")
       ? params.existingDepositsByBank
       : {};
+    const existingByBank = {};
+    Object.entries(rawExistingByBank).forEach(([k, v]) => {
+      const normK = String(k || "").trim().toLowerCase();
+      if (normK) existingByBank[normK] = (existingByBank[normK] || 0) + (Number(v) || 0);
+    });
     const bankPool = Array.isArray(params.banks) ? params.banks : [];
     const getRateFn = typeof params.getRateForBankFn === "function" ? params.getRateForBankFn : null;
     const computeInterestFn = typeof params.computeInterestFn === "function" ? params.computeInterestFn : defaultComputeInterest;
     const ownershipInfoAvailable = params.ownershipInfoAvailable !== false;
+    const exposureFraction = getAccruedExposureFraction(payoutFreq, tenureDays);
+
+    const computeSafeInterestFactor = (rate) => {
+      if (cfg.allowUninsuredAboveDicgc || rate <= 0) return 1;
+      const sampleP = 100000;
+      const res = computeInterestFn(sampleP, rate, tenureDays, payoutFreq);
+      const totalFactor = res && Number.isFinite(res.maturityValue) ? (res.maturityValue / sampleP) : 1;
+      return 1 + Math.max(0, totalFactor - 1) * exposureFraction;
+    };
 
     const eligible = [];
     const excluded = [];
 
     for (const rawBank of bankPool) {
       if (!rawBank) continue;
-      const ev = evaluateBankData(rawBank);
+      const ev = evaluateBankData(rawBank, fdType);
       const rate = getRateFn
         ? Number(getRateFn(rawBank, fdType, tenureDays)) || 0
         : Number(fdType.toLowerCase().includes("senior") ? rawBank.senior_rate : rawBank.general_rate) || 0;
@@ -347,8 +383,8 @@
         continue;
       }
 
-      const existingAmt = Number(existingByBank[ev.name.toLowerCase()] || existingByBank[ev.name] || 0);
-      const capInfo = getDicgcRemainingPrincipalAndCap(ev, dicgcCapacityPerBank, existingAmt, cfg, totalInvestment);
+      const existingAmt = Number(existingByBank[ev.name.toLowerCase()] || 0);
+      const capInfo = getDicgcRemainingPrincipalAndCap(ev, dicgcCapacityPerBank, existingAmt, cfg, totalInvestment, computeSafeInterestFactor(rate));
       if (capInfo.availableCap < ev.minBooking) {
         excluded.push({
           bank: ev.name,
@@ -367,13 +403,15 @@
     if (eligible.length === 0 && bankPool.length > 0) {
       poolNotice.push("No banks met strict eligibility floors for this strategy; relaxed to highest-strength available banks with ₹5L DICGC cap disclosure.");
       for (const rawBank of bankPool) {
-        const ev = evaluateBankData(rawBank);
+        if (!rawBank) continue;
+        const ev = evaluateBankData(rawBank, fdType);
         const rate = getRateFn
           ? Number(getRateFn(rawBank, fdType, tenureDays)) || 0
           : Number(rawBank.senior_rate || rawBank.general_rate) || 0;
         if (rate <= 0) continue;
         const existingAmt = Number(existingByBank[ev.name.toLowerCase()] || 0);
-        const capInfo = getDicgcRemainingPrincipalAndCap(ev, dicgcCapacityPerBank, existingAmt, STRATEGY_CONFIGS.safe, totalInvestment);
+        const capInfo = getDicgcRemainingPrincipalAndCap(ev, dicgcCapacityPerBank, existingAmt, STRATEGY_CONFIGS.safe, totalInvestment, computeSafeInterestFactor(rate));
+        if (capInfo.availableCap < ev.minBooking) continue;
         eligible.push({ ev, rate, capInfo });
       }
     }
@@ -409,7 +447,10 @@
     // Determine target number of banks dynamically (avoid micro-splits for small amounts,
     // and ensure strong diversification + stay under ₹3 Cr retail FD threshold for large amounts!)
     const RETAIL_THRESHOLD = 30000000;
-    const minBanksForSafety = Math.min(eligible.length, totalInvestment > dicgcCapacityPerBank ? Math.ceil(totalInvestment / dicgcCapacityPerBank) : Math.min(3, eligible.length));
+    const avgSafeCapPerBank = (!cfg.allowUninsuredAboveDicgc && eligible.length > 0)
+      ? Math.max(100000, eligible.reduce((s, e) => s + e.capInfo.availableCap, 0) / eligible.length)
+      : dicgcCapacityPerBank;
+    const minBanksForSafety = Math.min(eligible.length, totalInvestment > avgSafeCapPerBank ? Math.ceil(totalInvestment / avgSafeCapPerBank) : Math.min(3, eligible.length));
     const minBanksForRetailLimit = totalInvestment > RETAIL_THRESHOLD ? Math.min(eligible.length, Math.ceil(totalInvestment / (RETAIL_THRESHOLD * 0.95))) : 1;
     const baseMax = key === "safe" ? 8 : (key === "balanced" ? 6 : 5);
     const maxActiveBanks = Math.min(eligible.length, Math.max(baseMax, minBanksForSafety, minBanksForRetailLimit));
@@ -553,8 +594,18 @@
       allocations.push({ item: it, amount: amt });
     }
     const sumRounded = allocations.reduce((s, a) => s + a.amount, 0);
-    const diff = totalInvestment - sumRounded;
-    if (diff !== 0 && allocations.length > 0) {
+    let diff = totalInvestment - sumRounded;
+    if (diff > 0 && allocations.length > 0) {
+      for (let i = 0; i < allocations.length && diff > 0; i++) {
+        const room = Math.floor((allocations[i].item.capInfo.availableCap || 0) - allocations[i].amount);
+        if (room > 0) {
+          const add = Math.min(diff, room);
+          allocations[i].amount += add;
+          diff -= add;
+        }
+      }
+      if (diff > 0) allocations[0].amount += diff;
+    } else if (diff < 0 && allocations.length > 0) {
       allocations[0].amount = Math.max(0, allocations[0].amount + diff);
     }
 
@@ -574,10 +625,11 @@
       const roundedMaturity = amount + roundedInterest;
       const sharePct = totalInvestment > 0 ? (amount / totalInvestment) * 100 : 0;
 
-      // DICGC covers eligible principal + accrued interest up to ₹5L per capacity per insured bank
-      const totalBankExposureWithInterest = capInfo.existing + amount + roundedInterest;
-      const insuredTotal = ev.dicgcEligible ? Math.min(capInfo.insuredCapTotal, amount + roundedInterest, Math.max(0, capInfo.insuredCapTotal - capInfo.existing)) : 0;
-      const uninsuredTotal = Math.max(0, (amount + roundedInterest) - insuredTotal);
+      // DICGC covers eligible principal + accrued interest at risk up to ₹5L per capacity per insured bank
+      const accruedInterestAtRisk = Math.round(roundedInterest * exposureFraction);
+      const totalBankExposureWithInterest = capInfo.existing + amount + accruedInterestAtRisk;
+      const insuredTotal = ev.dicgcEligible ? Math.min(capInfo.insuredCapTotal, amount + accruedInterestAtRisk, Math.max(0, capInfo.insuredCapTotal - capInfo.existing)) : 0;
+      const uninsuredTotal = Math.max(0, (amount + accruedInterestAtRisk) - insuredTotal);
       const insuredPrincipalOnly = ev.dicgcEligible ? Math.min(amount, Math.max(0, capInfo.insuredCapTotal - capInfo.existing)) : 0;
       const remainingCapAfter = ev.dicgcEligible ? Math.max(0, capInfo.insuredCapTotal - totalBankExposureWithInterest) : 0;
       const utilizationPct = capInfo.insuredCapTotal > 0 ? Math.min(100, (Math.min(capInfo.insuredCapTotal, totalBankExposureWithInterest) / capInfo.insuredCapTotal) * 100) : 0;
