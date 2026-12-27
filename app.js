@@ -5063,14 +5063,19 @@ function initEventListeners() {
       if (hasUncached && resEl) {
         resEl.style.display = "none";
       }
-      await Promise.all([
-        refreshLatestBankDataCatalog({ force: true }),
-        refreshLivePrematureRatesForPortfolio({ showProgress: true })
-      ]);
-      runOptimization();
-      if (resEl) {
-        resEl.style.display = "block";
-        resEl.scrollIntoView({ behavior: "smooth" });
+      try {
+        await Promise.all([
+          refreshLatestBankDataCatalog({ force: true }),
+          refreshLivePrematureRatesForPortfolio({ showProgress: true })
+        ]);
+        runOptimization();
+        if (resEl && state.analysisResults) {
+          resEl.style.display = "block";
+          resEl.scrollIntoView({ behavior: "smooth" });
+        }
+      } catch (err) {
+        console.error("FD optimization report error:", err);
+        alert("Unable to generate optimization report: " + (err && err.message ? err.message : err));
       }
     });
   }
@@ -9348,7 +9353,7 @@ function computePortfolioOptimizationPlan(riskModeOverride = state.riskMode) {
         { payoutFrequency: itemPayoutFreq, horizonDays: safeBookingDays, evalDays: remainingDays, riskMode: effectiveMode, excludeBankNamesSet: usedBanksAcrossFds }
       );
       (splitPlan.allocations || []).forEach(a => {
-        if (a && a.baseBank) usedBanksAcrossFds.add(getCanonicalBankKey(a.baseBank));
+        if (usedBanksAcrossFds && a && a.baseBank) usedBanksAcrossFds.add(getCanonicalBankKey(a.baseBank));
       });
       totalReallocatedPrincipal += item.amount;
       totalNetGain += netGain;
