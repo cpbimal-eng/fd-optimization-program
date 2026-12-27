@@ -4519,12 +4519,51 @@ function initEventListeners() {
     window.addEventListener("pageshow", syncDisclaimerAcceptState);
     syncDisclaimerAcceptState();
 
+    let mobileInitialProfileScrollDone = false;
+    const scheduleMobileInitialProfileScroll = () => {
+      if (mobileInitialProfileScrollDone) return;
+      const isMobile = (typeof window.matchMedia === "function" && window.matchMedia("(max-width: 767px)").matches) || window.innerWidth <= 767;
+      if (!isMobile) return;
+      mobileInitialProfileScrollDone = true;
+      const cancelEvents = ["wheel", "touchstart", "touchmove", "keydown"];
+      let cancelledByUser = false;
+      let timerId = null;
+      let expectedScrollTop = window.scrollY;
+      const cleanup = () => {
+        cancelEvents.forEach(ev => window.removeEventListener(ev, onUserInteract, true));
+        window.removeEventListener("scroll", onManualScroll, true);
+      };
+      const onUserInteract = () => {
+        cancelledByUser = true;
+        if (timerId) clearTimeout(timerId);
+        cleanup();
+      };
+      const onManualScroll = () => {
+        if (Math.abs(window.scrollY - expectedScrollTop) > 12) {
+          onUserInteract();
+        }
+      };
+      cancelEvents.forEach(ev => window.addEventListener(ev, onUserInteract, { capture: true, passive: true }));
+      window.addEventListener("scroll", onManualScroll, { capture: true, passive: true });
+      window.scrollTo({ top: 0, behavior: "auto" });
+      expectedScrollTop = window.scrollY;
+      timerId = setTimeout(() => {
+        cleanup();
+        if (cancelledByUser) return;
+        const step1 = document.getElementById("step1Section");
+        if (!step1) return;
+        const targetY = Math.max(0, Math.round(step1.getBoundingClientRect().top + window.scrollY - 8));
+        window.scrollTo({ top: targetY, behavior: "smooth" });
+      }, 1000);
+    };
+
     btnAcceptDisclaimer.addEventListener("click", () => {
       if (!chkAcknowledgeDisclaimer.checked) {
         alert("Please check the acknowledgement box before starting.");
         return;
       }
       if (disclaimerModal) disclaimerModal.style.display = "none";
+      scheduleMobileInitialProfileScroll();
     });
   }
 
