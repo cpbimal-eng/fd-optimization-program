@@ -2,15 +2,15 @@ name: Daily RBI Top-30 Bank Rate & Performance Recalibration
 
 on:
   schedule:
-    # Early Morning Primary: 01:47 AM IST daily (20:17 UTC) — ultra-quiet off-peak GitHub Actions window
-    - cron: '17 20 * * *'
-    # Morning Backup: 06:07 AM IST daily (00:37 UTC) — second quiet morning window if 1:47 AM cron lagged/skipped
+    # Primary: 05:00 AM IST daily (23:30 UTC) — quiet pre-dawn morning window
+    - cron: '30 23 * * *'
+    # Catch-up 1: 06:07 AM IST daily (00:37 UTC) — morning catch-up if 4:30 AM cron lagged/skipped (exits in ~2s if 44/44 synced)
     - cron: '37 0 * * *'
-    # Catch-up 1: 08:19 AM IST daily (02:49 UTC) — morning catch-up for any unverified banks (exits in ~2s if 44/44 already synced)
+    # Catch-up 2: 08:19 AM IST daily (02:49 UTC) — late-morning catch-up for any unverified banks
     - cron: '49 2 * * *'
-    # Catch-up 2: 11:11 AM IST daily (05:41 UTC) — mid-day catch-up safety window
+    # Catch-up 3: 11:11 AM IST daily (05:41 UTC) — mid-day catch-up safety window
     - cron: '41 5 * * *'
-    # Catch-up 3: 03:43 PM IST daily (10:13 UTC) — afternoon safety window if GitHub cron lagged
+    # Catch-up 4: 03:43 PM IST daily (10:13 UTC) — afternoon safety window if GitHub cron lagged
     - cron: '13 10 * * *'
   workflow_dispatch:
   push:
