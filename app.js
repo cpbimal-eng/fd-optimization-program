@@ -4528,6 +4528,7 @@ function initEventListeners() {
       const cancelEvents = ["wheel", "touchstart", "touchmove", "keydown"];
       let cancelledByUser = false;
       let timerId = null;
+      let animId = null;
       let expectedScrollTop = window.scrollY;
       const cleanup = () => {
         cancelEvents.forEach(ev => window.removeEventListener(ev, onUserInteract, true));
@@ -4536,6 +4537,7 @@ function initEventListeners() {
       const onUserInteract = () => {
         cancelledByUser = true;
         if (timerId) clearTimeout(timerId);
+        if (animId) cancelAnimationFrame(animId);
         cleanup();
       };
       const onManualScroll = () => {
@@ -4548,13 +4550,43 @@ function initEventListeners() {
       window.scrollTo({ top: 0, behavior: "auto" });
       expectedScrollTop = window.scrollY;
       timerId = setTimeout(() => {
-        cleanup();
-        if (cancelledByUser) return;
+        if (cancelledByUser) {
+          cleanup();
+          return;
+        }
         const step1 = document.getElementById("step1Section");
-        if (!step1) return;
-        const targetY = Math.max(0, Math.round(step1.getBoundingClientRect().top + window.scrollY - 8));
-        window.scrollTo({ top: targetY, behavior: "smooth" });
-      }, 1000);
+        if (!step1) {
+          cleanup();
+          return;
+        }
+        const startY = window.scrollY;
+        const targetY = Math.max(0, Math.round(step1.getBoundingClientRect().top + startY - 8));
+        const distance = targetY - startY;
+        if (Math.abs(distance) < 4) {
+          cleanup();
+          return;
+        }
+        const durationMs = 420;
+        const startTs = performance.now();
+        const stepScroll = (now) => {
+          if (cancelledByUser) {
+            cleanup();
+            return;
+          }
+          const t = Math.min(1, (now - startTs) / durationMs);
+          const eased = 1 - Math.pow(1 - t, 3);
+          const nextY = Math.round(startY + distance * eased);
+          expectedScrollTop = nextY;
+          window.scrollTo(0, nextY);
+          if (t < 1) {
+            animId = requestAnimationFrame(stepScroll);
+          } else {
+            animId = null;
+            cleanup();
+          }
+        };
+        animId = requestAnimationFrame(stepScroll);
+      }, 4000);
     };
 
     btnAcceptDisclaimer.addEventListener("click", () => {
