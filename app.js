@@ -2958,7 +2958,7 @@ function getTenureMatchedRateForBank(bankObj, fdType, horizonDays = 365) {
     if (typeof slabRate === "number" && slabRate > 0) {
       return {
         rate: slabRate,
-        slabLabel: cleanUiDashText((picked.slab && picked.slab.label) || picked.label || `${safeDays}d slab`),
+        slabLabel: cleanUiDashText(picked.slabLabel || (picked.slab && picked.slab.label) || picked.label || `${safeDays}d slab`),
         isSlabFallback: false
       };
     }
