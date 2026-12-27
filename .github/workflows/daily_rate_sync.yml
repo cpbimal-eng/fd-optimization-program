@@ -2,9 +2,11 @@ name: Daily RBI Top-30 Bank Rate & Performance Recalibration
 
 on:
   schedule:
-    # Primary: 06:07 AM IST daily (00:37 UTC) — ideal quiet morning window (post-all bank EOD maintenance, well before 9 AM IST peak, off GitHub :00/:30 spikes)
+    # Early Morning Primary: 01:47 AM IST daily (20:17 UTC) — ultra-quiet off-peak GitHub Actions window
+    - cron: '17 20 * * *'
+    # Morning Backup: 06:07 AM IST daily (00:37 UTC) — second quiet morning window if 1:47 AM cron lagged/skipped
     - cron: '37 0 * * *'
-    # Catch-up 1: 08:19 AM IST daily (02:49 UTC) — morning catch-up for any unverified banks (exits in ~2s if 30/30 already synced)
+    # Catch-up 1: 08:19 AM IST daily (02:49 UTC) — morning catch-up for any unverified banks (exits in ~2s if 44/44 already synced)
     - cron: '49 2 * * *'
     # Catch-up 2: 11:11 AM IST daily (05:41 UTC) — mid-day catch-up safety window
     - cron: '41 5 * * *'
@@ -52,7 +54,7 @@ jobs:
         run: |
           rm -rf /tmp/pw-cache .sync-cache last_sync_status.json
 
-      - name: 🔄 Verify RBI Bank Pool & Dynamically Select Top 30 (10 Public, 10 Private, 10 SFB)
+      - name: 🔄 Verify All RBI Pool Banks (44/44) & Dynamically Select Top 30
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           SMTP_HOST: ${{ secrets.SMTP_HOST }}
@@ -65,19 +67,28 @@ jobs:
           NOTIFY_EMAIL: ${{ secrets.NOTIFY_EMAIL || 'cpbimal@gmail.com' }}
           NODE_PATH: /tmp/pw/node_modules
           PLAYWRIGHT_BROWSERS_PATH: /tmp/pw-browsers
-          CATCHUP_ONLY: ${{ (github.event.schedule == '49 2 * * *' || github.event.schedule == '41 5 * * *' || github.event.schedule == '13 10 * * *') && 'true' || 'false' }}
-        run: node daily_bank_sync.js
-
-      - name: ✅ Enforce 100% (30/30) Top-10-per-Category Verification Gate
+          CATCHUP_ONLY: ${{ (github.event.schedule == '37 0 * * *' || github.event.schedule == '49 2 * * *' || github.event.schedule == '41 5 * * *' || github.event.schedule == '13 10 * * *') && 'true' || 'false' }}
         run: |
-          node -e "const s=require('./last_sync_status.json'); console.log('Selected:', s.selectedCount + '/30', 'Verified:', s.verifiedCount + '/30', 'Pool:', s.verifiedPoolCount + '/' + s.totalPoolBanks, 'Categories:', JSON.stringify(s.categoryCounts)); if(!s.all30Successful || s.selectedCount !== 30){ console.error('Failed banks:', JSON.stringify(s.failedBanks, null, 2)); process.exit(1); }"
+          set +e
+          node daily_bank_sync.js
+          rc=$?
+          ok=$(node -e "try{const s=require('./last_sync_status.json'); console.log(Boolean(s.allPoolSuccessful && s.verifiedPoolCount===s.totalPoolBanks));}catch{console.log('false');}")
+          if [ "$rc" -ne 0 ] || [ "$ok" != "true" ]; then
+            echo "Attempt 1 did not complete 100% pool verification (rc=$rc, ok=$ok); automatically retrying unverified banks..."
+            sleep 15
+            CATCHUP_ONLY=true node daily_bank_sync.js
+          fi
+
+      - name: ✅ Enforce 100% Full RBI Pool (44/44) & Top-30 Verification Gate
+        run: |
+          node -e "const s=require('./last_sync_status.json'); console.log('Pool Verified:', s.verifiedPoolCount + '/' + s.totalPoolBanks, 'Selected Top-30:', s.selectedCount + '/30', 'Top-30 Verified:', s.verifiedCount + '/30', 'Categories:', JSON.stringify(s.categoryCounts)); if(!s.allPoolSuccessful || s.verifiedPoolCount !== s.totalPoolBanks || !s.all30Successful || s.selectedCount !== 30){ console.error('Failed pool banks:', JSON.stringify(s.failedPoolBanks || s.failedBanks, null, 2)); process.exit(1); }"
 
       - name: 🚀 Commit Updated Bank Data & Rebuild GitHub Pages
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           if node -e "const s=require('./last_sync_status.json'); process.exit(s.catchupSkipped ? 0 : 1);" && git diff --quiet -- banks_data.js banks_pool.json; then
-            echo "Catch-up check skipped (all 30 Top-30 banks already verified today); nothing to commit."
+            echo "Catch-up check skipped (all RBI pool banks already verified today); nothing to commit."
             exit 0
           fi
           mkdir -p /tmp/sync_out

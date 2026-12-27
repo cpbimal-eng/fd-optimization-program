@@ -464,25 +464,19 @@
     // Sort descending by composite strategy score
     eligible.sort((a, b) => b.score - a.score || b.rate - a.rate);
 
-    // Determine target number of banks dynamically (avoid micro-splits for small amounts,
-    // scale smoothly for ₹1 Cr+ portfolios, and respect ₹3 Cr retail FD threshold!)
+    // Minimize bank count: scale strictly from DICGC safety headroom, SFB cap requirement, and ₹3 Cr retail FD threshold
     const RETAIL_THRESHOLD = 30000000;
     const avgSafeCapPerBank = (!cfg.allowUninsuredAboveDicgc && eligible.length > 0)
       ? Math.max(100000, eligible.reduce((s, e) => s + e.capInfo.availableCap, 0) / eligible.length)
       : dicgcCapacityPerBank;
     const minBanksForSafety = Math.min(eligible.length, totalInvestment > avgSafeCapPerBank ? Math.ceil(totalInvestment / avgSafeCapPerBank) : 1);
     const minBanksForRetailLimit = totalInvestment > RETAIL_THRESHOLD ? Math.min(eligible.length, Math.ceil(totalInvestment / (RETAIL_THRESHOLD * 0.95))) : 1;
-    const minBanksForSize = totalInvestment > 2000000 ? Math.min(eligible.length, Math.ceil(totalInvestment / 2000000)) : 1;
-    let baseMax = key === "safe" ? 8 : (key === "balanced" ? 6 : 5);
-    if (totalInvestment <= 300000) baseMax = 1;
-    else if (totalInvestment <= 1000000) baseMax = Math.min(baseMax, 2);
-    const maxActiveBanks = Math.min(eligible.length, Math.max(baseMax, minBanksForSafety, minBanksForRetailLimit, minBanksForSize));
-    const selectedPool = eligible.slice(0, maxActiveBanks);
-
-    // Portfolio-wide Small Finance Bank (SFB) sector concentration cap when eligible non-SFB banks exist
     const hasNonSfbEligible = eligible.some(it => !it.ev.isSfb);
     const maxSfbShare = Number(cfg.maxSfbPortfolioShare) || 1;
     const enforceSfbCap = hasNonSfbEligible && maxSfbShare < 1;
+    const minBanksForSfbCap = (enforceSfbCap && eligible.some(it => it.ev.isSfb)) ? 2 : 1;
+    const maxActiveBanks = Math.min(eligible.length, Math.max(1, minBanksForSafety, minBanksForRetailLimit, minBanksForSfbCap));
+    const selectedPool = eligible.slice(0, maxActiveBanks);
     const sfbTotalBudget = enforceSfbCap
       ? (totalInvestment >= 10000
         ? Math.floor((totalInvestment * maxSfbShare) / SPLIT_ROUND_UNIT) * SPLIT_ROUND_UNIT

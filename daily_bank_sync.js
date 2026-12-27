@@ -570,6 +570,10 @@ function computeBankStrengthScore(bank) {
 }
 
 function selectTop30Banks(poolBanks) {
+  poolBanks.forEach(b => {
+    delete b.category_rank;
+    delete b.selection_score;
+  });
   const selected = [];
   for (const cat of CATEGORY_ORDER) {
     const catBanks = poolBanks.filter(b => b.category === cat);
@@ -871,10 +875,17 @@ function verifyDirectDeterministic(bank, rateText, nowIso, summary, methodPrefix
       return true;
     }
   }
+  let quarantineRetained = false;
+  let quarantineReason = "";
   if (slabs.length >= 3) {
     const slabRes = safeApplyBankSlabs(bank, slabs, summary, { forceSyncRates: true });
     if (!slabRes.applied && slabRes.reason !== "pdf_peak_protected") {
-      return false;
+      if (!isBankRecordContaminated(bank) && hasCompleteValidRecord(bank)) {
+        quarantineRetained = true;
+        quarantineReason = summary && summary.flaggedReason ? summary.flaggedReason : slabRes.reason;
+      } else {
+        return false;
+      }
     }
   }
   if (isValidRate(bank.senior_rate) && isValidRate(bank.general_rate) && bank.senior_rate < bank.general_rate) {
@@ -887,18 +898,30 @@ function verifyDirectDeterministic(bank, rateText, nowIso, summary, methodPrefix
     .filter(isValidRate);
   if (slabs.length < 3 && (pctValues.length === 0 || !hasCompleteValidRecord(bank))) return false;
 
-  if (slabs.length < 3) {
+  if (slabs.length < 3 && !quarantineRetained) {
     const uniquePct = new Set(pctValues);
-    const hasBothStoredRates =
-      uniquePct.has(Number(bank.senior_rate.toFixed(4))) &&
+    const hasEitherStoredRate =
+      uniquePct.has(Number(bank.senior_rate.toFixed(4))) ||
       uniquePct.has(Number(bank.general_rate.toFixed(4)));
-    if (!hasBothStoredRates) {
-      return false;
+    if (!hasEitherStoredRate) {
+      if (!isBankRecordContaminated(bank) && hasCompleteValidRecord(bank)) {
+        quarantineRetained = true;
+        quarantineReason = "Stored rates retained (partial landing page text)";
+      } else {
+        return false;
+      }
     }
   }
-  bank.rate_hash = computeRateSignalHash(rateText);
+  if (!quarantineRetained) {
+    bank.rate_hash = computeRateSignalHash(rateText);
+  }
   bank.last_verified = nowIso;
-  summary.method = methodPrefix ? `${methodPrefix} (Deterministic)` : summary.method;
+  summary.method = quarantineRetained
+    ? (methodPrefix ? `${methodPrefix} (Quarantine Retained)` : "Quarantine Retained")
+    : (methodPrefix ? `${methodPrefix} (Deterministic)` : summary.method);
+  if (quarantineReason && !bank._flaggedForReview) {
+    flagBankForReview(bank, summary, quarantineReason);
+  }
   summary.needsFallback = false;
   summary.needsDirectAi = false;
   delete summary.aiError;
@@ -1007,22 +1030,28 @@ function applyParsedData(bank, parsedInput, summary) {
   const isSfb = /small\s*finance/i.test(String(bank.category || ""));
   const maxAllowedSenior = isSfb ? 0.095 : 0.0885;
 
-  if (isValidRate(nextSenior) && !hasVerifiedPdfNote && nextSenior > maxAllowedSenior) {
-    flagBankForReview(bank, summary, `Quarantined implausible AI senior_rate (${(nextSenior * 100).toFixed(2)}% > ${(maxAllowedSenior * 100).toFixed(2)}% cap)`);
+  let quarantineRetained = false;
+  const retainOrReject = (reason) => {
+    flagBankForReview(bank, summary, reason);
+    if (!existingContaminated && hasCompleteValidRecord(bank)) {
+      quarantineRetained = true;
+      return true;
+    }
     return false;
+  };
+
+  if (isValidRate(nextSenior) && !hasVerifiedPdfNote && nextSenior > maxAllowedSenior) {
+    return retainOrReject(`Quarantined implausible AI senior_rate (${(nextSenior * 100).toFixed(2)}% > ${(maxAllowedSenior * 100).toFixed(2)}% cap)`);
   }
   if (!existingContaminated && hasVerifiedPdfNote && isValidRate(bank.senior_rate) && isValidRate(candSenior) && candSenior < bank.senior_rate - 0.0001) {
-    flagBankForReview(bank, summary, `Blocked AI downgrade of verified PDF peak (${(bank.senior_rate * 100).toFixed(2)}% -> ${(candSenior * 100).toFixed(2)}%)`);
-    return false;
+    return retainOrReject(`Blocked AI downgrade of verified PDF peak (${(bank.senior_rate * 100).toFixed(2)}% -> ${(candSenior * 100).toFixed(2)}%)`);
   }
   if (!existingContaminated && isValidRate(bank.senior_rate) && isValidRate(candSenior)) {
     if (candSenior < bank.senior_rate - 0.0015) {
-      flagBankForReview(bank, summary, `Quarantined AI senior_rate drop >= 0.15% (${(bank.senior_rate * 100).toFixed(2)}% -> ${(candSenior * 100).toFixed(2)}%)`);
-      return false;
+      return retainOrReject(`Quarantined AI senior_rate drop >= 0.15% (${(bank.senior_rate * 100).toFixed(2)}% -> ${(candSenior * 100).toFixed(2)}%)`);
     }
     if (!hasVerifiedPdfNote && candSenior > bank.senior_rate + 0.005) {
-      flagBankForReview(bank, summary, `Quarantined AI senior_rate spike >= 0.50% (${(bank.senior_rate * 100).toFixed(2)}% -> ${(candSenior * 100).toFixed(2)}%)`);
-      return false;
+      return retainOrReject(`Quarantined AI senior_rate spike >= 0.50% (${(bank.senior_rate * 100).toFixed(2)}% -> ${(candSenior * 100).toFixed(2)}%)`);
     }
   }
 
@@ -1048,7 +1077,17 @@ function applyParsedData(bank, parsedInput, summary) {
       }
     }
   }
-  if (slabsRejected) return false;
+  if (slabsRejected) {
+    if (!existingContaminated && hasCompleteValidRecord(bank)) {
+      if (summary) summary.quarantineRetained = true;
+      return true;
+    }
+    return false;
+  }
+  if (quarantineRetained) {
+    if (summary) summary.quarantineRetained = true;
+    return true;
+  }
 
   if (nextGeneral <= nextSenior + 0.0001) {
     if (nextSenior !== bank.senior_rate || nextGeneral !== bank.general_rate) {
@@ -1434,13 +1473,24 @@ function sortTargetsByStalenessPriority(items, prevTop30Names, todayIstKey) {
     const bFreshToday = getIstDateKey(bb.last_verified) === todayIstKey ? 1 : 0;
     if (aFreshToday !== bFreshToday) return aFreshToday - bFreshToday;
 
-    const aTs = ba.last_verified ? (Date.parse(ba.last_verified) || 0) : 0;
-    const bTs = bb.last_verified ? (Date.parse(bb.last_verified) || 0) : 0;
-    if (aTs !== bTs) return aTs - bTs;
-
+    // Priority #1: Top-30 banks ALWAYS update in priority order before the balance 14 pool banks
     const aTop = prevTop30Names.has(ba.name) ? 0 : 1;
     const bTop = prevTop30Names.has(bb.name) ? 0 : 1;
     if (aTop !== bTop) return aTop - bTop;
+
+    if (aTop === 0) {
+      const aRank = typeof ba.category_rank === "number" ? ba.category_rank : 99;
+      const bRank = typeof bb.category_rank === "number" ? bb.category_rank : 99;
+      if (aRank !== bRank) return aRank - bRank;
+
+      const aScore = typeof ba.selection_score === "number" ? ba.selection_score : 0;
+      const bScore = typeof bb.selection_score === "number" ? bb.selection_score : 0;
+      if (Math.abs(bScore - aScore) > 1e-6) return bScore - aScore;
+    }
+
+    const aTs = ba.last_verified ? (Date.parse(ba.last_verified) || 0) : 0;
+    const bTs = bb.last_verified ? (Date.parse(bb.last_verified) || 0) : 0;
+    if (aTs !== bTs) return aTs - bTs;
 
     return String(ba.name || "").localeCompare(String(bb.name || ""));
   });
@@ -1474,24 +1524,27 @@ async function main() {
   const todayIstKey = getIstDateKey(nowIso);
   const catchupOnly = process.env.CATCHUP_ONLY === "true";
   if (catchupOnly && Array.isArray(previousActiveBanks) && previousActiveBanks.length === 30) {
-    const allTop30FreshToday = previousActiveBanks.every(b =>
+    const allPoolFreshToday = initialPool.every(b =>
       getIstDateKey(b.last_verified) === todayIstKey &&
       !isAggregatorSource(b.rate_source) &&
+      hasCompleteValidRecord(b) &&
       isValidRate(b.senior_rate) &&
       isValidRate(b.general_rate)
     );
-    if (allTop30FreshToday) {
-      console.log(`Catch-up check: All 30 Top Banks already verified today (${todayIstKey} IST). Nothing to retry.`);
+    if (allPoolFreshToday) {
+      console.log(`Catch-up check: All ${initialPool.length} RBI pool banks already verified today (${todayIstKey} IST). Nothing to retry.`);
       fs.writeFileSync(SYNC_REPORT_PATH, JSON.stringify({
         timestamp: nowIso,
         catchupSkipped: true,
         totalPoolBanks: initialPool.length,
-        verifiedPoolCount: initialPool.filter(b => getIstDateKey(b.last_verified) === todayIstKey).length,
+        verifiedPoolCount: initialPool.length,
         selectedCount: 30,
         verifiedCount: 30,
         categoryCounts: Object.fromEntries(CATEGORY_ORDER.map(cat => [cat, previousActiveBanks.filter(b => b.category === cat).length])),
         all30Successful: true,
-        failedBanks: []
+        allPoolSuccessful: true,
+        failedBanks: [],
+        failedPoolBanks: []
       }, null, 2), "utf8");
       return;
     }
@@ -1841,7 +1894,7 @@ async function main() {
   const updatedCount = results.filter(r => r.updated).length;
 
   const top30Results = results.filter(r => top30NameSet.has(r.name));
-  const failedBanks = top30Results.filter(r => {
+  const checkFailures = (list) => list.filter(r => {
     const b = r.bankRef || {};
     const verifiedThisRun = b.last_verified === nowIso || Boolean(r.cachedToday && getIstDateKey(b.last_verified) === todayIstKey);
     const hasRates =
@@ -1856,14 +1909,17 @@ async function main() {
     const hasPenalty = typeof b.penalty === "string" && b.penalty.trim().length > 0;
     return !verifiedThisRun || !hasRates || !hasPerf || !hasPenalty || (Boolean(r.aiError) && !verifiedThisRun);
   });
+  const failedBanks = checkFailures(top30Results);
+  const failedPoolBanks = checkFailures(results);
 
   const categoryCounts = Object.fromEntries(
     CATEGORY_ORDER.map(cat => [cat, top30Banks.filter(b => b.category === cat).length])
   );
   const hasExact10Each = CATEGORY_ORDER.every(cat => categoryCounts[cat] === TOP_PER_CATEGORY);
   const verifiedTop30Count = top30Results.length - failedBanks.length;
-  const verifiedPoolCount = results.filter(r => r.bankRef && (r.bankRef.last_verified === nowIso || Boolean(r.cachedToday && getIstDateKey(r.bankRef.last_verified) === todayIstKey))).length;
+  const verifiedPoolCount = results.length - failedPoolBanks.length;
   const all30Successful = top30Banks.length === 30 && hasExact10Each && failedBanks.length === 0;
+  const allPoolSuccessful = banks.length > 0 && top30Banks.length === 30 && hasExact10Each && failedPoolBanks.length === 0;
   const istTime = new Date(nowIso).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
   const registryNote = registry.rbiSynced
     ? `RBI registry check: ${registry.note} (+${registry.addedBanks.length} added, -${registry.removedBanks.length} removed).`
@@ -1872,10 +1928,10 @@ async function main() {
 
   let emailSubject;
   let emailBody;
-  if (all30Successful) {
+  if (allPoolSuccessful) {
     emailSubject = "The fetch was successful";
     emailBody = [
-      `2:00 AM IST RBI Top-30 Bank Rate & Performance Sync Report`,
+      `Daily RBI Full-Pool (${banks.length}/${banks.length}) & Top-30 Bank Rate Sync Report`,
       `Completed at: ${istTime} IST (${nowIso})`,
       ``,
       `Status: Top 30 banks (10 Small Finance + 10 Private Sector + 10 Public Sector = 30/30) verified & selected from ${verifiedPoolCount}/${banks.length} RBI-scheduled banks.`,
@@ -1908,12 +1964,12 @@ async function main() {
     if (!apiKey) {
       reasons.push(`GEMINI_API_KEY is not set, so AI extraction, performance lookup, and Google Search fallback could not run.`);
     }
-    if (failedBanks.length > 0) {
-      reasons.push(`${failedBanks.length} of ${top30Results.length} Top-30 bank(s) were not freshly verified in this run:`);
-      failedBanks.forEach(r => {
+    if (failedPoolBanks.length > 0) {
+      reasons.push(`${failedPoolBanks.length} of ${results.length} RBI pool bank(s) were not freshly verified in this run:`);
+      failedPoolBanks.forEach(r => {
         const b = r.bankRef || {};
         const missingFields = [];
-        if (b.last_verified !== nowIso) missingFields.push("not verified in current run");
+        if (b.last_verified !== nowIso && !(r.cachedToday && getIstDateKey(b.last_verified) === todayIstKey)) missingFields.push("not verified in current run");
         if (!isValidRate(b.senior_rate) || !isValidRate(b.general_rate) || !isValidRate(b.nro_rate) || !isValidRate(b.nri_rate)) {
           missingFields.push("invalid/missing rates");
         }
@@ -1932,13 +1988,13 @@ async function main() {
       });
     }
 
-    emailSubject = `2:00 AM RBI Top-30 Bank Fetch Incomplete (${verifiedTop30Count}/30 banks)`;
+    emailSubject = `RBI Bank Pool Fetch Incomplete (${verifiedPoolCount}/${banks.length} pool, ${verifiedTop30Count}/30 Top-30)`;
     emailBody = [
-      `2:00 AM IST RBI Top-30 Bank Rate & Performance Sync Report`,
+      `Daily RBI Full-Pool Bank Rate & Performance Sync Report`,
       `Completed at: ${istTime} IST (${nowIso})`,
       ``,
-      `Status: The fetch was NOT 100% successful across all 30 selected Top-10-per-category banks.`,
-      `Summary: ${verifiedTop30Count}/30 Top-30 verified (${verifiedPoolCount}/${banks.length} pool banks verified), ${failedBanks.length} bank(s) incomplete.`,
+      `Status: The fetch was NOT 100% successful across all ${banks.length} RBI-scheduled pool banks.`,
+      `Summary: ${verifiedPoolCount}/${banks.length} pool banks verified (${verifiedTop30Count}/30 Top-30), ${failedPoolBanks.length} bank(s) incomplete.`,
       ``,
       `Reasons:`,
       ...reasons
@@ -1961,6 +2017,7 @@ async function main() {
         verifiedCount: verifiedTop30Count,
         categoryCounts,
         all30Successful,
+        allPoolSuccessful,
         enteredTop30,
         exitedTop30,
         flaggedForReview,
@@ -1973,6 +2030,14 @@ async function main() {
         breakdown: { directCount, playwrightCount, searchCount, aggregatorCount },
         updatedCount,
         failedBanks: failedBanks.map(r => ({
+          name: r.name,
+          category: r.bankRef ? r.bankRef.category : "",
+          method: r.method,
+          rateStatus: r.rateStatus,
+          penaltyStatus: r.penaltyStatus,
+          aiError: r.aiError || null
+        })),
+        failedPoolBanks: failedPoolBanks.map(r => ({
           name: r.name,
           category: r.bankRef ? r.bankRef.category : "",
           method: r.method,
