@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-27T03:58:10.110Z",
+  "timestamp": "2026-12-27T06:31:54.426Z",
   "totalPoolBanks": 44,
   "verifiedPoolCount": 44,
   "selectedCount": 30,
@@ -12,10 +12,10 @@
   "all30Successful": true,
   "allPoolSuccessful": true,
   "enteredTop30": [
-    "Central Bank of India"
+    "Tamilnad Mercantile Bank"
   ],
   "exitedTop30": [
-    "UCO Bank"
+    "City Union Bank"
   ],
   "flaggedForReview": [
     {
@@ -26,7 +26,7 @@
     {
       "name": "Equitas Small Finance Bank",
       "category": "Small Finance Bank",
-      "reason": "Blocked downgrade of verified PDF peak (8.75% -> 8.40%)"
+      "reason": "Blocked shrinking slab table (20 -> 10 slabs)"
     },
     {
       "name": "Jana Small Finance Bank",
@@ -36,7 +36,7 @@
     {
       "name": "Punjab & Sind Bank",
       "category": "Public Sector Bank",
-      "reason": "Blocked partial slab overwrite (29 complete -> 5 incomplete slabs)"
+      "reason": "Blocked shrinking slab table (29 -> 22 slabs)"
     },
     {
       "name": "Karur Vysya Bank",
@@ -44,9 +44,19 @@
       "reason": "Blocked partial slab overwrite (16 complete -> 9 incomplete slabs)"
     },
     {
+      "name": "IDFC FIRST Bank",
+      "category": "Private Sector Bank",
+      "reason": "Blocked implausible/bulk slab table (short_term_spike (36 days to 45 days = 6.55%))"
+    },
+    {
       "name": "Canara Bank",
       "category": "Public Sector Bank",
       "reason": "Quarantined senior_rate drop >= 0.15% (7.45% -> 6.75%)"
+    },
+    {
+      "name": "Bank of Baroda",
+      "category": "Public Sector Bank",
+      "reason": "Blocked shrinking slab table (15 -> 9 slabs)"
     },
     {
       "name": "Bandhan Bank",
@@ -56,27 +66,57 @@
     {
       "name": "IndusInd Bank",
       "category": "Private Sector Bank",
-      "reason": "Blocked partial slab overwrite (48 complete -> 32 incomplete slabs)"
+      "reason": "Blocked shrinking slab table (48 -> 14 slabs)"
+    },
+    {
+      "name": "AU Small Finance Bank",
+      "category": "Small Finance Bank",
+      "reason": "Blocked implausible/bulk slab table (short_term_spike (7 days to 9 days = 7.50%))"
+    },
+    {
+      "name": "RBL Bank",
+      "category": "Private Sector Bank",
+      "reason": "Blocked implausible/bulk slab table (short_term_spike (7 days to 10 days = 6.65%))"
+    },
+    {
+      "name": "Central Bank of India",
+      "category": "Public Sector Bank",
+      "reason": "Quarantined senior_rate drop >= 0.15% (7.55% -> 7.25%)"
+    },
+    {
+      "name": "Union Bank of India",
+      "category": "Public Sector Bank",
+      "reason": "Blocked shrinking slab table (26 -> 17 slabs)"
+    },
+    {
+      "name": "South Indian Bank",
+      "category": "Private Sector Bank",
+      "reason": "Quarantined senior_rate drop >= 0.15% (8.00% -> 7.70%)"
     },
     {
       "name": "Axis Bank",
       "category": "Private Sector Bank",
-      "reason": "Blocked implausible/bulk slab table (short_term_spike (10 days = 6.80%))"
+      "reason": "Blocked shrinking slab table (14 -> 6 slabs)"
+    },
+    {
+      "name": "HDFC Bank",
+      "category": "Private Sector Bank",
+      "reason": "Blocked partial slab overwrite (9 complete -> 5 incomplete slabs)"
     },
     {
       "name": "ICICI Bank",
       "category": "Private Sector Bank",
-      "reason": "Quarantined senior_rate drop >= 0.15% (7.50% -> 6.50%)"
-    },
-    {
-      "name": "Nainital Bank",
-      "category": "Private Sector Bank",
-      "reason": "Blocked partial slab overwrite (15 complete -> 9 incomplete slabs)"
+      "reason": "Quarantined missing senior spread (7.97% == 7.97%)"
     },
     {
       "name": "North East Small Finance Bank",
       "category": "Small Finance Bank",
       "reason": "Quarantined senior_rate drop >= 0.15% (7.75% -> 7.25%)"
+    },
+    {
+      "name": "UCO Bank",
+      "category": "Public Sector Bank",
+      "reason": "Blocked shrinking slab table (15 -> 5 slabs)"
     }
   ],
   "rbiRegistry": {
@@ -86,12 +126,12 @@
     "note": "44 active RBI banks verified"
   },
   "breakdown": {
-    "directCount": 25,
-    "playwrightCount": 5,
+    "directCount": 1,
+    "playwrightCount": 0,
     "searchCount": 0,
-    "aggregatorCount": 14
+    "aggregatorCount": 43
   },
-  "updatedCount": 1,
+  "updatedCount": 4,
   "failedBanks": [],
   "failedPoolBanks": [],
   "emailResult": {
