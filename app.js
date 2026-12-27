@@ -4577,7 +4577,7 @@ function initEventListeners() {
           const eased = 1 - Math.pow(1 - t, 3);
           const nextY = Math.round(startY + distance * eased);
           expectedScrollTop = nextY;
-          window.scrollTo(0, nextY);
+          window.scrollTo({ top: nextY, behavior: "auto" });
           if (t < 1) {
             animId = requestAnimationFrame(stepScroll);
           } else {
