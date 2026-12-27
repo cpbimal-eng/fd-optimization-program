@@ -9644,7 +9644,8 @@ function formatSlabOrDaysCompact(rawLabel, fallbackDays = null, startIso = null,
   if (singleDayMatch) {
     const dNum = parseInt(singleDayMatch[1], 10);
     if (Number.isFinite(dNum) && dNum > 0) {
-      return formatCompactYmdFromDays(dNum, startIso, endIso);
+      const useExactDates = Boolean(startIso && endIso && fallbackDays && Math.abs(dNum - Number(fallbackDays)) <= 1);
+      return formatCompactYmdFromDays(dNum, useExactDates ? startIso : null, useExactDates ? endIso : null);
     }
   }
   if ((!cleaned || cleaned === "—") && Number(fallbackDays) > 0) {
