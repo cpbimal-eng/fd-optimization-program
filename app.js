@@ -9602,6 +9602,57 @@ function getBankProsConsOneLiner(bankNameOrObj, fdType = state.fdType, allocAmou
   return `+ ${pros.slice(0, 2).join(", ")} | − ${minus}`;
 }
 
+function parseIsoDateOnlyLocal(isoStr) {
+  const clean = String(isoStr || "").replace(/\*/g, "").trim();
+  const m = clean.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return null;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function formatCompactYmdFromDays(totalDays, startIso = null, endIso = null) {
+  if (startIso && endIso) {
+    const s = parseIsoDateOnlyLocal(startIso);
+    const e = parseIsoDateOnlyLocal(endIso);
+    if (s && e && e >= s) {
+      let years = e.getFullYear() - s.getFullYear();
+      let months = e.getMonth() - s.getMonth();
+      let days = e.getDate() - s.getDate();
+      if (days < 0) {
+        months -= 1;
+        const prevMonthLastDay = new Date(e.getFullYear(), e.getMonth(), 0).getDate();
+        days += prevMonthLastDay;
+      }
+      if (months < 0) {
+        years -= 1;
+        months += 12;
+      }
+      return `${years}y ${months}m ${days}d`;
+    }
+  }
+  const safeDays = Math.max(0, Math.round(Number(totalDays) || 0));
+  const years = Math.floor(safeDays / 365);
+  const remAfterYears = safeDays - (years * 365);
+  const months = Math.floor(remAfterYears / 30);
+  const days = remAfterYears - (months * 30);
+  return `${years}y ${months}m ${days}d`;
+}
+
+function formatSlabOrDaysCompact(rawLabel, fallbackDays = null, startIso = null, endIso = null) {
+  const cleaned = cleanUiDashText(String(rawLabel || "").trim());
+  const singleDayMatch = cleaned.match(/^(\d+)\s*(?:d|day|days)(?:\s*slab)?$/i);
+  if (singleDayMatch) {
+    const dNum = parseInt(singleDayMatch[1], 10);
+    if (Number.isFinite(dNum) && dNum > 0) {
+      return formatCompactYmdFromDays(dNum, startIso, endIso);
+    }
+  }
+  if ((!cleaned || cleaned === "—") && Number(fallbackDays) > 0) {
+    return formatCompactYmdFromDays(Number(fallbackDays), startIso, endIso);
+  }
+  return cleaned || "—";
+}
+
 function renderAllocationSubtable(item, isSimple = false) {
   const rawList = (item.allocations && item.allocations.length)
     ? item.allocations
@@ -9620,7 +9671,14 @@ function renderAllocationSubtable(item, isSimple = false) {
     const rateDisplay = typeof a.rate === "number" && !isNaN(a.rate)
       ? `${(a.rate * 100).toFixed(2)}%`
       : String(item.newRate || "—");
-    const tenureDisplay = cleanUiDashText(a.tenure || item.tenure || "—");
+    const isBreakItem = typeof item.remainingDays === "number" && item.remainingDays > 0 && Boolean(item.maturityDate);
+    const tenureFallbackDays = Number(a.bookingHorizonDays || item.bookingHorizonDays || item.remainingDays || item.tenureDays || 0) || null;
+    const tenureDisplay = formatSlabOrDaysCompact(
+      a.tenure || item.tenure || "—",
+      tenureFallbackDays,
+      isBreakItem ? state.executionDate : null,
+      isBreakItem ? item.maturityDate : null
+    );
     const prosConsText = getBankProsConsOneLiner(
       lookupBank,
       state.fdType,
@@ -9689,12 +9747,12 @@ function getJustificationBullets(type, item) {
 
   const bullets = [];
   if (type === "sec1") {
-    bullets.push(`Matured ${item.daysOverdue}d ago (0% penalty); reinvesting ${formatInr(item.amount)} adds +${formatInr(item.gain)} extra interest.`);
+    bullets.push(`Matured ${formatCompactYmdFromDays(item.daysOverdue)} ago (0% penalty); reinvesting ${formatInr(item.amount)} adds +${formatInr(item.gain)} extra interest.`);
   } else {
     const appPct = typeof item.applicableCardRate === "number" ? (item.applicableCardRate * 100).toFixed(2) : Number(item.currentRate || 0).toFixed(2);
     const brkPct = typeof item.effectiveBreakRate === "number" ? (item.effectiveBreakRate * 100).toFixed(2) : appPct;
     const totCost = typeof item.totalBreakCost === "number" ? item.totalBreakCost : (item.penaltyCost || 0);
-    bullets.push(`${item.elapsedDays}d elapsed (${item.applicableSlabLabel || `${item.elapsedDays}d`}): applicable ${appPct}% − ${(item.penaltyRate * 100).toFixed(1)}% penalty = ${brkPct}% (break cost ${formatInr(totCost)}); +${item.rateSpread.toFixed(2)}% gain over ${item.remainingDays}d yields +${formatInr(item.gain)} net.`);
+    bullets.push(`${formatCompactYmdFromDays(item.elapsedDays, item.startDate, state.executionDate)} elapsed (${item.applicableSlabLabel || formatCompactYmdFromDays(item.elapsedDays, item.startDate, state.executionDate)}): applicable ${appPct}% − ${(item.penaltyRate * 100).toFixed(1)}% penalty = ${brkPct}% (break cost ${formatInr(totCost)}); +${item.rateSpread.toFixed(2)}% gain over ${formatCompactYmdFromDays(item.remainingDays, state.executionDate, item.maturityDate)} yields +${formatInr(item.gain)} net.`);
   }
 
   const rawAllocs = (item.allocations && item.allocations.length)
@@ -9864,8 +9922,8 @@ function renderJustificationTableSection(res) {
     rows.push(`
       <tr>
         <td class="just-col-fd"><div class="rep-cell-bold">${escapeHtml(item.fdNo)}</div><div class="rep-cell-muted">Row ${item.rowNumber}</div><span class="just-action-pill just-pill-move">Break &amp; Move</span></td>
-        <td class="just-col-existing"><div class="rep-cell-bold">${escapeHtml(item.bank)}</div><div>${formatInr(item.amount)} @ ${Number(item.currentRate || 0).toFixed(2)}%</div><div class="rep-cell-muted">Applicable (${item.elapsedDays}d): ${basePct}%${item.wasCappedByContracted ? ` (slab ${cardPct}%)` : ""}</div><div class="rep-cell-muted">${item.remainingDays}d (${(item.remainingDays / 365).toFixed(2)} yrs) left</div></td>
-        <td class="just-col-econ"><strong>Elapsed ${item.elapsedDays}d break:</strong> lower-of base ${basePct}%${capNote}${item.applicableSlabLabel ? ` [${escapeHtml(item.applicableSlabLabel)}]` : ""} − ${(item.penaltyRate * 100).toFixed(1)}% penalty = <strong>${brkPct}%</strong> (total break cost ${formatInr(totCost)}). Moving to ${escapeHtml(item.newRate)} (+${item.rateSpread.toFixed(2)}%) yields net gain over ${item.remainingDays}d.${escapeHtml(splitNote)}</td>
+        <td class="just-col-existing"><div class="rep-cell-bold">${escapeHtml(item.bank)}</div><div>${formatInr(item.amount)} @ ${Number(item.currentRate || 0).toFixed(2)}%</div><div class="rep-cell-muted">Applicable (${formatCompactYmdFromDays(item.elapsedDays, item.startDate, state.executionDate)}): ${basePct}%${item.wasCappedByContracted ? ` (slab ${cardPct}%)` : ""}</div><div class="rep-cell-muted">${formatCompactYmdFromDays(item.remainingDays, state.executionDate, item.maturityDate)} left</div></td>
+        <td class="just-col-econ"><strong>Elapsed ${formatCompactYmdFromDays(item.elapsedDays, item.startDate, state.executionDate)} break:</strong> lower-of base ${basePct}%${capNote}${item.applicableSlabLabel ? ` [${escapeHtml(formatSlabOrDaysCompact(item.applicableSlabLabel, item.elapsedDays))}]` : ""} − ${(item.penaltyRate * 100).toFixed(1)}% penalty = <strong>${brkPct}%</strong> (total break cost ${formatInr(totCost)}). Moving to ${escapeHtml(item.newRate)} (+${item.rateSpread.toFixed(2)}%) yields net gain over ${formatCompactYmdFromDays(item.remainingDays, state.executionDate, item.maturityDate)}.${escapeHtml(splitNote)}</td>
         <td class="just-col-target">${targetHtml}</td>
         <td class="just-col-safety">${safetyHtml}</td>
         <td class="just-col-outcome"><div class="rep-cell-bold">${formatRateWithAggregatorMarker(item.newRate, item.moveToBank)}</div><div class="rep-cell-green">${escapeHtml(item.gainFormatted)}</div></td>
@@ -10020,7 +10078,7 @@ function renderChecklistReport() {
           <tbody class="rep-row-group">
             <tr>
               ${renderFdNoCell(item)}
-              ${renderSourceBankCell(item, `<div class="rep-cell-muted">Contracted: ${Number(item.currentRate || 0).toFixed(2)}% | Lower-of (${item.elapsedDays}d): ${(Number(item.appliedBaseRate ?? item.applicableCardRate ?? (item.currentRate / 100)) * 100).toFixed(2)}%${item.wasCappedByContracted ? ` (slab ${(Number(item.applicableCardRate) * 100).toFixed(2)}%)` : ""}</div><div class="rep-cell-muted">Pen: ${(item.penaltyRate * 100).toFixed(1)}% | Break Rate: ${(Number(item.effectiveBreakRate ?? 0) * 100).toFixed(2)}%</div>`)}
+              ${renderSourceBankCell(item, `<div class="rep-cell-muted">Contracted: ${Number(item.currentRate || 0).toFixed(2)}% | Lower-of (${formatCompactYmdFromDays(item.elapsedDays, item.startDate, state.executionDate)}): ${(Number(item.appliedBaseRate ?? item.applicableCardRate ?? (item.currentRate / 100)) * 100).toFixed(2)}%${item.wasCappedByContracted ? ` (slab ${(Number(item.applicableCardRate) * 100).toFixed(2)}%)` : ""}</div><div class="rep-cell-muted">Pen: ${(item.penaltyRate * 100).toFixed(1)}% | Break Rate: ${(Number(item.effectiveBreakRate ?? 0) * 100).toFixed(2)}%</div>`)}
               ${renderAmountAndDatesCell(item)}
               <td class="col-rep-action col-rep-action-subtable">${renderAllocationSubtable(item, isSimpleReport)}</td>
               <td class="col-rep-benefit"><div class="rep-cell-bold">${formatRateWithAggregatorMarker(item.newRate, item.moveToBank)}${item.isBlendedRate ? ` <span style="font-size:7.4pt;color:#475569;font-weight:600;">(Avg)</span>` : ""}</div><div class="rep-cell-green">${escapeHtml(fmt("lblGain", { gain: item.gainFormatted }))}</div><div class="rep-cell-muted">Payout: ${escapeHtml(item.payoutFrequency || "End of the tenure")}</div></td>
@@ -10192,7 +10250,7 @@ function renderChecklistReport() {
 
         applicableColHtml = `
           <div class="rep-cell-bold rep-applied-rate" style="color: #1E3A8A; white-space: nowrap;">${(details.appliedBaseRate * 100).toFixed(2)}%</div>
-          <div class="rep-cell-muted" style="font-size: 7.3pt; line-height: 1.2;">${elapsedD}d run (${escapeHtml(details.slabLabel)})</div>
+          <div class="rep-cell-muted" style="font-size: 7.3pt; line-height: 1.2;">${formatCompactYmdFromDays(elapsedD, item.startDate, state.executionDate)} run (${escapeHtml(formatSlabOrDaysCompact(details.slabLabel, elapsedD))})</div>
           ${capLineHtml}
           <div class="rep-cell-muted rep-net-after-pen" style="font-size: 7.1pt; line-height: 1.2; color: #0F766E;">Net after ${(penR * 100).toFixed(1)}% pen: ${(effBreak * 100).toFixed(2)}%</div>
           <div class="rep-cell-muted" style="font-size: 6.8pt; line-height: 1.15; color: #64748B;">${escapeHtml(details.source)}</div>
@@ -10729,7 +10787,7 @@ function renderThreeStrategyComparisonSection(res) {
       <div class="strat-report-heading">📊 Dynamic Three-Strategy FD Allocation Comparison</div>
       ${retainedBannerHtml}
       <div class="strat-report-sub">
-        Investment: <strong>${formatInr(totalInv)}</strong> • Tenure: <strong>${avgTenureDays} days</strong> • Category: <strong>${escapeHtml(state.fdType)}</strong> • Payout: <strong>${escapeHtml(payoutFreq)}</strong> • Bank Pool: <strong>${rawPool.length} banks</strong> (respects your Included/Excluded selection).
+        Investment: <strong>${formatInr(totalInv)}</strong> • Tenure: <strong>${formatCompactYmdFromDays(avgTenureDays)}</strong> • Category: <strong>${escapeHtml(state.fdType)}</strong> • Payout: <strong>${escapeHtml(payoutFreq)}</strong> • Bank Pool: <strong>${rawPool.length} banks</strong> (respects your Included/Excluded selection).
       </div>
       ${compTableHtml}
       ${noticeHtml}
