@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-26T11:55:20.945Z",
+  "timestamp": "2026-12-27T03:44:57.308Z",
   "totalPoolBanks": 44,
   "verifiedPoolCount": 44,
   "selectedCount": 30,
@@ -10,28 +10,14 @@
     "Public Sector Bank": 10
   },
   "all30Successful": true,
+  "allPoolSuccessful": true,
   "enteredTop30": [],
   "exitedTop30": [],
   "flaggedForReview": [
     {
-      "name": "Bandhan Bank",
-      "category": "Private Sector Bank",
-      "reason": "Quarantined senior_rate drop >= 0.15% (7.95% -> 7.45%)"
-    },
-    {
-      "name": "Bank of Baroda",
-      "category": "Public Sector Bank",
-      "reason": "Blocked shrinking slab table (15 -> 11 slabs)"
-    },
-    {
       "name": "Bank of Maharashtra",
       "category": "Public Sector Bank",
       "reason": "Blocked partial slab overwrite (8 complete -> 7 incomplete slabs)"
-    },
-    {
-      "name": "Canara Bank",
-      "category": "Public Sector Bank",
-      "reason": "Quarantined senior_rate drop >= 0.15% (7.45% -> 6.75%)"
     },
     {
       "name": "Equitas Small Finance Bank",
@@ -39,14 +25,14 @@
       "reason": "Blocked downgrade of verified PDF peak (8.75% -> 8.40%)"
     },
     {
-      "name": "IndusInd Bank",
-      "category": "Private Sector Bank",
-      "reason": "Blocked partial slab overwrite (48 complete -> 32 incomplete slabs)"
-    },
-    {
       "name": "Jana Small Finance Bank",
       "category": "Small Finance Bank",
       "reason": "Blocked implausible/bulk slab table (short_term_spike (7 days and up to 45 days = 7.50%))"
+    },
+    {
+      "name": "Punjab & Sind Bank",
+      "category": "Public Sector Bank",
+      "reason": "Blocked partial slab overwrite (29 complete -> 16 incomplete slabs)"
     },
     {
       "name": "Karur Vysya Bank",
@@ -54,14 +40,29 @@
       "reason": "Blocked partial slab overwrite (16 complete -> 9 incomplete slabs)"
     },
     {
-      "name": "Punjab & Sind Bank",
-      "category": "Public Sector Bank",
-      "reason": "Blocked partial slab overwrite (29 complete -> 5 incomplete slabs)"
+      "name": "Unity Small Finance Bank",
+      "category": "Small Finance Bank",
+      "reason": "Quarantined senior_rate drop >= 0.15% (8.50% -> 7.50%)"
     },
     {
-      "name": "South Indian Bank",
+      "name": "Canara Bank",
+      "category": "Public Sector Bank",
+      "reason": "Quarantined senior_rate drop >= 0.15% (7.45% -> 6.75%)"
+    },
+    {
+      "name": "Bank of Baroda",
+      "category": "Public Sector Bank",
+      "reason": "Blocked shrinking slab table (15 -> 11 slabs)"
+    },
+    {
+      "name": "Bandhan Bank",
       "category": "Private Sector Bank",
-      "reason": "Quarantined senior_rate drop >= 0.15% (8.00% -> 7.70%)"
+      "reason": "Quarantined senior_rate drop >= 0.15% (7.95% -> 7.45%)"
+    },
+    {
+      "name": "IndusInd Bank",
+      "category": "Private Sector Bank",
+      "reason": "Blocked partial slab overwrite (48 complete -> 32 incomplete slabs)"
     },
     {
       "name": "UCO Bank",
@@ -74,14 +75,19 @@
       "reason": "Blocked shrinking slab table (26 -> 17 slabs)"
     },
     {
-      "name": "Unity Small Finance Bank",
-      "category": "Small Finance Bank",
-      "reason": "Quarantined senior_rate drop >= 0.15% (8.50% -> 7.50%)"
+      "name": "South Indian Bank",
+      "category": "Private Sector Bank",
+      "reason": "Quarantined senior_rate drop >= 0.15% (8.00% -> 7.70%)"
     },
     {
       "name": "Axis Bank",
       "category": "Private Sector Bank",
       "reason": "Blocked implausible/bulk slab table (short_term_spike (10 days = 6.80%))"
+    },
+    {
+      "name": "Dhanlaxmi Bank",
+      "category": "Private Sector Bank",
+      "reason": "Stored rates retained (partial landing page text)"
     },
     {
       "name": "ICICI Bank",
@@ -106,13 +112,14 @@
     "note": "44 active RBI banks verified"
   },
   "breakdown": {
-    "directCount": 0,
-    "playwrightCount": 0,
+    "directCount": 26,
+    "playwrightCount": 5,
     "searchCount": 0,
-    "aggregatorCount": 12
+    "aggregatorCount": 13
   },
   "updatedCount": 0,
   "failedBanks": [],
+  "failedPoolBanks": [],
   "emailResult": {
     "status": "Skipped",
     "to": "cpbimal@gmail.com",
