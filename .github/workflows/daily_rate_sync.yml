@@ -2,9 +2,9 @@ name: Daily RBI Top-30 Bank Rate & Performance Recalibration
 
 on:
   schedule:
-    # Primary: 05:00 AM IST daily (23:30 UTC) — quiet pre-dawn morning window
-    - cron: '30 23 * * *'
-    # Catch-up 1: 06:07 AM IST daily (00:37 UTC) — morning catch-up if 4:30 AM cron lagged/skipped (exits in ~2s if 44/44 synced)
+    # Primary: 01:57 AM IST daily (20:27 UTC) — quiet night window for direct bank-site fetches
+    - cron: '27 20 * * *'
+    # Catch-up 1: 06:07 AM IST daily (00:37 UTC) — morning catch-up if 1:57 AM cron lagged/skipped (exits in ~2s if 44/44 synced)
     - cron: '37 0 * * *'
     # Catch-up 2: 08:19 AM IST daily (02:49 UTC) — late-morning catch-up for any unverified banks
     - cron: '49 2 * * *'
@@ -73,11 +73,16 @@ jobs:
           node daily_bank_sync.js
           rc=$?
           ok=$(node -e "try{const s=require('./last_sync_status.json'); console.log(Boolean(s.allPoolSuccessful && s.verifiedPoolCount===s.totalPoolBanks));}catch{console.log('false');}")
-          if [ "$rc" -ne 0 ] || [ "$ok" != "true" ]; then
-            echo "Attempt 1 did not complete 100% pool verification (rc=$rc, ok=$ok); automatically retrying unverified banks..."
+          for retry in 1 2 3; do
+            if [ "$rc" -eq 0 ] && [ "$ok" = "true" ]; then
+              break
+            fi
+            echo "Attempt $retry did not complete 100% pool verification (rc=$rc, ok=$ok); retrying unverified banks..."
             sleep 15
             CATCHUP_ONLY=true node daily_bank_sync.js
-          fi
+            rc=$?
+            ok=$(node -e "try{const s=require('./last_sync_status.json'); console.log(Boolean(s.allPoolSuccessful && s.verifiedPoolCount===s.totalPoolBanks));}catch{console.log('false');}")
+          done
 
       - name: ✅ Enforce 100% Full RBI Pool (44/44) & Top-30 Verification Gate
         run: |
