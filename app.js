@@ -3783,13 +3783,25 @@ function renderBankRatesDirectoryTable() {
                 </thead>
                 <tbody>
                   ${rawSlabs.map(s => {
-                    const nroVal = (typeof s.nroRate === "number" && Number.isFinite(s.nroRate)) ? s.nroRate : s.generalRate;
-                    const nroDerived = !(typeof s.nroRate === "number" && Number.isFinite(s.nroRate));
+                    const hasExplicitNro = typeof s.nroRate === "number" && Number.isFinite(s.nroRate);
+                    const nroRatio = (!hasExplicitNro && typeof bank.nro_rate === "number" && typeof bank.general_rate === "number" && bank.general_rate > 0)
+                      ? (bank.nro_rate / bank.general_rate)
+                      : 1;
+                    const nroVal = hasExplicitNro
+                      ? s.nroRate
+                      : (typeof s.generalRate === "number" ? Number(Math.min(0.12, Math.max(0.025, s.generalRate * nroRatio)).toFixed(4)) : null);
+                    const nroDerived = !hasExplicitNro && nroVal != null;
                     const hasExplicitNri = typeof s.nriRate === "number" && Number.isFinite(s.nriRate);
                     const nriAllowed = hasExplicitNri || (Number(s.maxDays) || 0) >= 365;
-                    const nriText = hasExplicitNri
-                      ? fmtPct(s.nriRate)
-                      : (nriAllowed ? `${fmtPct(s.generalRate)}*` : "N/A (< 1 yr)");
+                    const nriRatio = (!hasExplicitNri && typeof bank.nri_rate === "number" && typeof bank.general_rate === "number" && bank.general_rate > 0)
+                      ? (bank.nri_rate / bank.general_rate)
+                      : 1;
+                    const nriComputed = hasExplicitNri
+                      ? s.nriRate
+                      : (nriAllowed && typeof s.generalRate === "number" ? Number(Math.min(0.12, Math.max(0.025, s.generalRate * nriRatio)).toFixed(4)) : null);
+                    const nriText = nriComputed != null
+                      ? `${fmtPct(nriComputed)}${hasExplicitNri ? "" : "*"}`
+                      : (nriAllowed ? "—" : "N/A (< 1 yr)");
                     return `
                     <tr>
                       <td>${escapeHtml(cleanUiDashText(s.label || `${s.minDays}–${s.maxDays} days`))}</td>

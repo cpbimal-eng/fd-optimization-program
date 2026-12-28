@@ -1469,9 +1469,13 @@ function sortTargetsByStalenessPriority(items, prevTop30Names, todayIstKey) {
   return [...items].sort((a, b) => {
     const ba = a.bankRef || a;
     const bb = b.bankRef || b;
-    const aFreshToday = getIstDateKey(ba.last_verified) === todayIstKey ? 1 : 0;
-    const bFreshToday = getIstDateKey(bb.last_verified) === todayIstKey ? 1 : 0;
-    if (aFreshToday !== bFreshToday) return aFreshToday - bFreshToday;
+    const aAgg = isAggregatorSource(ba.rate_source) ? 0 : 1;
+    const bAgg = isAggregatorSource(bb.rate_source) ? 0 : 1;
+    const aFreshOfficialToday = (getIstDateKey(ba.last_verified) === todayIstKey && aAgg === 1) ? 1 : 0;
+    const bFreshOfficialToday = (getIstDateKey(bb.last_verified) === todayIstKey && bAgg === 1) ? 1 : 0;
+    if (aFreshOfficialToday !== bFreshOfficialToday) return aFreshOfficialToday - bFreshOfficialToday;
+    // Re-target aggregator-sourced banks ahead of already-official banks so they replace with official data ASAP
+    if (aAgg !== bAgg) return aAgg - bAgg;
 
     // Priority #1: Top-30 banks ALWAYS update in priority order before the balance 14 pool banks
     const aTop = prevTop30Names.has(ba.name) ? 0 : 1;
