@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-27T16:57:48.061Z",
+  "timestamp": "2026-12-28T03:05:18.917Z",
   "totalPoolBanks": 44,
   "verifiedPoolCount": 44,
   "selectedCount": 30,
@@ -88,6 +88,11 @@
       "name": "North East Small Finance Bank",
       "category": "Small Finance Bank",
       "reason": "Quarantined senior_rate drop >= 0.15% (7.75% -> 7.25%)"
+    },
+    {
+      "name": "State Bank of India",
+      "category": "Public Sector Bank",
+      "reason": "Stored rates retained (partial landing page text)"
     }
   ],
   "rbiRegistry": {
