@@ -6,7 +6,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
-  <meta name="app-build" content="202612280722">
+  <meta name="app-build" content="202612281440">
   <title>FD Optimization Program - RBI &amp; DICGC Compliant</title>
   <script>
     (function () {
@@ -59,7 +59,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261226-85">
+  <link rel="stylesheet" href="styles.css?v=20261228-86">
   <!-- Self-hosted ExcelJS, SheetJS & JSZip so template downloads never fail on external CDN timeouts -->
   <script src="vendor/exceljs.min.js?v=4.4.0-2"></script>
   <script src="vendor/xlsx.bundle.js?v=1.2.0-2"></script>
@@ -199,6 +199,13 @@
           <div class="m3-radio-desc" data-i18n="optManualDesc">Add your FDs row-by-row on screen</div>
         </div>
       </label>
+      <label class="m3-radio-card" id="labelOptionFresh">
+        <input type="radio" name="ingestionOption" id="radioOptionFresh" value="fresh">
+        <div class="m3-radio-content">
+          <div class="m3-radio-title">✨ Fresh Fixed Deposit</div>
+          <div class="m3-radio-desc">Invest a new amount (no existing FD)</div>
+        </div>
+      </label>
     </div>
 
     <!-- TAB 1: UPLOAD EXCEL FILE (ASKS EXISTING VS TEMPLATE ON CLICK; ZERO FORMAT TABLES) -->
@@ -238,10 +245,12 @@
     <!-- TAB 2: MANUAL ENTRY / EDIT ONLINE (STARTS WITH ROW 1 ONLY) -->
     <div id="manualTabContent" style="display: none;">
       <div class="manual-toolbar">
-        <div class="manual-toolbar-note" data-i18n="manualPrivacyHint">
+        <div class="manual-toolbar-note" id="manualToolbarNote" data-i18n="manualPrivacyHint">
           🔒 Keep account numbers private — enter bank, amount, rate, and dates.
         </div>
         <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+          <button type="button" class="btn btn-outline" id="btnFreshDownloadTemplate" style="display: none;">📥 Download Excel Template</button>
+          <button type="button" class="btn btn-outline" id="btnFreshUploadTemplate" style="display: none;">📂 Upload Excel</button>
           <button type="button" class="btn btn-tonal-primary" id="btnAddRow" data-i18n="btnAddRow">➕ Add New Row</button>
           <button type="button" class="btn btn-danger-tonal" id="btnClearRows" data-i18n="btnClearRows">🗑️ Clear All</button>
         </div>
@@ -868,7 +877,7 @@
 <script src="banks_data.js?v=202612280722"></script>
 <script src="tenure_slab_utils.js?v=20261226-71"></script>
 <script src="allocation_engine.js?v=20261227-09"></script>
-<script src="app.js?v=20261227-127"></script>
+<script src="app.js?v=20261228-128"></script>
 
 </body>
 </html>

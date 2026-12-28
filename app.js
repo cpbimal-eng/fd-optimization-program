@@ -4370,7 +4370,10 @@ function initEventListeners() {
 
   const radioOptionUpload = document.getElementById("radioOptionUpload");
   const radioOptionManual = document.getElementById("radioOptionManual");
+  const radioOptionFresh = document.getElementById("radioOptionFresh");
   const labelOptionUpload = document.getElementById("labelOptionUpload");
+  const btnFreshDownloadTemplate = document.getElementById("btnFreshDownloadTemplate");
+  const btnFreshUploadTemplate = document.getElementById("btnFreshUploadTemplate");
   const dropZone = document.getElementById("dropZone");
   const fileInput = document.getElementById("fileInput");
   const btnBrowseFile = document.getElementById("btnBrowseFile");
@@ -4647,8 +4650,10 @@ function initEventListeners() {
         });
         if (radioOptionUpload) radioOptionUpload.checked = false;
         if (radioOptionManual) radioOptionManual.checked = false;
+        if (radioOptionFresh) radioOptionFresh.checked = false;
         document.getElementById("labelOptionUpload")?.classList.remove("active");
         document.getElementById("labelOptionManual")?.classList.remove("active");
+        document.getElementById("labelOptionFresh")?.classList.remove("active");
         const upTab = document.getElementById("uploadTabContent");
         const manTab = document.getElementById("manualTabContent");
         if (upTab) upTab.style.display = "none";
@@ -4821,20 +4826,32 @@ function initEventListeners() {
     if (getStep1ValidationErrors().length > 0) {
       if (radioOptionUpload) radioOptionUpload.checked = false;
       if (radioOptionManual) radioOptionManual.checked = false;
+      if (radioOptionFresh) radioOptionFresh.checked = false;
       validateAllRequired();
       return;
     }
-    const enteringManualFirstTime = mode === "manual" && state.inputMode !== "manual";
+    const prevMode = state.inputMode;
+    const enteringManualFirstTime = mode === "manual" && prevMode !== "manual";
+    const enteringFreshFirstTime = mode === "fresh" && prevMode !== "fresh";
     state.inputMode = mode;
     const up = document.getElementById("uploadTabContent");
     const man = document.getElementById("manualTabContent");
     const lblUp = document.getElementById("labelOptionUpload");
     const lblMan = document.getElementById("labelOptionManual");
+    const lblFresh = document.getElementById("labelOptionFresh");
+    const noteEl = document.getElementById("manualToolbarNote");
+    const freshDlBtn = document.getElementById("btnFreshDownloadTemplate");
+    const freshUpBtn = document.getElementById("btnFreshUploadTemplate");
+
+    if (lblUp) lblUp.classList.toggle("active", mode === "upload");
+    if (lblMan) lblMan.classList.toggle("active", mode === "manual");
+    if (lblFresh) lblFresh.classList.toggle("active", mode === "fresh");
 
     if (mode === "upload") {
       if (radioOptionUpload) radioOptionUpload.checked = true;
-      if (lblUp) lblUp.classList.add("active");
-      if (lblMan) lblMan.classList.remove("active");
+      if (prevMode === "fresh") {
+        resetPortfolioInputs();
+      }
       if (up) up.style.display = "block";
       if (man) man.style.display = "none";
     } else if (mode === "manual") {
@@ -4842,10 +4859,23 @@ function initEventListeners() {
         resetPortfolioInputs();
       }
       if (radioOptionManual) radioOptionManual.checked = true;
-      if (lblMan) lblMan.classList.add("active");
-      if (lblUp) lblUp.classList.remove("active");
       if (up) up.style.display = "none";
       if (man) man.style.display = "block";
+      if (noteEl) noteEl.textContent = t("manualPrivacyHint");
+      if (freshDlBtn) freshDlBtn.style.display = "none";
+      if (freshUpBtn) freshUpBtn.style.display = "none";
+      renderManualTable();
+      updatePortfolioStats();
+    } else if (mode === "fresh") {
+      if (enteringFreshFirstTime) {
+        resetPortfolioInputs();
+      }
+      if (radioOptionFresh) radioOptionFresh.checked = true;
+      if (up) up.style.display = "none";
+      if (man) man.style.display = "block";
+      if (noteEl) noteEl.textContent = "✨ Fresh Fixed Deposit — enter only your new investment amount, holder name(s), and payout frequency.";
+      if (freshDlBtn) freshDlBtn.style.display = "inline-flex";
+      if (freshUpBtn) freshUpBtn.style.display = "inline-flex";
       renderManualTable();
       updatePortfolioStats();
     }
@@ -4879,6 +4909,21 @@ function initEventListeners() {
   if (radioOptionManual) {
     radioOptionManual.addEventListener("change", () => {
       if (radioOptionManual.checked) setIngestionMode("manual");
+    });
+  }
+  if (radioOptionFresh) {
+    radioOptionFresh.addEventListener("change", () => {
+      if (radioOptionFresh.checked) setIngestionMode("fresh");
+    });
+  }
+  if (btnFreshDownloadTemplate) {
+    btnFreshDownloadTemplate.addEventListener("click", () => {
+      downloadExcelTemplate("fresh");
+    });
+  }
+  if (btnFreshUploadTemplate) {
+    btnFreshUploadTemplate.addEventListener("click", () => {
+      openExistingFileWithPicker();
     });
   }
 
@@ -5010,15 +5055,17 @@ function initEventListeners() {
       }
       clearManualTabError();
       const newIdx = state.portfolio.length;
+      const isFresh = state.inputMode === "fresh";
       state.portfolio.push({
         rowNumber: newIdx + 1,
+        isFreshDeposit: isFresh,
         companyName: "",
         type: "DEPOSIT",
         amount: "",
-        interestRate: "",
+        interestRate: isFresh ? 0 : "",
         startDate: "",
         maturityDate: "",
-        maturityStatus: "On Going",
+        maturityStatus: isFresh ? "Fresh" : "On Going",
         holders: [],
         depositFirstName: "",
         existingInterestFrequency: "",
@@ -5402,7 +5449,7 @@ ${state.riskMode === "high_risk"
 // EXCEL TEMPLATE GENERATION & UPLOAD PARSING
 // ============================================================================
 
-async function finalizeExcelTemplateXml(xlsxBuffer, bankCount, holderColsCount = 1) {
+async function finalizeExcelTemplateXml(xlsxBuffer, bankCount, holderColsCount = 1, isFresh = false) {
   if (typeof JSZip === "undefined") return xlsxBuffer;
   const zip = await JSZip.loadAsync(xlsxBuffer);
 
@@ -5427,34 +5474,43 @@ async function finalizeExcelTemplateXml(xlsxBuffer, bankCount, holderColsCount =
     .replace(/verticalDpi="4294967295"/g, 'verticalDpi="300"');
 
   const lastBankRow = 1 + bankCount;
-  const freqColLetter = "G";
-  const holderColLetters = ["H", "I", "J", "K", "L"];
+  const freqColLetter = isFresh ? "B" : "G";
+  const holderColLetters = isFresh ? ["C", "D", "E", "F", "G"] : ["H", "I", "J", "K", "L"];
   const helperColLetters = ["G", "H", "I", "J", "K"];
   const clampedHolders = Math.max(1, Math.min(5, holderColsCount));
-  const validations = [
-    `<dataValidation type="list" allowBlank="1" showInputMessage="1" promptTitle="Select Current RBI Bank" prompt="Choose your existing FD bank from the categorized list of all RBI banks." showErrorMessage="1" errorStyle="stop" errorTitle="Invalid Bank Name" error="Please select a valid bank from the dropdown list." sqref="A3:A62">` +
-      `<formula1>Bank_Names!$E$2:$E$${lastBankRow}</formula1>` +
-    `</dataValidation>`,
-    `<dataValidation type="decimal" operator="greaterThan" allowBlank="1" showInputMessage="1" promptTitle="FD Amount (INR)" prompt="Enter deposit principal in Indian Rupees (greater than 0)." showErrorMessage="1" errorStyle="stop" errorTitle="Invalid Amount" error="FD Amount must be greater than 0." sqref="B3:B62">` +
-      `<formula1>0</formula1>` +
-    `</dataValidation>`,
-    `<dataValidation type="decimal" operator="between" allowBlank="1" showInputMessage="1" promptTitle="Interest Rate (%)" prompt="Enter annual FD interest rate % (0.01 to 25.00)." showErrorMessage="1" errorStyle="stop" errorTitle="Invalid Interest Rate" error="Interest Rate must be between 0.01% and 25.00%." sqref="C3:C62">` +
-      `<formula1>0.01</formula1>` +
-      `<formula2>25</formula2>` +
-    `</dataValidation>`,
-    `<dataValidation type="list" allowBlank="1" showInputMessage="1" promptTitle="Interest Frequency" prompt="Choose interest frequency for your existing FD." showErrorMessage="1" errorStyle="stop" errorTitle="Invalid Interest Frequency" error="Select Monthly, Quarterly, Half-yearly, Annually, or End of the tenure." sqref="D3:D62">` +
-      `<formula1>&quot;Monthly,Quarterly,Half-yearly,Annually,End of the tenure&quot;</formula1>` +
-    `</dataValidation>`,
-    `<dataValidation type="custom" allowBlank="1" showInputMessage="1" promptTitle="Start Date (DD/MM/YYYY)" prompt="Enter valid Start Date on or before today (DD/MM/YYYY)." showErrorMessage="1" errorStyle="stop" errorTitle="Invalid Start Date" error="Start Date must be a valid DD/MM/YYYY date on or before today." sqref="E3:E62">` +
-      `<formula1>IF(ISNUMBER(E3),E3,DATE(VALUE(RIGHT(TRIM(E3),4)),VALUE(MID(TRIM(E3),4,2)),VALUE(LEFT(TRIM(E3),2))))&lt;=TODAY()</formula1>` +
-    `</dataValidation>`,
-    `<dataValidation type="custom" allowBlank="1" showInputMessage="1" promptTitle="Maturity Date (DD/MM/YYYY)" prompt="Enter Maturity Date strictly after Start Date (DD/MM/YYYY)." showErrorMessage="1" errorStyle="stop" errorTitle="Invalid Maturity Date" error="Enter Start Date first, and make sure Maturity Date is after Start Date." sqref="F3:F62">` +
-      `<formula1>AND(E3&lt;&gt;&quot;&quot;,IF(ISNUMBER(F3),F3,DATE(VALUE(RIGHT(TRIM(F3),4)),VALUE(MID(TRIM(F3),4,2)),VALUE(LEFT(TRIM(F3),2))))&gt;IF(ISNUMBER(E3),E3,DATE(VALUE(RIGHT(TRIM(E3),4)),VALUE(MID(TRIM(E3),4,2)),VALUE(LEFT(TRIM(E3),2)))))</formula1>` +
-    `</dataValidation>`,
-    `<dataValidation type="list" allowBlank="1" showInputMessage="1" promptTitle="Interest Payout Frequency" prompt="Choose payout interval for the processed new FD." showErrorMessage="1" errorStyle="stop" errorTitle="Invalid Payout Frequency" error="Select Monthly, Quarterly, Half-yearly, Annually, or End of the tenure." sqref="${freqColLetter}3:${freqColLetter}62">` +
-      `<formula1>&quot;Monthly,Quarterly,Half-yearly,Annually,End of the tenure&quot;</formula1>` +
-    `</dataValidation>`
-  ];
+  const validations = isFresh
+    ? [
+        `<dataValidation type="decimal" operator="greaterThan" allowBlank="1" showInputMessage="1" promptTitle="Enter Fresh Investment Amount (INR)" prompt="Enter the fresh investment amount in Indian Rupees (greater than 0)." showErrorMessage="1" errorStyle="stop" errorTitle="Invalid Amount" error="Fresh Investment Amount must be greater than 0." sqref="A3:A62">` +
+          `<formula1>0</formula1>` +
+        `</dataValidation>`,
+        `<dataValidation type="list" allowBlank="1" showInputMessage="1" promptTitle="Interest Payout Frequency" prompt="Choose payout interval for the processed new FD." showErrorMessage="1" errorStyle="stop" errorTitle="Invalid Payout Frequency" error="Select Monthly, Quarterly, Half-yearly, Annually, or End of the tenure." sqref="${freqColLetter}3:${freqColLetter}62">` +
+          `<formula1>&quot;Monthly,Quarterly,Half-yearly,Annually,End of the tenure&quot;</formula1>` +
+        `</dataValidation>`
+      ]
+    : [
+        `<dataValidation type="list" allowBlank="1" showInputMessage="1" promptTitle="Select Current RBI Bank" prompt="Choose your existing FD bank from the categorized list of all RBI banks." showErrorMessage="1" errorStyle="stop" errorTitle="Invalid Bank Name" error="Please select a valid bank from the dropdown list." sqref="A3:A62">` +
+          `<formula1>Bank_Names!$E$2:$E$${lastBankRow}</formula1>` +
+        `</dataValidation>`,
+        `<dataValidation type="decimal" operator="greaterThan" allowBlank="1" showInputMessage="1" promptTitle="FD Amount (INR)" prompt="Enter deposit principal in Indian Rupees (greater than 0)." showErrorMessage="1" errorStyle="stop" errorTitle="Invalid Amount" error="FD Amount must be greater than 0." sqref="B3:B62">` +
+          `<formula1>0</formula1>` +
+        `</dataValidation>`,
+        `<dataValidation type="decimal" operator="between" allowBlank="1" showInputMessage="1" promptTitle="Interest Rate (%)" prompt="Enter annual FD interest rate % (0.01 to 25.00)." showErrorMessage="1" errorStyle="stop" errorTitle="Invalid Interest Rate" error="Interest Rate must be between 0.01% and 25.00%." sqref="C3:C62">` +
+          `<formula1>0.01</formula1>` +
+          `<formula2>25</formula2>` +
+        `</dataValidation>`,
+        `<dataValidation type="list" allowBlank="1" showInputMessage="1" promptTitle="Interest Frequency" prompt="Choose interest frequency for your existing FD." showErrorMessage="1" errorStyle="stop" errorTitle="Invalid Interest Frequency" error="Select Monthly, Quarterly, Half-yearly, Annually, or End of the tenure." sqref="D3:D62">` +
+          `<formula1>&quot;Monthly,Quarterly,Half-yearly,Annually,End of the tenure&quot;</formula1>` +
+        `</dataValidation>`,
+        `<dataValidation type="custom" allowBlank="1" showInputMessage="1" promptTitle="Start Date (DD/MM/YYYY)" prompt="Enter valid Start Date on or before today (DD/MM/YYYY)." showErrorMessage="1" errorStyle="stop" errorTitle="Invalid Start Date" error="Start Date must be a valid DD/MM/YYYY date on or before today." sqref="E3:E62">` +
+          `<formula1>IF(ISNUMBER(E3),E3,DATE(VALUE(RIGHT(TRIM(E3),4)),VALUE(MID(TRIM(E3),4,2)),VALUE(LEFT(TRIM(E3),2))))&lt;=TODAY()</formula1>` +
+        `</dataValidation>`,
+        `<dataValidation type="custom" allowBlank="1" showInputMessage="1" promptTitle="Maturity Date (DD/MM/YYYY)" prompt="Enter Maturity Date strictly after Start Date (DD/MM/YYYY)." showErrorMessage="1" errorStyle="stop" errorTitle="Invalid Maturity Date" error="Enter Start Date first, and make sure Maturity Date is after Start Date." sqref="F3:F62">` +
+          `<formula1>AND(E3&lt;&gt;&quot;&quot;,IF(ISNUMBER(F3),F3,DATE(VALUE(RIGHT(TRIM(F3),4)),VALUE(MID(TRIM(F3),4,2)),VALUE(LEFT(TRIM(F3),2))))&gt;IF(ISNUMBER(E3),E3,DATE(VALUE(RIGHT(TRIM(E3),4)),VALUE(MID(TRIM(E3),4,2)),VALUE(LEFT(TRIM(E3),2)))))</formula1>` +
+        `</dataValidation>`,
+        `<dataValidation type="list" allowBlank="1" showInputMessage="1" promptTitle="Interest Payout Frequency" prompt="Choose payout interval for the processed new FD." showErrorMessage="1" errorStyle="stop" errorTitle="Invalid Payout Frequency" error="Select Monthly, Quarterly, Half-yearly, Annually, or End of the tenure." sqref="${freqColLetter}3:${freqColLetter}62">` +
+          `<formula1>&quot;Monthly,Quarterly,Half-yearly,Annually,End of the tenure&quot;</formula1>` +
+        `</dataValidation>`
+      ];
 
   for (let h = 0; h < clampedHolders; h++) {
     const curCol = holderColLetters[h];
@@ -5495,7 +5551,8 @@ async function finalizeExcelTemplateXml(xlsxBuffer, bankCount, holderColsCount =
   return await zip.generateAsync({ type: "uint8array" });
 }
 
-async function downloadExcelTemplate() {
+async function downloadExcelTemplate(modeOverride = null) {
+  const isFreshTemplate = (modeOverride || state.inputMode) === "fresh";
   const categorizedAllGroups = getCategorizedAllRbiBanks();
   const categorizedDropdownEntries = [];
   categorizedAllGroups.forEach(group => {
@@ -5505,18 +5562,22 @@ async function downloadExcelTemplate() {
   const bankNames = categorizedAllGroups.flatMap(g => g.banks);
   const holderColsCount = 5;
 
-  const headers = [
-    "COMPANY NAME",
-    "AMOUNT",
-    "INT %",
-    "Interest Frequency",
-    "Start Date (DD/MM/YYYY)",
-    "MATURITY DATE (DD/MM/YYYY)"
-  ];
+  const headers = isFreshTemplate
+    ? ["Enter Fresh Investment Amount (₹)"]
+    : [
+        "COMPANY NAME",
+        "AMOUNT",
+        "INT %",
+        "Interest Frequency",
+        "Start Date (DD/MM/YYYY)",
+        "MATURITY DATE (DD/MM/YYYY)"
+      ];
   headers.push("Interest Payout Frequency");
   for (let h = 1; h <= holderColsCount; h++) {
     headers.push(`Holder ${h} Name`);
   }
+  const currentColCount = isFreshTemplate ? 1 : 6;
+  const templateFileName = isFreshTemplate ? "Fresh_FD_Investment_Template.xlsx" : "FD_Portfolio_Template.xlsx";
 
   const downloadBlob = (bytes, filename) => {
     const blob = new Blob([bytes], {
@@ -5543,47 +5604,51 @@ async function downloadExcelTemplate() {
         pageSetup: { orientation: "landscape", paperSize: 9, fitToPage: true, horizontalDpi: 300, verticalDpi: 300 }
       });
 
-      const colSpecs = [
-        { width: 32 },
-        { width: 18, numFmt: "#,##0" },
-        { width: 11, numFmt: "0.00" },
-        { width: 22, numFmt: "@" },
-        { width: 24, numFmt: "dd/mm/yyyy" },
-        { width: 26, numFmt: "dd/mm/yyyy" }
-      ];
+      const colSpecs = isFreshTemplate
+        ? [{ width: 32, numFmt: "#,##0" }]
+        : [
+            { width: 32 },
+            { width: 18, numFmt: "#,##0" },
+            { width: 11, numFmt: "0.00" },
+            { width: 22, numFmt: "@" },
+            { width: 24, numFmt: "dd/mm/yyyy" },
+            { width: 26, numFmt: "dd/mm/yyyy" }
+          ];
       colSpecs.push({ width: 26, numFmt: "@" });
       for (let h = 1; h <= holderColsCount; h++) {
         colSpecs.push({ width: 23, numFmt: "@" });
       }
       wsPortfolio.columns = colSpecs;
 
-      // Row 1: Two Color-Coded Section Banners (Current FD vs Processed New FD)
+      // Row 1: Two Color-Coded Section Banners (Current FD / Fresh FD vs Processed New FD)
       const groupRow = wsPortfolio.getRow(1);
       groupRow.height = 28;
-      wsPortfolio.mergeCells(1, 1, 1, 6);
-      wsPortfolio.mergeCells(1, 7, 1, headers.length);
-      for (let c = 1; c <= 6; c++) {
+      if (currentColCount > 1) {
+        wsPortfolio.mergeCells(1, 1, 1, currentColCount);
+      }
+      wsPortfolio.mergeCells(1, currentColCount + 1, 1, headers.length);
+      for (let c = 1; c <= currentColCount; c++) {
         const cell = groupRow.getCell(c);
-        if (c === 1) cell.value = "CURRENT FD (Existing Deposit Details)";
+        if (c === 1) cell.value = isFreshTemplate ? "FRESH FIXED DEPOSIT" : "CURRENT FD (Existing Deposit Details)";
         cell.font = { bold: true, size: 11, color: { argb: "FFFFFFFF" } };
         cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF16325C" } };
         cell.alignment = { horizontal: "center", vertical: "middle" };
         cell.border = {
           top: { style: "thin", color: { argb: "FF0F172A" } },
           bottom: { style: "thin", color: { argb: "FFFFFFFF" } },
-          right: c === 6 ? { style: "thick", color: { argb: "FFFFFFFF" } } : { style: "thin", color: { argb: "FF16325C" } }
+          right: c === currentColCount ? { style: "thick", color: { argb: "FFFFFFFF" } } : { style: "thin", color: { argb: "FF16325C" } }
         };
       }
-      for (let c = 7; c <= headers.length; c++) {
+      for (let c = currentColCount + 1; c <= headers.length; c++) {
         const cell = groupRow.getCell(c);
-        if (c === 7) cell.value = "PROCESSED NEW FD (Splitting Logic & Payout)";
+        if (c === currentColCount + 1) cell.value = "PROCESSED NEW FD (Splitting Logic & Payout)";
         cell.font = { bold: true, size: 11, color: { argb: "FFFFFFFF" } };
         cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0F766E" } };
         cell.alignment = { horizontal: "center", vertical: "middle" };
         cell.border = {
           top: { style: "thin", color: { argb: "FF0F172A" } },
           bottom: { style: "thin", color: { argb: "FFFFFFFF" } },
-          left: c === 7 ? { style: "thick", color: { argb: "FFFFFFFF" } } : { style: "thin", color: { argb: "FF0F766E" } }
+          left: c === currentColCount + 1 ? { style: "thick", color: { argb: "FFFFFFFF" } } : { style: "thin", color: { argb: "FF0F766E" } }
         };
       }
 
@@ -5591,7 +5656,7 @@ async function downloadExcelTemplate() {
       const headerRow = wsPortfolio.getRow(2);
       headerRow.height = 42;
       for (let c = 1; c <= headers.length; c++) {
-        const isCurrentSection = c <= 6;
+        const isCurrentSection = c <= currentColCount;
         const cell = headerRow.getCell(c);
         cell.value = headers[c - 1];
         cell.font = { bold: true, size: 11, color: { argb: "FFFFFFFF" } };
@@ -5604,8 +5669,8 @@ async function downloadExcelTemplate() {
         cell.border = {
           top: { style: "thin", color: { argb: "FF0F172A" } },
           bottom: { style: "medium", color: { argb: "FF0F172A" } },
-          left: { style: c === 7 ? "thick" : "thin", color: { argb: c === 7 ? "FF64748B" : "FF334155" } },
-          right: { style: c === 6 ? "thick" : "thin", color: { argb: c === 6 ? "FF64748B" : "FF334155" } }
+          left: { style: c === currentColCount + 1 ? "thick" : "thin", color: { argb: c === currentColCount + 1 ? "FF64748B" : "FF334155" } },
+          right: { style: c === currentColCount ? "thick" : "thin", color: { argb: c === currentColCount ? "FF64748B" : "FF334155" } }
         };
       }
 
@@ -5628,6 +5693,29 @@ async function downloadExcelTemplate() {
       for (let r = 3; r <= 62; r++) {
         const row = wsPortfolio.getRow(r);
         row.height = 22;
+
+        if (isFreshTemplate) {
+          const cAmt = row.getCell(1);
+          cAmt.numFmt = "#,##0";
+          cAmt.border = dividerCellBorder;
+          cAmt.fill = currentFill;
+          cAmt.alignment = { horizontal: "right", vertical: "middle" };
+
+          const cFreq = row.getCell(2);
+          cFreq.numFmt = "@";
+          cFreq.border = currentCellBorder;
+          cFreq.fill = newFdFill;
+          cFreq.alignment = { vertical: "middle" };
+
+          for (let h = 0; h < holderColsCount; h++) {
+            const cHolder = row.getCell(3 + h);
+            cHolder.numFmt = "@";
+            cHolder.border = currentCellBorder;
+            cHolder.fill = newFdFill;
+            cHolder.alignment = { vertical: "middle" };
+          }
+          continue;
+        }
 
         const cBank = row.getCell(1);
         cBank.border = currentCellBorder;
@@ -5699,16 +5787,22 @@ async function downloadExcelTemplate() {
         cell.alignment = { horizontal: "center", vertical: "middle" };
       }
 
-      const guideRows = [
-        ["COMPANY NAME", `[Current FD] Select from Dropdown (${bankNames.length} Categorized RBI Banks)`, bankNames[0] || "State Bank of India"],
-        ["AMOUNT", "[Current FD] Deposit Principal in Indian Rupees (₹)", 500000],
-        ["INT %", "[Current FD] Annual Interest Rate %", 7.25],
-        ["Interest Frequency", "[Current FD] Monthly, Quarterly, Half-yearly, Annually, or End of the tenure", "End of the tenure"],
-        ["Start Date (DD/MM/YYYY)", "[Current FD] DD/MM/YYYY format (<= Today)", new Date(Date.UTC(2025, 0, 15))],
-        ["MATURITY DATE (DD/MM/YYYY)", "[Current FD] DD/MM/YYYY format (> Start Date)", new Date(Date.UTC(2028, 0, 15))],
-        ["Interest Payout Frequency", "[Processed New FD] Monthly, Quarterly, Half-yearly, Annually, or End of the tenure", "End of the tenure"],
-        ["Holder 1 Name", "[Processed New FD — Splitting] Primary / 1st Account Holder (required; min 2 letters, letters & spaces only; no numbers/symbols)", "Rajesh Kumar"]
-      ];
+      const guideRows = isFreshTemplate
+        ? [
+            ["Enter Fresh Investment Amount (₹)", "[Fresh Fixed Deposit] New investment capital in Indian Rupees (₹)", 500000],
+            ["Interest Payout Frequency", "[Processed New FD] Monthly, Quarterly, Half-yearly, Annually, or End of the tenure", "End of the tenure"],
+            ["Holder 1 Name", "[Processed New FD — Splitting] Primary / 1st Account Holder (required; min 2 letters, letters & spaces only; no numbers/symbols)", "Rajesh Kumar"]
+          ]
+        : [
+            ["COMPANY NAME", `[Current FD] Select from Dropdown (${bankNames.length} Categorized RBI Banks)`, bankNames[0] || "State Bank of India"],
+            ["AMOUNT", "[Current FD] Deposit Principal in Indian Rupees (₹)", 500000],
+            ["INT %", "[Current FD] Annual Interest Rate %", 7.25],
+            ["Interest Frequency", "[Current FD] Monthly, Quarterly, Half-yearly, Annually, or End of the tenure", "End of the tenure"],
+            ["Start Date (DD/MM/YYYY)", "[Current FD] DD/MM/YYYY format (<= Today)", new Date(Date.UTC(2025, 0, 15))],
+            ["MATURITY DATE (DD/MM/YYYY)", "[Current FD] DD/MM/YYYY format (> Start Date)", new Date(Date.UTC(2028, 0, 15))],
+            ["Interest Payout Frequency", "[Processed New FD] Monthly, Quarterly, Half-yearly, Annually, or End of the tenure", "End of the tenure"],
+            ["Holder 1 Name", "[Processed New FD — Splitting] Primary / 1st Account Holder (required; min 2 letters, letters & spaces only; no numbers/symbols)", "Rajesh Kumar"]
+          ];
       for (let h = 2; h <= holderColsCount; h++) {
         guideRows.push([`Holder ${h} Name`, `[Processed New FD — Splitting] Joint Holder ${h} (valid Holder ${h - 1} Name required first; min 2 letters, letters & spaces only)`, ""]);
       }
@@ -5719,9 +5813,9 @@ async function downloadExcelTemplate() {
         const bankEntry = i < categorizedDropdownEntries.length ? categorizedDropdownEntries[i] : "";
         const refRow = wsRef.addRow([g[0], g[1], g[2], "", bankEntry]);
         refRow.height = 20;
-        if (i === 1) refRow.getCell(3).numFmt = "#,##0";
-        if (i === 2) refRow.getCell(3).numFmt = "0.00";
-        if (i === 4 || i === 5) refRow.getCell(3).numFmt = "dd/mm/yyyy";
+        if (isFreshTemplate ? i === 0 : i === 1) refRow.getCell(3).numFmt = "#,##0";
+        if (!isFreshTemplate && i === 2) refRow.getCell(3).numFmt = "0.00";
+        if (!isFreshTemplate && (i === 4 || i === 5)) refRow.getCell(3).numFmt = "dd/mm/yyyy";
         if (bankEntry.startsWith("--- ")) {
           const bankCell = refRow.getCell(5);
           bankCell.font = { bold: true, color: { argb: "FF1E3A8A" } };
@@ -5729,8 +5823,8 @@ async function downloadExcelTemplate() {
         }
       }
 
-      // Hidden boolean helper columns (Bank_Names!G:K, rows 3..62) referencing FD_Portfolio!H:L so Excel <dataValidation> formulas stay well under 255 chars
-      const holderColLetters = ["H", "I", "J", "K", "L"];
+      // Hidden boolean helper columns (Bank_Names!G:K, rows 3..62) referencing FD_Portfolio holder columns so Excel <dataValidation> formulas stay well under 255 chars
+      const holderColLetters = isFreshTemplate ? ["C", "D", "E", "F", "G"] : ["H", "I", "J", "K", "L"];
       wsRef.getRow(1).getCell(7).value = "Helper_Holder1_Valid";
       wsRef.getRow(1).getCell(8).value = "Helper_Holder2_Valid";
       wsRef.getRow(1).getCell(9).value = "Helper_Holder3_Valid";
@@ -5748,12 +5842,14 @@ async function downloadExcelTemplate() {
       }
 
       const rawBuffer = await wb.xlsx.writeBuffer();
-      const finalBytes = await finalizeExcelTemplateXml(rawBuffer, categorizedDropdownEntries.length, holderColsCount);
-      downloadBlob(finalBytes, "FD_Portfolio_Template.xlsx");
+      const finalBytes = await finalizeExcelTemplateXml(rawBuffer, categorizedDropdownEntries.length, holderColsCount, isFreshTemplate);
+      downloadBlob(finalBytes, templateFileName);
 
       const statusEl = document.getElementById("fileStatusText");
       if (statusEl) {
-        statusEl.textContent = `✅ Downloaded 'FD_Portfolio_Template.xlsx' (Color-coded Current FD vs Processed New FD, all ${bankNames.length} categorized RBI banks, Interest Payout Frequency dropdown, and ${holderColsCount} holder column${holderColsCount > 1 ? "s" : ""}).`;
+        statusEl.textContent = isFreshTemplate
+          ? `✅ Downloaded '${templateFileName}' (Fresh Fixed Deposit amount column + Processed New FD payout & ${holderColsCount} holder columns).`
+          : `✅ Downloaded '${templateFileName}' (Color-coded Current FD vs Processed New FD, all ${bankNames.length} categorized RBI banks, Interest Payout Frequency dropdown, and ${holderColsCount} holder column${holderColsCount > 1 ? "s" : ""}).`;
       }
       return;
     } catch (excelErr) {
@@ -5769,7 +5865,7 @@ async function downloadExcelTemplate() {
   wsFallback["!rows"] = [{ hpt: 42 }];
   const wbFallback = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wbFallback, wsFallback, "FD_Portfolio");
-  XLSX.writeFile(wbFallback, "FD_Portfolio_Template.xlsx");
+  XLSX.writeFile(wbFallback, templateFileName);
 }
 
 function runTaskWithProgress(title, steps, onComplete) {
@@ -6094,7 +6190,7 @@ function renderUploadRowErrorBanner(errors, validCount = 0, fileName = "") {
   banner.style.display = "block";
 }
 
-function validateTabularUploadRow({ sheetRowNumber, rawHeaderNames, rowArr, colMap, todayIso, fileLabel = "Row" }) {
+function validateTabularUploadRow({ sheetRowNumber, rawHeaderNames, rowArr, colMap, todayIso, fileLabel = "Row", isFresh = false }) {
   const getCol = (idx) => (idx >= 0 && idx < rowArr.length && rowArr[idx] !== null && rowArr[idx] !== undefined) ? rowArr[idx] : "";
   const hasAnyCellContent = rowArr.some(cell => String(cell ?? "").trim() !== "");
   if (!hasAnyCellContent) return { skipQuietly: true, valid: false, errors: [] };
@@ -6107,53 +6203,59 @@ function validateTabularUploadRow({ sheetRowNumber, rawHeaderNames, rowArr, colM
   };
 
   const todayDmy = formatIsoToDdmmyyyy(todayIso);
-  const rawBank = String(getCol(colMap.cBank)).trim();
+  const rawBank = isFresh ? "" : String(getCol(colMap.cBank)).trim();
   const rawAmtCell = getCol(colMap.cAmt);
-  const rawRateCell = getCol(colMap.cRate);
-  const rawStartCell = getCol(colMap.cStart);
-  const rawMatCell = getCol(colMap.cMat);
-  const rawType = String(getCol(colMap.cType) || "DEPOSIT").trim() || "DEPOSIT";
-  const rawStatus = String(getCol(colMap.cStatus) || "").trim();
+  const rawRateCell = isFresh ? "" : getCol(colMap.cRate);
+  const rawStartCell = isFresh ? "" : getCol(colMap.cStart);
+  const rawMatCell = isFresh ? "" : getCol(colMap.cMat);
+  const rawType = isFresh ? "DEPOSIT" : (String(getCol(colMap.cType) || "DEPOSIT").trim() || "DEPOSIT");
+  const rawStatus = isFresh ? "Fresh" : String(getCol(colMap.cStatus) || "").trim();
   const hasHolderCols = colMap.holderCols.some(ci => ci >= 0);
 
-  const otherCellsNonEmpty = [
-    rawAmtCell,
-    rawRateCell,
-    rawStartCell,
-    rawMatCell,
-    hasHolderCols ? colMap.holderCols.map(ci => getCol(ci)).join("") : getCol(colMap.cLegacyHolder)
-  ].some(v => String(v ?? "").trim() !== "");
+  if (!isFresh) {
+    const otherCellsNonEmpty = [
+      rawAmtCell,
+      rawRateCell,
+      rawStartCell,
+      rawMatCell,
+      hasHolderCols ? colMap.holderCols.map(ci => getCol(ci)).join("") : getCol(colMap.cLegacyHolder)
+    ].some(v => String(v ?? "").trim() !== "");
 
-  if (rawBank.startsWith("---") && !otherCellsNonEmpty) {
-    return { skipQuietly: true, valid: false, errors: [] };
+    if (rawBank.startsWith("---") && !otherCellsNonEmpty) {
+      return { skipQuietly: true, valid: false, errors: [] };
+    }
   }
 
   const rowErrors = [];
 
-  if (!rawBank || rawBank.startsWith("---") || /^\d+(\.\d+)?$/.test(rawBank) || rawBank.length < 2) {
+  if (!isFresh && (!rawBank || rawBank.startsWith("---") || /^\d+(\.\d+)?$/.test(rawBank) || rawBank.length < 2)) {
     rowErrors.push(`${fileLabel} #${sheetRowNumber}, ${colRef(colMap.cBank, "Company / Bank Name")}: ${!rawBank ? "Missing Bank Name" : `Invalid Bank Name "${rawBank}"`}.`);
   }
 
   const rawAmtStr = String(rawAmtCell ?? "").trim();
   const cleanAmtStr = rawAmtStr.replace(/[₹,\s]/g, "");
   const amtNum = /^\-?\d+(\.\d+)?$/.test(cleanAmtStr) ? parseFloat(cleanAmtStr) : NaN;
+  const amtColLabel = isFresh ? "Enter Fresh Investment Amount (₹)" : "Amount";
   if (!rawAmtStr) {
-    rowErrors.push(`${fileLabel} #${sheetRowNumber}, ${colRef(colMap.cAmt, "Amount")}: Missing FD Amount (must be > 0).`);
+    rowErrors.push(`${fileLabel} #${sheetRowNumber}, ${colRef(colMap.cAmt, amtColLabel)}: Missing ${isFresh ? "Fresh Investment Amount" : "FD Amount"} (must be > 0).`);
   } else if (!Number.isFinite(amtNum) || amtNum <= 0) {
-    rowErrors.push(`${fileLabel} #${sheetRowNumber}, ${colRef(colMap.cAmt, "Amount")}: Invalid FD Amount "${rawAmtStr}" (must be greater than 0).`);
+    rowErrors.push(`${fileLabel} #${sheetRowNumber}, ${colRef(colMap.cAmt, amtColLabel)}: Invalid ${isFresh ? "Fresh Investment Amount" : "FD Amount"} "${rawAmtStr}" (must be greater than 0).`);
   }
 
-  const rawRateStr = String(rawRateCell ?? "").trim();
-  const cleanRateStr = rawRateStr.replace(/[%\s]/g, "");
-  const rateNum = /^\-?\d+(\.\d+)?$/.test(cleanRateStr) ? parseFloat(cleanRateStr) : NaN;
-  if (!rawRateStr) {
-    rowErrors.push(`${fileLabel} #${sheetRowNumber}, ${colRef(colMap.cRate, "Int %")}: Missing Interest Rate % (0.01–25).`);
-  } else if (!Number.isFinite(rateNum) || rateNum <= 0 || rateNum > 25) {
-    rowErrors.push(`${fileLabel} #${sheetRowNumber}, ${colRef(colMap.cRate, "Int %")}: Invalid Interest Rate "${rawRateStr}" (must be between 0.01 and 25).`);
+  let rateNum = 0;
+  if (!isFresh) {
+    const rawRateStr = String(rawRateCell ?? "").trim();
+    const cleanRateStr = rawRateStr.replace(/[%\s]/g, "");
+    rateNum = /^\-?\d+(\.\d+)?$/.test(cleanRateStr) ? parseFloat(cleanRateStr) : NaN;
+    if (!rawRateStr) {
+      rowErrors.push(`${fileLabel} #${sheetRowNumber}, ${colRef(colMap.cRate, "Int %")}: Missing Interest Rate % (0.01–25).`);
+    } else if (!Number.isFinite(rateNum) || rateNum <= 0 || rateNum > 25) {
+      rowErrors.push(`${fileLabel} #${sheetRowNumber}, ${colRef(colMap.cRate, "Int %")}: Invalid Interest Rate "${rawRateStr}" (must be between 0.01 and 25).`);
+    }
   }
 
-  let resolvedExistingFreq = "End of the tenure";
-  if (colMap.cExistingFreq >= 0) {
+  let resolvedExistingFreq = isFresh ? "" : "End of the tenure";
+  if (!isFresh && colMap.cExistingFreq >= 0) {
     const rawEf = String(getCol(colMap.cExistingFreq)).trim();
     const normEf = normalizePayoutFrequency(rawEf);
     if (!rawEf) {
@@ -6165,28 +6267,32 @@ function validateTabularUploadRow({ sheetRowNumber, rawHeaderNames, rowArr, colM
     }
   }
 
-  const parsedStart = parseStrictUploadDate(rawStartCell);
-  if (parsedStart.isEmpty) {
-    rowErrors.push(`${fileLabel} #${sheetRowNumber}, ${colRef(colMap.cStart, "Start Date")}: Missing FD Start Date (DD/MM/YYYY).`);
-  } else if (!parsedStart.isValid) {
-    rowErrors.push(`${fileLabel} #${sheetRowNumber}, ${colRef(colMap.cStart, "Start Date")}: Invalid calendar Start Date "${parsedStart.rawDisplay}" (expected DD/MM/YYYY).`);
-  } else if (parsedStart.iso > todayIso) {
-    rowErrors.push(`${fileLabel} #${sheetRowNumber}, ${colRef(colMap.cStart, "Start Date")}: Start Date (${formatIsoToDdmmyyyy(parsedStart.iso)}) cannot be after today (${todayDmy}).`);
-  }
-
-  const parsedMat = parseStrictUploadDate(rawMatCell);
+  let parsedStart = { isValid: false, isEmpty: true, iso: "" };
+  let parsedMat = { isValid: false, isEmpty: true, iso: "" };
   let isMatured = false;
-  if (parsedMat.isEmpty) {
-    rowErrors.push(`${fileLabel} #${sheetRowNumber}, ${colRef(colMap.cMat, "Maturity Date")}: Missing FD Maturity Date (DD/MM/YYYY).`);
-  } else if (!parsedMat.isValid) {
-    rowErrors.push(`${fileLabel} #${sheetRowNumber}, ${colRef(colMap.cMat, "Maturity Date")}: Invalid calendar Maturity Date "${parsedMat.rawDisplay}" (expected DD/MM/YYYY).`);
-  } else {
-    if (parsedMat.iso <= todayIso) {
-      isMatured = true;
-      rowErrors.push(`${fileLabel} #${sheetRowNumber}, ${colRef(colMap.cMat, "Maturity Date")}: FD is already matured (${formatIsoToDdmmyyyy(parsedMat.iso)}) — excluded (only running FDs processed).`);
+  if (!isFresh) {
+    parsedStart = parseStrictUploadDate(rawStartCell);
+    if (parsedStart.isEmpty) {
+      rowErrors.push(`${fileLabel} #${sheetRowNumber}, ${colRef(colMap.cStart, "Start Date")}: Missing FD Start Date (DD/MM/YYYY).`);
+    } else if (!parsedStart.isValid) {
+      rowErrors.push(`${fileLabel} #${sheetRowNumber}, ${colRef(colMap.cStart, "Start Date")}: Invalid calendar Start Date "${parsedStart.rawDisplay}" (expected DD/MM/YYYY).`);
+    } else if (parsedStart.iso > todayIso) {
+      rowErrors.push(`${fileLabel} #${sheetRowNumber}, ${colRef(colMap.cStart, "Start Date")}: Start Date (${formatIsoToDdmmyyyy(parsedStart.iso)}) cannot be after today (${todayDmy}).`);
     }
-    if (parsedStart.isValid && parsedMat.iso <= parsedStart.iso) {
-      rowErrors.push(`${fileLabel} #${sheetRowNumber}, ${colRef(colMap.cMat, "Maturity Date")}: Maturity Date (${formatIsoToDdmmyyyy(parsedMat.iso)}) must be after Start Date (${formatIsoToDdmmyyyy(parsedStart.iso)}).`);
+
+    parsedMat = parseStrictUploadDate(rawMatCell);
+    if (parsedMat.isEmpty) {
+      rowErrors.push(`${fileLabel} #${sheetRowNumber}, ${colRef(colMap.cMat, "Maturity Date")}: Missing FD Maturity Date (DD/MM/YYYY).`);
+    } else if (!parsedMat.isValid) {
+      rowErrors.push(`${fileLabel} #${sheetRowNumber}, ${colRef(colMap.cMat, "Maturity Date")}: Invalid calendar Maturity Date "${parsedMat.rawDisplay}" (expected DD/MM/YYYY).`);
+    } else {
+      if (parsedMat.iso <= todayIso) {
+        isMatured = true;
+        rowErrors.push(`${fileLabel} #${sheetRowNumber}, ${colRef(colMap.cMat, "Maturity Date")}: FD is already matured (${formatIsoToDdmmyyyy(parsedMat.iso)}) — excluded (only running FDs processed).`);
+      }
+      if (parsedStart.isValid && parsedMat.iso <= parsedStart.iso) {
+        rowErrors.push(`${fileLabel} #${sheetRowNumber}, ${colRef(colMap.cMat, "Maturity Date")}: Maturity Date (${formatIsoToDdmmyyyy(parsedMat.iso)}) must be after Start Date (${formatIsoToDdmmyyyy(parsedStart.iso)}).`);
+      }
     }
   }
 
@@ -6271,14 +6377,15 @@ function validateTabularUploadRow({ sheetRowNumber, rawHeaderNames, rowArr, colM
     isMatured: false,
     record: {
       rowNumber: sheetRowNumber,
+      isFreshDeposit: isFresh,
       companyName: rawBank,
       type: rawType,
       amount: amtNum,
-      interestRate: rateNum,
-      startDate: parsedStart.iso,
-      maturityDate: parsedMat.iso,
-      startDateDisplay: formatIsoToDdmmyyyy(parsedStart.iso),
-      maturityDateDisplay: formatIsoToDdmmyyyy(parsedMat.iso),
+      interestRate: isFresh ? 0 : rateNum,
+      startDate: isFresh ? "" : parsedStart.iso,
+      maturityDate: isFresh ? "" : parsedMat.iso,
+      startDateDisplay: isFresh ? "" : formatIsoToDdmmyyyy(parsedStart.iso),
+      maturityDateDisplay: isFresh ? "" : formatIsoToDdmmyyyy(parsedMat.iso),
       maturityStatus: resolvedStatus,
       holders: cleanRowHolders,
       depositFirstName: rawHolder,
@@ -6380,7 +6487,7 @@ function handleFileUpload(file, fileHandle = null) {
           );
           return;
         }
-        ingestParsedPortfolio(file.name, sizeStr, csvResult.parsed, null, csvResult.rowErrors);
+        ingestParsedPortfolio(file.name, sizeStr, csvResult.parsed, null, csvResult.rowErrors, Boolean(csvResult.isFresh));
       } catch (err) {
         applyUploadRejectedState([`CSV parse error: ${err.message}`], `⚠️ Could not parse ${file.name}.`);
       }
@@ -6428,12 +6535,21 @@ function handleFileUpload(file, fileHandle = null) {
         );
         const cLegacyHolder = findCol("DEPOSITOR NAME / JOINT NAME", "DEPOSITOR NAME", "JOINT NAME", "DEPOSIT FIRST NAME", "HOLDER", "NAME");
 
+        const isFreshSheet = cAmt >= 0 && (
+          rawHeaderNames.some(h => /FRESH\s*INVESTMENT/i.test(h)) ||
+          (cBank < 0 && cRate < 0 && cStart < 0 && cMat < 0)
+        );
+
         const missingCoreHeaders = [];
-        if (cBank < 0) missingCoreHeaders.push("COMPANY NAME / BANK");
-        if (cAmt < 0) missingCoreHeaders.push("AMOUNT");
-        if (cRate < 0) missingCoreHeaders.push("INT %");
-        if (cStart < 0) missingCoreHeaders.push("Start Date");
-        if (cMat < 0) missingCoreHeaders.push("Maturity Date");
+        if (isFreshSheet) {
+          if (cAmt < 0) missingCoreHeaders.push("Enter Fresh Investment Amount (₹)");
+        } else {
+          if (cBank < 0) missingCoreHeaders.push("COMPANY NAME / BANK");
+          if (cAmt < 0) missingCoreHeaders.push("AMOUNT");
+          if (cRate < 0) missingCoreHeaders.push("INT %");
+          if (cStart < 0) missingCoreHeaders.push("Start Date");
+          if (cMat < 0) missingCoreHeaders.push("Maturity Date");
+        }
         if (missingCoreHeaders.length > 0) {
           applyUploadRejectedState(
             [`Sheet '${sheetName}' Header Row #${headerRowIdx + 1}: Missing required column header(s): ${missingCoreHeaders.join(", ")}. Please use our downloadable FD Portfolio Template.`],
@@ -6455,7 +6571,8 @@ function handleFileUpload(file, fileHandle = null) {
             rowArr,
             colMap: { cBank, cAmt, cRate, cStart, cMat, cType, cStatus, cExistingFreq, cFreq, holderCols, cLegacyHolder },
             todayIso,
-            fileLabel: "Excel Row"
+            fileLabel: "Excel Row",
+            isFresh: isFreshSheet
           });
           if (res.skipQuietly) continue;
           if (res.isMatured) {
@@ -6483,14 +6600,16 @@ function handleFileUpload(file, fileHandle = null) {
 
         if (parsed.length === 0) {
           applyUploadRejectedState(
-            uploadRowErrors.length > 0 ? uploadRowErrors : ["No valid running FD rows found in the uploaded sheet. Fill required columns (Bank, Amount, Int %, Dates, Holder 1) and re-upload."],
-            `⚠️ No valid running FD rows found in ${file.name}. Fix the errors below and re-upload.`,
+            uploadRowErrors.length > 0 ? uploadRowErrors : [isFreshSheet
+              ? "No valid Fresh Fixed Deposit rows found in the uploaded sheet. Enter Fresh Investment Amount (₹) and Holder 1 Name, then re-upload."
+              : "No valid running FD rows found in the uploaded sheet. Fill required columns (Bank, Amount, Int %, Dates, Holder 1) and re-upload."],
+            `⚠️ No valid ${isFreshSheet ? "Fresh Fixed Deposit" : "running FD"} rows found in ${file.name}. Fix the errors below and re-upload.`,
             excelAnnotationResult
           );
           return;
         }
 
-        ingestParsedPortfolio(file.name, sizeStr, parsed, excelAnnotationResult, uploadRowErrors);
+        ingestParsedPortfolio(file.name, sizeStr, parsed, excelAnnotationResult, uploadRowErrors, isFreshSheet);
       } catch (err) {
         applyUploadRejectedState([`Error reading Excel file: ${err.message}`], `⚠️ Could not parse ${file.name}.`);
       }
@@ -6501,20 +6620,40 @@ function handleFileUpload(file, fileHandle = null) {
   }
 }
 
-function ingestParsedPortfolio(fileName, sizeStr, parsed, excelAnnotationResult = null, uploadRowErrors = []) {
+function ingestParsedPortfolio(fileName, sizeStr, parsed, excelAnnotationResult = null, uploadRowErrors = [], isFreshUpload = false) {
   runTaskWithProgress(`Reading ${fileName}`, [
     { percent: 40, detail: `Validated ${parsed.length} valid holding(s)...` },
     { percent: 100, detail: "Complete!" }
   ], () => {
+    if (isFreshUpload) {
+      state.inputMode = "fresh";
+      const radioFresh = document.getElementById("radioOptionFresh");
+      if (radioFresh) radioFresh.checked = true;
+      document.getElementById("labelOptionUpload")?.classList.remove("active");
+      document.getElementById("labelOptionManual")?.classList.remove("active");
+      document.getElementById("labelOptionFresh")?.classList.add("active");
+      const up = document.getElementById("uploadTabContent");
+      const man = document.getElementById("manualTabContent");
+      const noteEl = document.getElementById("manualToolbarNote");
+      const freshDlBtn = document.getElementById("btnFreshDownloadTemplate");
+      const freshUpBtn = document.getElementById("btnFreshUploadTemplate");
+      if (up) up.style.display = "none";
+      if (man) man.style.display = "block";
+      if (noteEl) noteEl.textContent = "✨ Fresh Fixed Deposit — enter only your new investment amount, holder name(s), and payout frequency.";
+      if (freshDlBtn) freshDlBtn.style.display = "inline-flex";
+      if (freshUpBtn) freshUpBtn.style.display = "inline-flex";
+    }
     state.portfolio = parsed;
     state.uploadRowErrors = Array.isArray(uploadRowErrors) ? uploadRowErrors : [];
     renderManualTable();
     updatePortfolioStats();
-    displayAttachedFile(fileName, sizeStr, state.portfolio.length);
-    renderUploadRowErrorBanner(state.uploadRowErrors, state.portfolio.length, fileName);
+    if (!isFreshUpload) {
+      displayAttachedFile(fileName, sizeStr, state.portfolio.length);
+      renderUploadRowErrorBanner(state.uploadRowErrors, state.portfolio.length, fileName);
+    }
     if (validateAllRequired(true)) {
       runOptimization();
-      refreshLivePrematureRatesForPortfolio();
+      if (!isFreshUpload) refreshLivePrematureRatesForPortfolio();
     } else {
       state.analysisResults = null;
       const resultsSection = document.getElementById("resultsSection");
@@ -6564,12 +6703,21 @@ function parseCsvData(csvText) {
   );
   const cLegacyHolder = findCol("DEPOSITOR NAME / JOINT NAME", "DEPOSITOR NAME", "JOINT NAME", "DEPOSIT FIRST NAME", "HOLDER", "NAME");
 
+  const isFreshCsv = cAmt >= 0 && (
+    rawHeaderNames.some(h => /FRESH\s*INVESTMENT/i.test(h)) ||
+    (cBank < 0 && cRate < 0 && cStart < 0 && cMat < 0)
+  );
+
   const missingCoreHeaders = [];
-  if (cBank < 0) missingCoreHeaders.push("COMPANY NAME / BANK");
-  if (cAmt < 0) missingCoreHeaders.push("AMOUNT");
-  if (cRate < 0) missingCoreHeaders.push("INT %");
-  if (cStart < 0) missingCoreHeaders.push("Start Date");
-  if (cMat < 0) missingCoreHeaders.push("Maturity Date");
+  if (isFreshCsv) {
+    if (cAmt < 0) missingCoreHeaders.push("Enter Fresh Investment Amount (₹)");
+  } else {
+    if (cBank < 0) missingCoreHeaders.push("COMPANY NAME / BANK");
+    if (cAmt < 0) missingCoreHeaders.push("AMOUNT");
+    if (cRate < 0) missingCoreHeaders.push("INT %");
+    if (cStart < 0) missingCoreHeaders.push("Start Date");
+    if (cMat < 0) missingCoreHeaders.push("Maturity Date");
+  }
   if (missingCoreHeaders.length > 0) {
     return {
       parsed: [],
@@ -6588,7 +6736,8 @@ function parseCsvData(csvText) {
       rowArr,
       colMap: { cBank, cAmt, cRate, cStart, cMat, cType, cStatus, cExistingFreq, cFreq, holderCols, cLegacyHolder },
       todayIso,
-      fileLabel: "CSV Row"
+      fileLabel: "CSV Row",
+      isFresh: isFreshCsv
     });
     if (res.skipQuietly) continue;
     if (!res.valid) {
@@ -6598,7 +6747,7 @@ function parseCsvData(csvText) {
     parsed.push(res.record);
   }
   state.portfolio = parsed;
-  return { parsed, rowErrors };
+  return { parsed, rowErrors, isFresh: isFreshCsv };
 }
 
 // ============================================================================
@@ -6694,6 +6843,7 @@ const MANUAL_COLUMN_META = {
 };
 
 function getManualColumnLabel(fieldKey) {
+  if (fieldKey === "amount" && state.inputMode === "fresh") return "Enter Fresh Investment Amount (₹)";
   if (MANUAL_COLUMN_META[fieldKey]) return MANUAL_COLUMN_META[fieldKey].label;
   if (fieldKey && fieldKey.startsWith("holder_")) {
     const hNum = (parseInt(fieldKey.split("_")[1], 10) || 0) + 1;
@@ -6820,23 +6970,26 @@ function clearManualTabError(el = null, deferMs = 2500) {
 
 function getManualFieldValidState(idx, fieldKey, item = state.portfolio[idx]) {
   if (!item) return false;
+  const isFresh = Boolean(item.isFreshDeposit) || state.inputMode === "fresh";
   const todayIso = getTodayLocalIso();
 
   if (fieldKey === "companyName") {
-    return Boolean(String(item.companyName || "").trim());
+    return isFresh ? true : Boolean(String(item.companyName || "").trim());
   }
   if (fieldKey === "amount") {
     const num = Number(item.amount);
     return item.amount !== "" && item.amount !== null && item.amount !== undefined && Number.isFinite(num) && num > 0;
   }
   if (fieldKey === "interestRate") {
+    if (isFresh) return true;
     const rate = Number(item.interestRate);
     return item.interestRate !== "" && item.interestRate !== null && item.interestRate !== undefined && Number.isFinite(rate) && rate > 0 && rate <= 25;
   }
   if (fieldKey === "existingInterestFrequency") {
-    return Boolean(normalizePayoutFrequency(item.existingInterestFrequency));
+    return isFresh ? true : Boolean(normalizePayoutFrequency(item.existingInterestFrequency));
   }
   if (fieldKey === "startDate") {
+    if (isFresh) return true;
     const iso = String(item.startDate || "").trim();
     const disp = item.startDateDisplay !== undefined ? String(item.startDateDisplay).trim() : formatIsoToDdmmyyyy(iso);
     if (!iso || !isStrictIsoDate(iso) || iso > todayIso) return false;
@@ -6844,6 +6997,7 @@ function getManualFieldValidState(idx, fieldKey, item = state.portfolio[idx]) {
     return true;
   }
   if (fieldKey === "maturityDate") {
+    if (isFresh) return true;
     const iso = String(item.maturityDate || "").trim();
     const disp = item.maturityDateDisplay !== undefined ? String(item.maturityDateDisplay).trim() : formatIsoToDdmmyyyy(iso);
     if (!iso || !isStrictIsoDate(iso) || iso <= todayIso) return false;
@@ -6906,15 +7060,19 @@ function getRecordValidationIssues(item, idx, options = {}) {
   }
 
   const colTxt = (fieldKey) => `Column "${getManualColumnLabel(fieldKey)}"`;
-  const company = String(item.companyName || "").trim();
-  if (!company) {
-    issues.push({
-      rowNum,
-      fieldKey: "companyName",
-      colLabel: getManualColumnLabel("companyName"),
-      kind: "missing",
-      message: `${rowPrefix} #${rowNum}, ${colTxt("companyName")}: Select or enter a Bank Name.`
-    });
+  const isFresh = Boolean(item.isFreshDeposit) || state.inputMode === "fresh";
+
+  if (!isFresh) {
+    const company = String(item.companyName || "").trim();
+    if (!company) {
+      issues.push({
+        rowNum,
+        fieldKey: "companyName",
+        colLabel: getManualColumnLabel("companyName"),
+        kind: "missing",
+        message: `${rowPrefix} #${rowNum}, ${colTxt("companyName")}: Select or enter a Bank Name.`
+      });
+    }
   }
 
   const amtNum = Number(item.amount);
@@ -6924,7 +7082,7 @@ function getRecordValidationIssues(item, idx, options = {}) {
       fieldKey: "amount",
       colLabel: getManualColumnLabel("amount"),
       kind: "missing",
-      message: `${rowPrefix} #${rowNum}, ${colTxt("amount")}: Enter FD Amount (₹ greater than 0).`
+      message: `${rowPrefix} #${rowNum}, ${colTxt("amount")}: Enter ${isFresh ? "Fresh Investment Amount" : "FD Amount"} (₹ greater than 0).`
     });
   } else if (!Number.isFinite(amtNum) || amtNum <= 0) {
     issues.push({
@@ -6932,103 +7090,105 @@ function getRecordValidationIssues(item, idx, options = {}) {
       fieldKey: "amount",
       colLabel: getManualColumnLabel("amount"),
       kind: "invalid",
-      message: `${rowPrefix} #${rowNum}, ${colTxt("amount")}: FD Amount must be greater than 0.`
+      message: `${rowPrefix} #${rowNum}, ${colTxt("amount")}: ${isFresh ? "Fresh Investment Amount" : "FD Amount"} must be greater than 0.`
     });
   }
 
-  const rateNum = Number(item.interestRate);
-  if (item.interestRate === "" || item.interestRate === null || item.interestRate === undefined) {
-    issues.push({
-      rowNum,
-      fieldKey: "interestRate",
-      colLabel: getManualColumnLabel("interestRate"),
-      kind: "missing",
-      message: `${rowPrefix} #${rowNum}, ${colTxt("interestRate")}: Enter Interest Rate % (0.01–25).`
-    });
-  } else if (!Number.isFinite(rateNum) || rateNum <= 0 || rateNum > 25) {
-    issues.push({
-      rowNum,
-      fieldKey: "interestRate",
-      colLabel: getManualColumnLabel("interestRate"),
-      kind: "invalid",
-      message: `${rowPrefix} #${rowNum}, ${colTxt("interestRate")}: Interest Rate % must be between 0.01 and 25.`
-    });
-  }
-
-  if (!normalizePayoutFrequency(item.existingInterestFrequency)) {
-    issues.push({
-      rowNum,
-      fieldKey: "existingInterestFrequency",
-      colLabel: getManualColumnLabel("existingInterestFrequency"),
-      kind: "missing",
-      message: `${rowPrefix} #${rowNum}, ${colTxt("existingInterestFrequency")}: Select Interest Frequency.`
-    });
-  }
-
-  const startIso = String(item.startDate || "").trim();
-  const startDisp = item.startDateDisplay !== undefined ? String(item.startDateDisplay).trim() : "";
-  if (!startIso && !startDisp) {
-    issues.push({
-      rowNum,
-      fieldKey: "startDate",
-      colLabel: getManualColumnLabel("startDate"),
-      kind: "missing",
-      message: `${rowPrefix} #${rowNum}, ${colTxt("startDate")}: Enter valid FD Start Date (DD/MM/YYYY).`
-    });
-  } else if (!isStrictIsoDate(startIso) || (startDisp && parseDdmmyyyyToIso(startDisp) !== startIso)) {
-    issues.push({
-      rowNum,
-      fieldKey: "startDate",
-      colLabel: getManualColumnLabel("startDate"),
-      kind: "invalid",
-      message: `${rowPrefix} #${rowNum}, ${colTxt("startDate")}: Invalid calendar Start Date (expected DD/MM/YYYY).`
-    });
-  } else if (startIso > todayIso) {
-    issues.push({
-      rowNum,
-      fieldKey: "startDate",
-      colLabel: getManualColumnLabel("startDate"),
-      kind: "invalid",
-      message: `${rowPrefix} #${rowNum}, ${colTxt("startDate")}: Start Date cannot be after today (${todayDmy}).`
-    });
-  }
-
-  const matIso = String(item.maturityDate || "").trim();
-  const matDisp = item.maturityDateDisplay !== undefined ? String(item.maturityDateDisplay).trim() : "";
-  if (!matIso && !matDisp) {
-    issues.push({
-      rowNum,
-      fieldKey: "maturityDate",
-      colLabel: getManualColumnLabel("maturityDate"),
-      kind: "missing",
-      message: `${rowPrefix} #${rowNum}, ${colTxt("maturityDate")}: Enter valid FD Maturity Date (DD/MM/YYYY).`
-    });
-  } else if (!isStrictIsoDate(matIso) || (matDisp && parseDdmmyyyyToIso(matDisp) !== matIso)) {
-    issues.push({
-      rowNum,
-      fieldKey: "maturityDate",
-      colLabel: getManualColumnLabel("maturityDate"),
-      kind: "invalid",
-      message: `${rowPrefix} #${rowNum}, ${colTxt("maturityDate")}: Invalid calendar Maturity Date (expected DD/MM/YYYY).`
-    });
-  } else {
-    if (matIso <= todayIso) {
+  if (!isFresh) {
+    const rateNum = Number(item.interestRate);
+    if (item.interestRate === "" || item.interestRate === null || item.interestRate === undefined) {
       issues.push({
         rowNum,
-        fieldKey: "maturityDate",
-        colLabel: getManualColumnLabel("maturityDate"),
+        fieldKey: "interestRate",
+        colLabel: getManualColumnLabel("interestRate"),
+        kind: "missing",
+        message: `${rowPrefix} #${rowNum}, ${colTxt("interestRate")}: Enter Interest Rate % (0.01–25).`
+      });
+    } else if (!Number.isFinite(rateNum) || rateNum <= 0 || rateNum > 25) {
+      issues.push({
+        rowNum,
+        fieldKey: "interestRate",
+        colLabel: getManualColumnLabel("interestRate"),
         kind: "invalid",
-        message: `${rowPrefix} #${rowNum}, ${colTxt("maturityDate")}: FD is already matured (${formatIsoToDdmmyyyy(matIso)}) — only running FDs are processed.`
+        message: `${rowPrefix} #${rowNum}, ${colTxt("interestRate")}: Interest Rate % must be between 0.01 and 25.`
       });
     }
-    if (isStrictIsoDate(startIso) && matIso <= startIso) {
+
+    if (!normalizePayoutFrequency(item.existingInterestFrequency)) {
+      issues.push({
+        rowNum,
+        fieldKey: "existingInterestFrequency",
+        colLabel: getManualColumnLabel("existingInterestFrequency"),
+        kind: "missing",
+        message: `${rowPrefix} #${rowNum}, ${colTxt("existingInterestFrequency")}: Select Interest Frequency.`
+      });
+    }
+
+    const startIso = String(item.startDate || "").trim();
+    const startDisp = item.startDateDisplay !== undefined ? String(item.startDateDisplay).trim() : "";
+    if (!startIso && !startDisp) {
+      issues.push({
+        rowNum,
+        fieldKey: "startDate",
+        colLabel: getManualColumnLabel("startDate"),
+        kind: "missing",
+        message: `${rowPrefix} #${rowNum}, ${colTxt("startDate")}: Enter valid FD Start Date (DD/MM/YYYY).`
+      });
+    } else if (!isStrictIsoDate(startIso) || (startDisp && parseDdmmyyyyToIso(startDisp) !== startIso)) {
+      issues.push({
+        rowNum,
+        fieldKey: "startDate",
+        colLabel: getManualColumnLabel("startDate"),
+        kind: "invalid",
+        message: `${rowPrefix} #${rowNum}, ${colTxt("startDate")}: Invalid calendar Start Date (expected DD/MM/YYYY).`
+      });
+    } else if (startIso > todayIso) {
+      issues.push({
+        rowNum,
+        fieldKey: "startDate",
+        colLabel: getManualColumnLabel("startDate"),
+        kind: "invalid",
+        message: `${rowPrefix} #${rowNum}, ${colTxt("startDate")}: Start Date cannot be after today (${todayDmy}).`
+      });
+    }
+
+    const matIso = String(item.maturityDate || "").trim();
+    const matDisp = item.maturityDateDisplay !== undefined ? String(item.maturityDateDisplay).trim() : "";
+    if (!matIso && !matDisp) {
+      issues.push({
+        rowNum,
+        fieldKey: "maturityDate",
+        colLabel: getManualColumnLabel("maturityDate"),
+        kind: "missing",
+        message: `${rowPrefix} #${rowNum}, ${colTxt("maturityDate")}: Enter valid FD Maturity Date (DD/MM/YYYY).`
+      });
+    } else if (!isStrictIsoDate(matIso) || (matDisp && parseDdmmyyyyToIso(matDisp) !== matIso)) {
       issues.push({
         rowNum,
         fieldKey: "maturityDate",
         colLabel: getManualColumnLabel("maturityDate"),
         kind: "invalid",
-        message: `${rowPrefix} #${rowNum}, ${colTxt("maturityDate")}: Maturity Date must be after Start Date.`
+        message: `${rowPrefix} #${rowNum}, ${colTxt("maturityDate")}: Invalid calendar Maturity Date (expected DD/MM/YYYY).`
       });
+    } else {
+      if (matIso <= todayIso) {
+        issues.push({
+          rowNum,
+          fieldKey: "maturityDate",
+          colLabel: getManualColumnLabel("maturityDate"),
+          kind: "invalid",
+          message: `${rowPrefix} #${rowNum}, ${colTxt("maturityDate")}: FD is already matured (${formatIsoToDdmmyyyy(matIso)}) — only running FDs are processed.`
+        });
+      }
+      if (isStrictIsoDate(startIso) && matIso <= startIso) {
+        issues.push({
+          rowNum,
+          fieldKey: "maturityDate",
+          colLabel: getManualColumnLabel("maturityDate"),
+          kind: "invalid",
+          message: `${rowPrefix} #${rowNum}, ${colTxt("maturityDate")}: Maturity Date must be after Start Date.`
+        });
+      }
     }
   }
 
@@ -7105,7 +7265,7 @@ function getManualRowErrorSummaries() {
 
 function isProcessableRecord(item, idx = 0, todayIso = getTodayLocalIso()) {
   if (!item || typeof item !== "object") return false;
-  return getRecordValidationIssues(item, idx, { todayIso, isManual: state.inputMode === "manual" }).length === 0;
+  return getRecordValidationIssues(item, idx, { todayIso, isManual: state.inputMode === "manual" || state.inputMode === "fresh" }).length === 0;
 }
 
 function getProcessablePortfolio() {
@@ -7192,16 +7352,23 @@ function getFirstManualRowError(idx) {
     ? item.holders
     : (item.depositFirstName ? [String(item.depositFirstName).trim()] : []);
 
-  const checks = [
-    ["companyName", item.companyName],
-    ["amount", item.amount],
-    ["interestRate", item.interestRate],
-    ["existingInterestFrequency", item.existingInterestFrequency || ""],
-    ["startDate", startRaw],
-    ["maturityDate", matRaw],
-    ["holder_0", holders[0] || item.depositFirstName || ""],
-    ["payoutFrequency", item.payoutFrequency || ""]
-  ];
+  const isFresh = Boolean(item && item.isFreshDeposit) || state.inputMode === "fresh";
+  const checks = isFresh
+    ? [
+        ["amount", item.amount],
+        ["holder_0", holders[0] || item.depositFirstName || ""],
+        ["payoutFrequency", item.payoutFrequency || ""]
+      ]
+    : [
+        ["companyName", item.companyName],
+        ["amount", item.amount],
+        ["interestRate", item.interestRate],
+        ["existingInterestFrequency", item.existingInterestFrequency || ""],
+        ["startDate", startRaw],
+        ["maturityDate", matRaw],
+        ["holder_0", holders[0] || item.depositFirstName || ""],
+        ["payoutFrequency", item.payoutFrequency || ""]
+      ];
 
   for (const [fieldKey, val] of checks) {
     const msg = validateManualFieldValue(idx, fieldKey, val, item);
@@ -7419,33 +7586,52 @@ function renderManualTable() {
   const tbody = document.getElementById("manualTableBody");
   if (!tbody) return;
 
+  const isFreshMode = state.inputMode === "fresh";
   if (thead) {
-    thead.innerHTML = `
-      <tr>
-        <th rowspan="2" style="width: 40px;">#</th>
-        <th colspan="6" class="th-group-current th-group-divider">Current FD (Existing Deposit Details)</th>
-        <th colspan="2" class="th-group-new">Processed New FD (Splitting Logic &amp; Payout)</th>
-        <th rowspan="2" style="width: 45px;"></th>
-      </tr>
-      <tr>
-        <th class="th-sub-current" style="min-width: 225px; width: 235px;" data-i18n="thBank">Bank Name<span class="th-subhint">(where you currently hold your FD)</span></th>
-        <th class="th-sub-current" style="min-width: 185px; width: 195px;" data-i18n="thAmount">Amount (₹)<span class="th-subhint">(how much FD you are holding)</span></th>
-        <th class="th-sub-current" style="min-width: 145px; width: 155px;" data-i18n="thInt">Int %<span class="th-subhint">(annual FD rate %)</span></th>
-        <th class="th-sub-current" style="min-width: 195px; width: 205px;">Interest Frequency <span class="req">*</span></th>
-        <th class="th-sub-current" style="min-width: 170px; width: 175px;" data-i18n="thStart">FD Start Date</th>
-        <th class="th-sub-current th-group-divider" style="min-width: 170px; width: 175px;" data-i18n="thMat">FD Maturity Date</th>
-        <th class="holder-col-th th-sub-new" style="min-width: 245px; width: 265px;">Holder Names (1–5) <span class="req">*</span><span class="th-subhint">(min 2 letters; click + Add Holder)</span></th>
-        <th class="th-sub-new" style="min-width: 195px; width: 205px;">Interest Payout Frequency <span class="req">*</span></th>
-      </tr>
-    `;
+    if (isFreshMode) {
+      thead.innerHTML = `
+        <tr>
+          <th rowspan="2" style="width: 40px;">#</th>
+          <th colspan="1" class="th-group-current th-group-divider">Fresh Fixed Deposit (New Capital)</th>
+          <th colspan="2" class="th-group-new">Processed New FD (Splitting Logic &amp; Payout)</th>
+          <th rowspan="2" style="width: 45px;"></th>
+        </tr>
+        <tr>
+          <th class="th-sub-current th-group-divider" style="min-width: 245px; width: 265px;">Enter Fresh Investment Amount (₹)<span class="th-subhint">(new funds available to invest)</span></th>
+          <th class="holder-col-th th-sub-new" style="min-width: 245px; width: 265px;">Holder Names (1–5) <span class="req">*</span><span class="th-subhint">(min 2 letters; click + Add Holder)</span></th>
+          <th class="th-sub-new" style="min-width: 195px; width: 205px;">Interest Payout Frequency <span class="req">*</span></th>
+        </tr>
+      `;
+    } else {
+      thead.innerHTML = `
+        <tr>
+          <th rowspan="2" style="width: 40px;">#</th>
+          <th colspan="6" class="th-group-current th-group-divider">Current FD (Existing Deposit Details)</th>
+          <th colspan="2" class="th-group-new">Processed New FD (Splitting Logic &amp; Payout)</th>
+          <th rowspan="2" style="width: 45px;"></th>
+        </tr>
+        <tr>
+          <th class="th-sub-current" style="min-width: 225px; width: 235px;" data-i18n="thBank">Bank Name<span class="th-subhint">(where you currently hold your FD)</span></th>
+          <th class="th-sub-current" style="min-width: 185px; width: 195px;" data-i18n="thAmount">Amount (₹)<span class="th-subhint">(how much FD you are holding)</span></th>
+          <th class="th-sub-current" style="min-width: 145px; width: 155px;" data-i18n="thInt">Int %<span class="th-subhint">(annual FD rate %)</span></th>
+          <th class="th-sub-current" style="min-width: 195px; width: 205px;">Interest Frequency <span class="req">*</span></th>
+          <th class="th-sub-current" style="min-width: 170px; width: 175px;" data-i18n="thStart">FD Start Date</th>
+          <th class="th-sub-current th-group-divider" style="min-width: 170px; width: 175px;" data-i18n="thMat">FD Maturity Date</th>
+          <th class="holder-col-th th-sub-new" style="min-width: 245px; width: 265px;">Holder Names (1–5) <span class="req">*</span><span class="th-subhint">(min 2 letters; click + Add Holder)</span></th>
+          <th class="th-sub-new" style="min-width: 195px; width: 205px;">Interest Payout Frequency <span class="req">*</span></th>
+        </tr>
+      `;
+    }
   }
 
   tbody.innerHTML = "";
-  const totalCols = 10;
+  const totalCols = isFreshMode ? 5 : 10;
 
   if (!state.portfolio || state.portfolio.length === 0) {
     const emptyTr = document.createElement("tr");
-    emptyTr.innerHTML = `<td colspan="${totalCols}" style="text-align: center; padding: 22px 16px; color: #475569; font-weight: 600;">No FDs added yet. Click <strong>➕ Add New Row</strong> above to add your first FD.</td>`;
+    emptyTr.innerHTML = `<td colspan="${totalCols}" style="text-align: center; padding: 22px 16px; color: #475569; font-weight: 600;">${isFreshMode
+      ? "No fresh investment amounts added yet. Click <strong>➕ Add New Row</strong> above to enter your fresh investment amount."
+      : "No FDs added yet. Click <strong>➕ Add New Row</strong> above to add your first FD."}</td>`;
     tbody.appendChild(emptyTr);
     validateAllRequired();
     return;
@@ -7539,6 +7725,45 @@ function renderManualTable() {
     `;
 
     const bankDisplayText = item.companyName ? item.companyName : "-- Select Bank --";
+    if (isFreshMode) {
+      tr.innerHTML = `
+        <td style="text-align: center; font-weight: 700; color: #64748B;">${index + 1}</td>
+        <td class="td-current-fd td-group-divider">
+          <div class="currency-input-wrap">
+            <span class="currency-symbol-prefix">₹</span>
+            <input type="text" inputmode="numeric" class="data-table-input manual-cell-input amount-input-field"
+              data-field="amount"
+              placeholder="e.g. 10,00,000"
+              value="${amtFormatted}"
+              onfocus="handleInputAutoSelect(this)"
+              onpointerup="if(!this.dataset.selected){handleInputAutoSelect(this); this.dataset.selected='1';}"
+              oninput="clearManualTabError(this); handleRowAmountInput(${index}, this)"
+              onblur="this.dataset.selected=''; handleRowAmountBlur(${index}, this)"
+              onkeydown="handleManualCellKeydown(event, ${index}, 'amount', this)">
+          </div>
+          <div class="indian-currency-subtext">${amtVal ? `₹ ${formatIndianLakhs(amtVal)}` : ""}</div>
+        </td>
+        ${holderCellsHtml}
+        <td class="td-new-fd">
+          <select class="form-select-table manual-cell-input"
+            data-field="payoutFrequency"
+            onchange="clearManualTabError(this); updateRowField(${index}, 'payoutFrequency', this.value)"
+            onkeydown="handleManualCellKeydown(event, ${index}, 'payoutFrequency', this)">
+            ${getPayoutFrequencyOptions(item.payoutFrequency)}
+          </select>
+        </td>
+        <td style="text-align: center;"><button type="button" class="btn-del-row" onclick="deleteRow(${index})" title="Delete Row">&times;</button></td>
+      `;
+      tbody.appendChild(tr);
+      const errTr = document.createElement("tr");
+      errTr.className = "manual-row-error-tr";
+      errTr.setAttribute("data-error-for-row", String(index));
+      errTr.style.display = "none";
+      errTr.innerHTML = `<td colspan="${totalCols}" class="manual-row-error-td"><div class="manual-row-error-inline" role="alert"></div></td>`;
+      tbody.appendChild(errTr);
+      syncManualRowFieldBorders(index);
+      return;
+    }
     tr.innerHTML = `
       <td style="text-align: center; font-weight: 700; color: #64748B;">${index + 1}</td>
       <td class="td-current-fd">
@@ -8022,7 +8247,7 @@ function validateAllRequired(skipAutoSync = false) {
       }
     }
     if (!state.inputMode) {
-      errors.push("Choose 'Upload Excel File' or 'Enter Directly In-App' in Section 2.");
+      errors.push("Choose 'Upload Excel File', 'Enter Directly In-App', or 'Fresh Fixed Deposit' in Section 2.");
     } else if (state.inputMode === "upload") {
       renderUploadRowErrorBanner(state.uploadRowErrors, processable.length);
       if (state.uploadRowErrors && state.uploadRowErrors.length > 0) {
@@ -8044,9 +8269,13 @@ function validateAllRequired(skipAutoSync = false) {
       const manualSummaries = getManualRowErrorSummaries();
       renderManualNavErrorBanner(manualSummaries);
       if (!state.portfolio || state.portfolio.length === 0) {
-        errors.push("Add at least one Fixed Deposit row in Section 2 (click '➕ Add New Row').");
+        errors.push(state.inputMode === "fresh"
+          ? "Add at least one Fresh Fixed Deposit row in Section 2 (click '➕ Add New Row')."
+          : "Add at least one Fixed Deposit row in Section 2 (click '➕ Add New Row').");
       } else if (processable.length === 0) {
-        errors.push("Complete all required fields in at least one FD row above (missing/invalid details are shown directly below each row).");
+        errors.push(state.inputMode === "fresh"
+          ? "Complete the fresh investment amount, holder name, and payout frequency in at least one row above."
+          : "Complete all required fields in at least one FD row above (missing/invalid details are shown directly below each row).");
       } else if (manualSummaries.length > 0) {
         excludedWarnings = manualSummaries;
       }
@@ -9003,6 +9232,13 @@ function computePortfolioOptimizationPlan(riskModeOverride = state.riskMode) {
 
     const rawHolderInfo = resolveEffectiveHolders(item);
 
+    // Fresh Fixed Deposit: treat full amount directly as new capital with zero existing-FD assumptions
+    if (item.isFreshDeposit) {
+      const itemPayoutFreq = normalizePayoutFrequency(item.payoutFrequency) || "End of the tenure";
+      maturedQueue.push({ item, index, matDate: null, rawHolderInfo, itemPayoutFreq, isFreshDeposit: true });
+      return;
+    }
+
     // Check Special Sovereign / Statutory Lock-In Schemes (SCSS across any bank/amount, PPF, NSC, KVP, 5-Yr Tax Saver FD)
     const upperBank = (item.companyName || "").toUpperCase();
     const isLegacySbiScss = state.fdType === "senior citizen FD" && item.amount === 3000000 && Math.abs(item.interestRate - 8.2) < 0.001 && (upperBank.includes("SBI") || upperBank.includes("STATE BANK OF INDIA"));
@@ -9240,8 +9476,8 @@ function computePortfolioOptimizationPlan(riskModeOverride = state.riskMode) {
     });
   });
 
-  // Pass 2a: Allocate Overdue / Matured FDs (0% exit penalty) using tenure-matched rates & distinct banks across FDs
-  maturedQueue.forEach(({ item, index, matDate, rawHolderInfo, itemPayoutFreq }) => {
+  // Pass 2a: Allocate Overdue / Matured FDs & Fresh Fixed Deposits (0% exit penalty) using tenure-matched rates
+  maturedQueue.forEach(({ item, index, matDate, rawHolderInfo, itemPayoutFreq, isFreshDeposit = false }) => {
     const rawHolderName = rawHolderInfo.actualNames.join(", ");
     const targetDays = 666;
     const maturedTargetBanks = getActiveTargetBanks(state.fdType, targetDays, effectiveMode);
@@ -9260,28 +9496,33 @@ function computePortfolioOptimizationPlan(riskModeOverride = state.riskMode) {
     });
     const targetRate = splitPlan.rate;
     const effectiveTargetRate = splitPlan.effectiveRate || targetRate;
-    const idleGain = item.amount * (effectiveTargetRate - 0.03) * (targetDays / 365);
     const totalEarn = item.amount * effectiveTargetRate * (targetDays / 365);
+    const idleGain = isFreshDeposit
+      ? totalEarn
+      : item.amount * (effectiveTargetRate - 0.03) * (targetDays / 365);
 
     totalReallocatedPrincipal += item.amount;
     totalNetGain += idleGain;
     reallocatedUninsured += splitPlan.uninsuredAmount;
 
-    const daysOverdue = Math.max(1, Math.round((execDate - matDate) / 86400000));
+    const daysOverdue = (!isFreshDeposit && matDate)
+      ? Math.max(1, Math.round((execDate - matDate) / 86400000))
+      : 0;
 
     sec1Matured.push({
       fdNo: `FD-${String(index + 1).padStart(2, "0")}`,
       sourceItemRef: item,
       rowNumber: item.rowNumber || (index + 1),
+      isFreshDeposit,
       holderName: rawHolderName,
       actualHolders: rawHolderInfo.actualNames,
       actualHolderCount: splitPlan.actualHolderCount,
       payoutFrequency: itemPayoutFreq,
-      bank: item.companyName,
+      bank: isFreshDeposit ? "Fresh Investment" : item.companyName,
       amount: item.amount,
-      startDate: item.startDate,
-      maturityDate: item.maturityDate,
-      currentRate: item.interestRate,
+      startDate: isFreshDeposit ? "" : item.startDate,
+      maturityDate: isFreshDeposit ? "" : item.maturityDate,
+      currentRate: isFreshDeposit ? 0 : item.interestRate,
       penaltyRate: 0.0,
       moveToBank: splitPlan.bank,
       allocations: splitPlan.allocations,
@@ -9295,7 +9536,7 @@ function computePortfolioOptimizationPlan(riskModeOverride = state.riskMode) {
       gain: idleGain,
       gainFormatted: `+${formatInr(idleGain)}`,
       totalEarn,
-      subGain: `(+${formatInr(totalEarn)} gross)`,
+      subGain: isFreshDeposit ? "(Expected interest)" : `(+${formatInr(totalEarn)} gross)`,
       daysOverdue
     });
   });
@@ -9496,7 +9737,12 @@ function updateAnalysisSummaryCards() {
   if (kpiGain) kpiGain.textContent = `+${formatInr(res.totalNetGain)}`;
   if (kpiCap) kpiCap.textContent = formatInr(res.totalReallocatedPrincipal);
   if (kpiAct) kpiAct.textContent = fmt("kpiFdsSuffix", { count: res.sec1Matured.length + res.sec2BreakMove.length });
-  if (kpiActDesc) kpiActDesc.textContent = fmt("kpiMaturedSwitches", { matured: res.sec1Matured.length, switches: res.sec2BreakMove.length });
+  if (kpiActDesc) {
+    const allFreshSec1 = res.sec1Matured.length > 0 && res.sec1Matured.every(it => it && it.isFreshDeposit);
+    kpiActDesc.textContent = allFreshSec1 && res.sec2BreakMove.length === 0
+      ? `${res.sec1Matured.length} fresh FD${res.sec1Matured.length === 1 ? "" : "s"} • new capital`
+      : fmt("kpiMaturedSwitches", { matured: res.sec1Matured.length, switches: res.sec2BreakMove.length });
+  }
 
   const dicgcStat = document.getElementById("kpiDicgcStatus");
   const dicgcDesc = document.getElementById("kpiDicgcDesc");
@@ -9724,6 +9970,9 @@ function renderAllocationSubtable(item, isSimple = false) {
 }
 
 function renderAmountAndDatesCell(item) {
+  if (item && item.isFreshDeposit) {
+    return `<td class="col-rep-amt"><div class="rep-cell-bold">${formatInr(item.amount)}</div><div class="rep-cell-dates">Fresh Capital</div><div class="rep-cell-dates">New Investment</div></td>`;
+  }
   return `<td class="col-rep-amt"><div class="rep-cell-bold">${formatInr(item.amount)}</div><div class="rep-cell-dates">Start: ${escapeHtml(formatIsoToDdmmyyyy(item.startDate))}</div><div class="rep-cell-dates">Mat: ${escapeHtml(formatIsoToDdmmyyyy(item.maturityDate))}</div></td>`;
 }
 
@@ -9748,7 +9997,11 @@ function getJustificationBullets(type, item) {
 
   const bullets = [];
   if (type === "sec1") {
-    bullets.push(`Matured ${formatCompactYmdFromDays(item.daysOverdue)} ago (0% penalty); reinvesting ${formatInr(item.amount)} adds +${formatInr(item.gain)} extra interest.`);
+    if (item.isFreshDeposit) {
+      bullets.push(`Fresh investment of ${formatInr(item.amount)} allocated directly to top RBI banks (est. interest +${formatInr(item.totalEarn)}).`);
+    } else {
+      bullets.push(`Matured ${formatCompactYmdFromDays(item.daysOverdue)} ago (0% penalty); reinvesting ${formatInr(item.amount)} adds +${formatInr(item.gain)} extra interest.`);
+    }
   } else {
     const appPct = typeof item.applicableCardRate === "number" ? (item.applicableCardRate * 100).toFixed(2) : Number(item.currentRate || 0).toFixed(2);
     const brkPct = typeof item.effectiveBreakRate === "number" ? (item.effectiveBreakRate * 100).toFixed(2) : appPct;
@@ -9900,12 +10153,12 @@ function renderJustificationTableSection(res) {
       : "";
     rows.push(`
       <tr>
-        <td class="just-col-fd"><div class="rep-cell-bold">${escapeHtml(item.fdNo)}</div><div class="rep-cell-muted">Row ${item.rowNumber}</div><span class="just-action-pill just-pill-matured">Matured — Move</span></td>
-        <td class="just-col-existing"><div class="rep-cell-bold">${escapeHtml(item.bank)}</div><div>${formatInr(item.amount)} @ ${Number(item.currentRate || 0).toFixed(2)}%</div><div class="rep-cell-muted">${item.daysOverdue}d overdue</div></td>
-        <td class="just-col-econ">Matured FD earns ~3.0% savings rate with <strong>0% exit penalty</strong>; moving to ${escapeHtml(item.newRate)} captures higher yield immediately.${escapeHtml(splitNote)}</td>
+        <td class="just-col-fd"><div class="rep-cell-bold">${escapeHtml(item.fdNo)}</div><div class="rep-cell-muted">Row ${item.rowNumber}</div><span class="just-action-pill just-pill-matured">${item.isFreshDeposit ? "Fresh — Invest" : "Matured — Move"}</span></td>
+        <td class="just-col-existing"><div class="rep-cell-bold">${escapeHtml(item.bank)}</div><div>${item.isFreshDeposit ? `${formatInr(item.amount)} (New capital)` : `${formatInr(item.amount)} @ ${Number(item.currentRate || 0).toFixed(2)}%`}</div><div class="rep-cell-muted">${item.isFreshDeposit ? "No existing FD" : `${item.daysOverdue}d overdue`}</div></td>
+        <td class="just-col-econ">${item.isFreshDeposit ? `Fresh investment capital allocated directly to optimal RBI banks at <strong>${escapeHtml(item.newRate)}</strong> with zero existing-FD break penalty.${escapeHtml(splitNote)}` : `Matured FD earns ~3.0% savings rate with <strong>0% exit penalty</strong>; moving to ${escapeHtml(item.newRate)} captures higher yield immediately.${escapeHtml(splitNote)}`}</td>
         <td class="just-col-target">${targetHtml}</td>
         <td class="just-col-safety">${safetyHtml}</td>
-        <td class="just-col-outcome"><div class="rep-cell-bold">${formatRateWithAggregatorMarker(item.newRate, item.moveToBank)}</div><div class="rep-cell-green">${escapeHtml(item.gainFormatted)}</div><div class="rep-cell-muted">Gross: ${formatInr(item.totalEarn)}</div></td>
+        <td class="just-col-outcome"><div class="rep-cell-bold">${formatRateWithAggregatorMarker(item.newRate, item.moveToBank)}</div><div class="rep-cell-green">${escapeHtml(item.gainFormatted)}</div><div class="rep-cell-muted">${item.isFreshDeposit ? "Est. Interest" : `Gross: ${formatInr(item.totalEarn)}`}</div></td>
       </tr>
     `);
   });
@@ -10026,9 +10279,13 @@ function renderChecklistReport() {
 
   const renderSec1Block = (items) => {
     if (!items.length) return "";
+    const allFresh = items.every(it => it && it.isFreshDeposit);
+    const sec1Heading = allFresh
+      ? `1. Allocate Fresh Capital — ${items.length} Fresh Fixed Deposit(s)`
+      : fmt("repSec1Title", { count: items.length });
     return `
       <div class="rep-section-header">
-        <div class="rep-section-title">${escapeHtml(fmt("repSec1Title", { count: items.length }))}</div>
+        <div class="rep-section-title">${escapeHtml(sec1Heading)}</div>
         <div class="rep-section-meta">${escapeHtml(fmt("repTotalPrincipal", { amt: formatInr(sec1Principal) }))}</div>
       </div>
       <table class="rep-table">
@@ -10045,10 +10302,12 @@ function renderChecklistReport() {
           <tbody class="rep-row-group">
             <tr>
               ${renderFdNoCell(item)}
-              ${renderSourceBankCell(item, `<div class="rep-cell-muted">${escapeHtml(fmt("lblCurrent", { rate: item.currentRate }))} | ${escapeHtml(fmt("lblPen", { pen: "0.0" }))}</div>`)}
+              ${renderSourceBankCell(item, item.isFreshDeposit
+                ? `<div class="rep-cell-muted">New Capital | No existing FD</div>`
+                : `<div class="rep-cell-muted">${escapeHtml(fmt("lblCurrent", { rate: item.currentRate }))} | ${escapeHtml(fmt("lblPen", { pen: "0.0" }))}</div>`)}
               ${renderAmountAndDatesCell(item)}
               <td class="col-rep-action col-rep-action-subtable">${renderAllocationSubtable(item, isSimpleReport)}</td>
-              <td class="col-rep-benefit"><div class="rep-cell-bold">${formatRateWithAggregatorMarker(item.newRate, item.moveToBank)}${item.isBlendedRate ? ` <span style="font-size:7.4pt;color:#475569;font-weight:600;">(Avg)</span>` : ""}</div><div class="rep-cell-green">${escapeHtml(fmt("lblGain", { gain: item.gainFormatted }))}</div><div class="rep-cell-muted">${escapeHtml(fmt("lblGross", { gross: formatInr(item.totalEarn) }))}</div><div class="rep-cell-muted">Payout: ${escapeHtml(item.payoutFrequency || "End of the tenure")}</div></td>
+              <td class="col-rep-benefit"><div class="rep-cell-bold">${formatRateWithAggregatorMarker(item.newRate, item.moveToBank)}${item.isBlendedRate ? ` <span style="font-size:7.4pt;color:#475569;font-weight:600;">(Avg)</span>` : ""}</div><div class="rep-cell-green">${escapeHtml(item.isFreshDeposit ? `Est. Int: ${item.gainFormatted}` : fmt("lblGain", { gain: item.gainFormatted }))}</div>${item.isFreshDeposit ? "" : `<div class="rep-cell-muted">${escapeHtml(fmt("lblGross", { gross: formatInr(item.totalEarn) }))}</div>`}<div class="rep-cell-muted">Payout: ${escapeHtml(item.payoutFrequency || "End of the tenure")}</div></td>
             </tr>
           </tbody>
         `).join("")}
@@ -10215,7 +10474,9 @@ function renderChecklistReport() {
     const fdCode = (evalWrap && evalWrap.entry && evalWrap.entry.fdNo) || `FD-${String(idx + 1).padStart(2, "0")}`;
 
     let applicableColHtml = `<span class="rep-cell-muted">—</span>`;
-    if (evalWrap && evalWrap.kind === "matured") {
+    if (item.isFreshDeposit) {
+      applicableColHtml = `<div class="rep-cell-bold" style="color: #0F766E;">Fresh Capital</div><div class="rep-cell-muted" style="font-size: 7.4pt;">New investment (no penalty)</div>`;
+    } else if (evalWrap && evalWrap.kind === "matured") {
       applicableColHtml = `<div class="rep-cell-bold" style="color: #964215;">Matured</div><div class="rep-cell-muted" style="font-size: 7.4pt;">0.0% exit penalty</div>`;
     } else if (evalWrap && evalWrap.kind === "scss") {
       applicableColHtml = `<div class="rep-cell-bold" style="color: #8B1E22;">SCSS Rule</div><div class="rep-cell-muted" style="font-size: 7.4pt;">1.5% penalty applies</div>`;
@@ -10262,12 +10523,12 @@ function renderChecklistReport() {
     return `
       <tr>
         <td style="text-align: center; font-weight: 700; white-space: nowrap;">${escapeHtml(fdCode)}</td>
-        <td style="text-align: left; font-weight: 700;">${escapeHtml(item.companyName || "—")}</td>
+        <td style="text-align: left; font-weight: 700;">${escapeHtml(item.isFreshDeposit ? "Fresh Investment" : (item.companyName || "—"))}</td>
         <td style="text-align: right; font-weight: 700; white-space: nowrap;">${formatInr(item.amount || 0)}</td>
-        <td style="text-align: center; white-space: nowrap;">${Number(item.interestRate || 0).toFixed(2)}%</td>
+        <td style="text-align: center; white-space: nowrap;">${item.isFreshDeposit ? "—" : `${Number(item.interestRate || 0).toFixed(2)}%`}</td>
         <td style="text-align: center;">${applicableColHtml}</td>
-        <td style="text-align: center; white-space: nowrap;">${escapeHtml(formatIsoToDdmmyyyy(item.startDate || ""))}</td>
-        <td style="text-align: center; white-space: nowrap;">${escapeHtml(formatIsoToDdmmyyyy(item.maturityDate || ""))}</td>
+        <td style="text-align: center; white-space: nowrap;">${escapeHtml(item.isFreshDeposit ? "—" : formatIsoToDdmmyyyy(item.startDate || ""))}</td>
+        <td style="text-align: center; white-space: nowrap;">${escapeHtml(item.isFreshDeposit ? "—" : formatIsoToDdmmyyyy(item.maturityDate || ""))}</td>
         <td style="text-align: left;">${escapeHtml(holderDisplay)}</td>
       </tr>
     `;
@@ -10413,15 +10674,17 @@ function renderChecklistReport() {
     <div class="rep-header-title">${escapeHtml(fmt("repTitle", { category: localizedCat }))}</div>
     <div class="rep-header-subtitle">${escapeHtml(t("repSubtitle"))}</div>
     <div class="rep-pill-banner">
-      ${escapeHtml(fmt("repBannerSummary", {
-        date: formattedExecDate,
-        sec1Count: res.sec1Matured.length,
-        sec1Amt: formatInr(sec1Principal),
-        sec2Count: res.sec2BreakMove.length,
-        sec2Amt: formatInr(sec2Principal),
-        gain: formatInr(res.totalNetGain),
-        sec3Count: res.sec3Verify.length
-      }))}
+      ${escapeHtml((res.sec1Matured.length > 0 && res.sec1Matured.every(it => it && it.isFreshDeposit) && res.sec2BreakMove.length === 0 && res.sec3Verify.length === 0)
+        ? `As of ${formattedExecDate} | ${res.sec1Matured.length} Fresh FD${res.sec1Matured.length === 1 ? "" : "s"} (${formatInr(sec1Principal)}, +${formatInr(res.totalNetGain)} Est. Pre-Tax Interest)`
+        : fmt("repBannerSummary", {
+            date: formattedExecDate,
+            sec1Count: res.sec1Matured.length,
+            sec1Amt: formatInr(sec1Principal),
+            sec2Count: res.sec2BreakMove.length,
+            sec2Amt: formatInr(sec2Principal),
+            gain: formatInr(res.totalNetGain),
+            sec3Count: res.sec3Verify.length
+          }))}
     </div>
     ${renderSec1Block(res.sec1Matured)}
     ${renderSec2Block(res.sec2BreakMove, sec2Title, res.sec1Matured.length > 0 ? "6pt" : "2pt")}
