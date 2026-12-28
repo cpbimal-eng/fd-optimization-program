@@ -710,6 +710,90 @@
     };
   }
 
+  function selectBestSlabWithinMaxTenure(slabs, maxTenureDays, fdType, bankObj = null) {
+    if (!Array.isArray(slabs) || slabs.length === 0) return null;
+    const hasMaxCap = typeof maxTenureDays === "number" && Number.isFinite(maxTenureDays) && maxTenureDays > 0;
+    const capDays = hasMaxCap ? Math.max(7, Math.round(maxTenureDays)) : null;
+
+    const valid = slabs
+      .filter(s => s && typeof s.minDays === "number" && typeof s.maxDays === "number")
+      .map(s => ({
+        minDays: s.minDays,
+        maxDays: s.maxDays,
+        label: s.label || `${s.minDays}-${s.maxDays}d`,
+        generalRate: normalizeRateDecimal(s.generalRate ?? s.general_rate),
+        seniorRate: normalizeRateDecimal(s.seniorRate ?? s.senior_rate)
+      }))
+      .filter(s => s.generalRate !== null || s.seniorRate !== null);
+
+    if (valid.length === 0) return null;
+
+    const nriFiltered = fdType === "NRI FD"
+      ? valid.filter(s => s.maxDays >= 365)
+      : valid;
+    const basePool = nriFiltered.length > 0 ? nriFiltered : valid;
+
+    let candidates = basePool;
+    if (capDays !== null) {
+      // Strictly prefer slabs whose upper bound fits within maxTenureDays; fall back to enclosing slabs starting <= maxTenureDays
+      const strictlyWithin = basePool.filter(s => s.maxDays <= capDays);
+      if (strictlyWithin.length > 0) {
+        candidates = strictlyWithin;
+      } else {
+        const overlapping = basePool.filter(s => s.minDays <= capDays);
+        if (overlapping.length > 0) {
+          candidates = overlapping;
+        } else {
+          // Shortest available slab if user entered a max tenure below bank's minimum
+          candidates = [[...basePool].sort((a, b) => a.minDays - b.minDays)[0]];
+        }
+      }
+    }
+
+    const bankSpread = (
+      bankObj &&
+      typeof bankObj.senior_rate === "number" &&
+      typeof bankObj.general_rate === "number" &&
+      bankObj.senior_rate > bankObj.general_rate
+    )
+      ? Number((bankObj.senior_rate - bankObj.general_rate).toFixed(4))
+      : 0.005;
+
+    const scoreCandidate = (c) => {
+      const gen = c.generalRate !== null
+        ? c.generalRate
+        : Number(Math.max(0.025, c.seniorRate - bankSpread).toFixed(4));
+      const sen = c.seniorRate !== null
+        ? c.seniorRate
+        : Number(Math.min(0.12, gen + bankSpread).toFixed(4));
+      let pickedRate = gen;
+      if (fdType === "senior citizen FD") {
+        pickedRate = sen;
+      } else if (fdType === "NRO FD" && bankObj && typeof bankObj.nro_rate === "number" && typeof bankObj.general_rate === "number" && bankObj.general_rate > 0) {
+        const ratio = bankObj.nro_rate / bankObj.general_rate;
+        pickedRate = Number(Math.min(0.12, Math.max(0.025, gen * ratio)).toFixed(4));
+      } else if (fdType === "NRI FD" && bankObj && typeof bankObj.nri_rate === "number" && typeof bankObj.general_rate === "number" && bankObj.general_rate > 0) {
+        const ratio = bankObj.nri_rate / bankObj.general_rate;
+        pickedRate = Number(Math.min(0.12, Math.max(0.025, gen * ratio)).toFixed(4));
+      }
+      return { slab: c, cardRate: pickedRate, generalRate: gen, seniorRate: sen };
+    };
+
+    const scored = candidates.map(scoreCandidate).sort((a, b) => {
+      if (Math.abs(b.cardRate - a.cardRate) > 1e-6) return b.cardRate - a.cardRate;
+      return a.slab.minDays - b.slab.minDays;
+    });
+    const best = scored[0];
+    return {
+      cardRate: best.cardRate,
+      generalRate: best.generalRate,
+      seniorRate: best.seniorRate,
+      minDays: best.slab.minDays,
+      maxDays: capDays !== null ? Math.min(best.slab.maxDays, capDays) : best.slab.maxDays,
+      slabLabel: best.slab.label
+    };
+  }
+
   function estimateRbiCurveRateForTenure(elapsedDays, bankObj = null, fdType = "senior citizen FD", contractedRate = 0.07) {
     const days = Math.max(1, Math.round(Number(elapsedDays) || 1));
     let peakRate = typeof contractedRate === "number" && contractedRate > 0 ? contractedRate : 0.07;
@@ -834,6 +918,7 @@
     mergeSlabList,
     hasCompleteTenureCoverage,
     selectApplicableSlabForTenure,
+    selectBestSlabWithinMaxTenure,
     estimateRbiCurveRateForTenure,
     resolvePrematureRateDetails
   };

@@ -2946,10 +2946,34 @@ function getBankCrisilRating(bankName) {
   return rec && rec.crisil_rating ? rec.crisil_rating : "";
 }
 
-function getTenureMatchedRateForBank(bankObj, fdType, horizonDays = 365) {
+function getTenureMatchedRateForBank(bankObj, fdType, horizonDays = 365, tenureStrategy = null) {
   if (!bankObj) return { rate: 0, slabLabel: "", isSlabFallback: true };
   if ((fdType === "NRI FD" || fdType === "NRO FD") && bankObj.nri_allowed === false) {
     return { rate: 0, slabLabel: "", isSlabFallback: true };
+  }
+  if (tenureStrategy === "best_overall" || tenureStrategy === "within_max") {
+    const capDays = tenureStrategy === "within_max"
+      ? (fdType === "NRI FD" ? Math.max(365, Number(horizonDays) || 365) : Math.max(7, Number(horizonDays) || 365))
+      : null;
+    if (typeof TenureSlabUtils !== "undefined" && Array.isArray(bankObj.tenure_slabs) && bankObj.tenure_slabs.length > 0 && typeof TenureSlabUtils.selectBestSlabWithinMaxTenure === "function") {
+      const picked = TenureSlabUtils.selectBestSlabWithinMaxTenure(bankObj.tenure_slabs, capDays, fdType, bankObj);
+      const slabRate = picked && (typeof picked.cardRate === "number" ? picked.cardRate : picked.rate);
+      if (typeof slabRate === "number" && slabRate > 0) {
+        return {
+          rate: slabRate,
+          slabLabel: cleanUiDashText(picked.slabLabel || (picked.slab && picked.slab.label) || picked.label || (capDays ? `≤ ${capDays}d` : bankObj.tenure || "")),
+          matchedDays: picked.maxDays || capDays || 666,
+          isSlabFallback: false
+        };
+      }
+    }
+    const headline = getCategoryRateForBank(bankObj, fdType);
+    return {
+      rate: headline,
+      slabLabel: cleanUiDashText(bankObj.tenure || ""),
+      matchedDays: capDays || 666,
+      isSlabFallback: true
+    };
   }
   const safeDays = fdType === "NRI FD" ? Math.max(365, Number(horizonDays) || 365) : Math.max(7, Number(horizonDays) || 365);
   if (typeof TenureSlabUtils !== "undefined" && Array.isArray(bankObj.tenure_slabs) && bankObj.tenure_slabs.length > 0 && typeof TenureSlabUtils.selectApplicableSlabForTenure === "function") {
@@ -2971,7 +2995,7 @@ function getTenureMatchedRateForBank(bankObj, fdType, horizonDays = 365) {
   };
 }
 
-function getRankedTargetBanks(fdType = state.fdType, horizonDays = null, applyStrategyFloors = false, riskModeOverride = state.riskMode) {
+function getRankedTargetBanks(fdType = state.fdType, horizonDays = null, applyStrategyFloors = false, riskModeOverride = state.riskMode, tenureStrategy = null) {
   const sourceList = (typeof RBI_ALL_BANKS !== "undefined" && Array.isArray(RBI_ALL_BANKS) && RBI_ALL_BANKS.length > 0)
     ? RBI_ALL_BANKS
     : ((typeof RBI_BANKS !== "undefined" && Array.isArray(RBI_BANKS) && RBI_BANKS.length > 0) ? RBI_BANKS : []);
@@ -2988,8 +3012,8 @@ function getRankedTargetBanks(fdType = state.fdType, horizonDays = null, applySt
 
   const useSlab = typeof horizonDays === "number" && Number.isFinite(horizonDays) && horizonDays > 0;
   const resolvedRows = sourceList.map(b => {
-    const picked = useSlab
-      ? getTenureMatchedRateForBank(b, fdType, horizonDays)
+    const picked = (tenureStrategy === "best_overall" || tenureStrategy === "within_max" || useSlab)
+      ? getTenureMatchedRateForBank(b, fdType, horizonDays, tenureStrategy)
       : { rate: getCategoryRateForBank(b, fdType), slabLabel: cleanUiDashText(b.tenure), isSlabFallback: false };
     return { b, ...picked };
   }).filter(x => x.rate > 0);
@@ -3064,8 +3088,8 @@ function getSelectedBankSet() {
   );
 }
 
-function getActiveTargetBanks(fdType = state.fdType, horizonDays = null, riskModeOverride = state.riskMode) {
-  const rankedUnfiltered = getRankedTargetBanks(fdType, horizonDays, false, riskModeOverride);
+function getActiveTargetBanks(fdType = state.fdType, horizonDays = null, riskModeOverride = state.riskMode, tenureStrategy = null) {
+  const rankedUnfiltered = getRankedTargetBanks(fdType, horizonDays, false, riskModeOverride, tenureStrategy);
   let scoped = rankedUnfiltered;
   if (state.bankSelectionMode === "selected") {
     const checkedSet = getSelectedBankSet();
@@ -5069,7 +5093,9 @@ function initEventListeners() {
         holders: [],
         depositFirstName: "",
         existingInterestFrequency: "",
-        payoutFrequency: ""
+        payoutFrequency: "",
+        maxTenureValue: "",
+        maxTenureUnit: "years"
       });
       deferManualRowInlineError(newIdx, 3000);
       renderManualTable();
@@ -5536,6 +5562,13 @@ async function finalizeExcelTemplateXml(xlsxBuffer, bankCount, holderColsCount =
     );
   }
 
+  const maxTenureColLetter = isFresh ? "H" : "M";
+  validations.push(
+    `<dataValidation type="custom" allowBlank="1" showInputMessage="1" promptTitle="Max Tenure (Optional)" prompt="Optional: enter e.g. 2 Years, 18 Months, 500 Days, or a number (<=15 = years, >15 = days). Leave blank for best overall rate." showErrorMessage="0" sqref="${maxTenureColLetter}3:${maxTenureColLetter}62">` +
+      `<formula1>LEN(TRIM(${maxTenureColLetter}3))&gt;=0</formula1>` +
+    `</dataValidation>`
+  );
+
   const dvXml = `<dataValidations count="${validations.length}">${validations.join("")}</dataValidations>`;
   if (xml1.includes("<dataValidations")) {
     xml1 = xml1.replace(/<dataValidations[\s\S]*?<\/dataValidations>/, dvXml);
@@ -5576,6 +5609,7 @@ async function downloadExcelTemplate(modeOverride = null) {
   for (let h = 1; h <= holderColsCount; h++) {
     headers.push(`Holder ${h} Name`);
   }
+  headers.push("Max Tenure (Optional)");
   const currentColCount = isFreshTemplate ? 1 : 6;
   const templateFileName = isFreshTemplate ? "Fresh_FD_Investment_Template.xlsx" : "FD_Portfolio_Template.xlsx";
 
@@ -5618,6 +5652,7 @@ async function downloadExcelTemplate(modeOverride = null) {
       for (let h = 1; h <= holderColsCount; h++) {
         colSpecs.push({ width: 23, numFmt: "@" });
       }
+      colSpecs.push({ width: 22, numFmt: "@" });
       wsPortfolio.columns = colSpecs;
 
       // Row 1: Two Color-Coded Section Banners (Current FD / Fresh FD vs Processed New FD)
@@ -5714,6 +5749,11 @@ async function downloadExcelTemplate(modeOverride = null) {
             cHolder.fill = newFdFill;
             cHolder.alignment = { vertical: "middle" };
           }
+          const cMaxFresh = row.getCell(3 + holderColsCount);
+          cMaxFresh.numFmt = "@";
+          cMaxFresh.border = currentCellBorder;
+          cMaxFresh.fill = newFdFill;
+          cMaxFresh.alignment = { horizontal: "center", vertical: "middle" };
           continue;
         }
 
@@ -5765,6 +5805,11 @@ async function downloadExcelTemplate(modeOverride = null) {
           cHolder.fill = newFdFill;
           cHolder.alignment = { vertical: "middle" };
         }
+        const cMaxCur = row.getCell(8 + holderColsCount);
+        cMaxCur.numFmt = "@";
+        cMaxCur.border = currentCellBorder;
+        cMaxCur.fill = newFdFill;
+        cMaxCur.alignment = { horizontal: "center", vertical: "middle" };
       }
 
       // Sheet 2: Bank_Names (Instructions & All Categorized RBI-Scheduled Banks lookup table)
@@ -5806,6 +5851,7 @@ async function downloadExcelTemplate(modeOverride = null) {
       for (let h = 2; h <= holderColsCount; h++) {
         guideRows.push([`Holder ${h} Name`, `[Processed New FD — Splitting] Joint Holder ${h} (valid Holder ${h - 1} Name required first; min 2 letters, letters & spaces only)`, ""]);
       }
+      guideRows.push(["Max Tenure (Optional)", "[Processed New FD — Optional] e.g. 2 Years, 18 Months, or 500 Days. Leave blank to opt for the best split across all tenures.", "2 Years"]);
 
       const maxRefLen = Math.max(guideRows.length, categorizedDropdownEntries.length);
       for (let i = 0; i < maxRefLen; i++) {
@@ -6370,6 +6416,9 @@ function validateTabularUploadRow({ sheetRowNumber, rawHeaderNames, rowArr, colM
   const rawHolder = cleanRowHolders[0] || fallbackName;
   const resolvedStatus = rawStatus || "On Going";
 
+  const rawMaxTenureCell = colMap.cMaxTenure >= 0 ? getCol(colMap.cMaxTenure) : "";
+  const parsedMaxTenure = parseMaxTenureTextToParts(rawMaxTenureCell);
+
   return {
     skipQuietly: false,
     valid: true,
@@ -6390,7 +6439,9 @@ function validateTabularUploadRow({ sheetRowNumber, rawHeaderNames, rowArr, colM
       holders: cleanRowHolders,
       depositFirstName: rawHolder,
       existingInterestFrequency: resolvedExistingFreq,
-      payoutFrequency: resolvedFreq
+      payoutFrequency: resolvedFreq,
+      maxTenureValue: parsedMaxTenure.value,
+      maxTenureUnit: parsedMaxTenure.unit
     }
   };
 }
@@ -6530,6 +6581,7 @@ function handleFileUpload(file, fileHandle = null) {
         const cStatus = findCol("MATURITY STATUS", "STATUS");
         const cExistingFreq = findCol("INTEREST FREQUENCY", "CURRENT INTEREST FREQUENCY", "EXISTING INTEREST FREQUENCY");
         const cFreq = findCol("INTEREST PAYOUT FREQUENCY", "PAYOUT FREQUENCY", "FREQUENCY");
+        const cMaxTenure = findCol("MAX TENURE", "MAXIMUM TENURE", "TENURE CAP");
         const holderCols = [1, 2, 3, 4, 5].map(num =>
           headers.findIndex(h => h === `HOLDER ${num} NAME` || h === `HOLDER ${num}` || h.includes(`HOLDER ${num}`))
         );
@@ -6569,7 +6621,7 @@ function handleFileUpload(file, fileHandle = null) {
             sheetRowNumber: r + 1,
             rawHeaderNames,
             rowArr,
-            colMap: { cBank, cAmt, cRate, cStart, cMat, cType, cStatus, cExistingFreq, cFreq, holderCols, cLegacyHolder },
+            colMap: { cBank, cAmt, cRate, cStart, cMat, cType, cStatus, cExistingFreq, cFreq, cMaxTenure, holderCols, cLegacyHolder },
             todayIso,
             fileLabel: "Excel Row",
             isFresh: isFreshSheet
@@ -6698,6 +6750,7 @@ function parseCsvData(csvText) {
   const cStatus = findCol("MATURITY STATUS", "STATUS");
   const cExistingFreq = findCol("INTEREST FREQUENCY", "CURRENT INTEREST FREQUENCY", "EXISTING INTEREST FREQUENCY");
   const cFreq = findCol("INTEREST PAYOUT FREQUENCY", "PAYOUT FREQUENCY", "FREQUENCY");
+  const cMaxTenure = findCol("MAX TENURE", "MAXIMUM TENURE", "TENURE CAP");
   const holderCols = [1, 2, 3, 4, 5].map(num =>
     headers.findIndex(h => h === `HOLDER ${num} NAME` || h === `HOLDER ${num}` || h.includes(`HOLDER ${num}`))
   );
@@ -6734,7 +6787,7 @@ function parseCsvData(csvText) {
       sheetRowNumber: i + 1,
       rawHeaderNames,
       rowArr,
-      colMap: { cBank, cAmt, cRate, cStart, cMat, cType, cStatus, cExistingFreq, cFreq, holderCols, cLegacyHolder },
+      colMap: { cBank, cAmt, cRate, cStart, cMat, cType, cStatus, cExistingFreq, cFreq, cMaxTenure, holderCols, cLegacyHolder },
       todayIso,
       fileLabel: "CSV Row",
       isFresh: isFreshCsv
@@ -6839,7 +6892,67 @@ const MANUAL_COLUMN_META = {
   holder_2: { colNum: 8, label: "FD Holder's Name (Holder 3)" },
   holder_3: { colNum: 8, label: "FD Holder's Name (Holder 4)" },
   holder_4: { colNum: 8, label: "FD Holder's Name (Holder 5)" },
-  payoutFrequency: { colNum: 9, label: "Interest Payout Frequency" }
+  payoutFrequency: { colNum: 9, label: "Interest Payout Frequency" },
+  maxTenure: { colNum: 10, label: "Max Tenure (Optional)" }
+};
+
+function parseMaxTenureTextToParts(rawVal) {
+  const txt = String(rawVal ?? "").trim();
+  if (!txt) return { value: "", unit: "years" };
+  const m = txt.match(/^(\d+(?:\.\d+)?)\s*(y|yr|yrs|year|years|m|mo|mos|month|months|d|day|days)?$/i);
+  if (!m) return { value: "", unit: "years" };
+  const num = parseFloat(m[1]);
+  if (!Number.isFinite(num) || num <= 0) return { value: "", unit: "years" };
+  const rawUnit = (m[2] || "").toLowerCase();
+  if (rawUnit.startsWith("d")) return { value: num, unit: "days" };
+  if (rawUnit.startsWith("m")) return { value: num, unit: "months" };
+  if (rawUnit.startsWith("y")) return { value: num, unit: "years" };
+  return { value: num, unit: num > 15 ? "days" : "years" };
+}
+
+function getRecordMaxTenureDays(item) {
+  if (!item) return null;
+  const raw = item.maxTenureValue;
+  if (raw === "" || raw === null || raw === undefined) return null;
+  const num = parseFloat(raw);
+  if (!Number.isFinite(num) || num <= 0) return null;
+  const unit = String(item.maxTenureUnit || "years").toLowerCase();
+  if (unit === "days") return Math.max(7, Math.round(num));
+  if (unit === "months") return Math.max(7, Math.round(num * (365 / 12)));
+  return Math.max(7, Math.round(num * 365));
+}
+
+function formatMaxTenureShort(item) {
+  if (!item) return "";
+  const raw = item.maxTenureValue;
+  if (raw === "" || raw === null || raw === undefined) return "";
+  const num = parseFloat(raw);
+  if (!Number.isFinite(num) || num <= 0) return "";
+  const unit = String(item.maxTenureUnit || "years").toLowerCase();
+  const label = unit === "days" ? (num === 1 ? "Day" : "Days") : (unit === "months" ? (num === 1 ? "Month" : "Months") : (num === 1 ? "Year" : "Years"));
+  return `${num} ${label}`;
+}
+
+window.handleRowMaxTenureInput = function(idx, el) {
+  const item = state.portfolio[idx];
+  if (!item || !el) return;
+  const raw = String(el.value || "").trim();
+  if (raw === "") {
+    item.maxTenureValue = "";
+  } else {
+    const num = parseFloat(raw);
+    item.maxTenureValue = Number.isFinite(num) && num > 0 ? num : "";
+  }
+  syncManualRowFieldBorders(idx);
+  validateAllRequired();
+};
+
+window.handleRowMaxTenureUnitChange = function(idx, el) {
+  const item = state.portfolio[idx];
+  if (!item || !el) return;
+  item.maxTenureUnit = String(el.value || "years").toLowerCase();
+  syncManualRowFieldBorders(idx);
+  validateAllRequired();
 };
 
 function getManualColumnLabel(fieldKey) {
@@ -7019,6 +7132,9 @@ function getManualFieldValidState(idx, fieldKey, item = state.portfolio[idx]) {
   }
   if (fieldKey === "payoutFrequency") {
     return Boolean(normalizePayoutFrequency(item.payoutFrequency));
+  }
+  if (fieldKey === "maxTenure") {
+    return true; // Optional field
   }
   return false;
 }
@@ -7593,13 +7709,14 @@ function renderManualTable() {
         <tr>
           <th rowspan="2" style="width: 40px;">#</th>
           <th colspan="1" class="th-group-current th-group-divider">Fresh Fixed Deposit (New Capital)</th>
-          <th colspan="2" class="th-group-new">Processed New FD (Splitting Logic &amp; Payout)</th>
+          <th colspan="3" class="th-group-new">Processed New FD (Splitting Logic &amp; Payout)</th>
           <th rowspan="2" style="width: 45px;"></th>
         </tr>
         <tr>
           <th class="th-sub-current th-group-divider" style="min-width: 245px; width: 265px;">Enter Fresh Investment Amount (₹)<span class="th-subhint">(new funds available to invest)</span></th>
           <th class="holder-col-th th-sub-new" style="min-width: 245px; width: 265px;">Holder Names (1–5) <span class="req">*</span><span class="th-subhint">(min 2 letters; click + Add Holder)</span></th>
           <th class="th-sub-new" style="min-width: 195px; width: 205px;">Interest Payout Frequency <span class="req">*</span></th>
+          <th class="th-sub-new" style="min-width: 175px; width: 185px;">Max Tenure (Optional)<span class="th-subhint">(leave blank for best split)</span></th>
         </tr>
       `;
     } else {
@@ -7607,7 +7724,7 @@ function renderManualTable() {
         <tr>
           <th rowspan="2" style="width: 40px;">#</th>
           <th colspan="6" class="th-group-current th-group-divider">Current FD (Existing Deposit Details)</th>
-          <th colspan="2" class="th-group-new">Processed New FD (Splitting Logic &amp; Payout)</th>
+          <th colspan="3" class="th-group-new">Processed New FD (Splitting Logic &amp; Payout)</th>
           <th rowspan="2" style="width: 45px;"></th>
         </tr>
         <tr>
@@ -7619,13 +7736,14 @@ function renderManualTable() {
           <th class="th-sub-current th-group-divider" style="min-width: 170px; width: 175px;" data-i18n="thMat">FD Maturity Date</th>
           <th class="holder-col-th th-sub-new" style="min-width: 245px; width: 265px;">Holder Names (1–5) <span class="req">*</span><span class="th-subhint">(min 2 letters; click + Add Holder)</span></th>
           <th class="th-sub-new" style="min-width: 195px; width: 205px;">Interest Payout Frequency <span class="req">*</span></th>
+          <th class="th-sub-new" style="min-width: 175px; width: 185px;">Max Tenure (Optional)<span class="th-subhint">(leave blank for best split)</span></th>
         </tr>
       `;
     }
   }
 
   tbody.innerHTML = "";
-  const totalCols = isFreshMode ? 5 : 10;
+  const totalCols = isFreshMode ? 6 : 11;
 
   if (!state.portfolio || state.portfolio.length === 0) {
     const emptyTr = document.createElement("tr");
@@ -7724,6 +7842,29 @@ function renderManualTable() {
       </td>
     `;
 
+    const maxTenureVal = (item.maxTenureValue !== undefined && item.maxTenureValue !== null && item.maxTenureValue !== "") ? item.maxTenureValue : "";
+    const maxTenureUnit = String(item.maxTenureUnit || "years").toLowerCase();
+    const maxTenureCellHtml = `
+      <td class="td-new-fd">
+        <div class="max-tenure-wrap">
+          <input type="number" min="1" step="1"
+            class="data-table-input manual-cell-input max-tenure-val-input"
+            data-field="maxTenure"
+            placeholder="Any"
+            value="${escapeHtml(String(maxTenureVal))}"
+            oninput="handleRowMaxTenureInput(${index}, this)">
+          <select class="form-select-table max-tenure-unit-select"
+            aria-label="Max tenure unit"
+            onchange="handleRowMaxTenureUnitChange(${index}, this)">
+            <option value="years"${maxTenureUnit === "years" ? " selected" : ""}>Years</option>
+            <option value="months"${maxTenureUnit === "months" ? " selected" : ""}>Months</option>
+            <option value="days"${maxTenureUnit === "days" ? " selected" : ""}>Days</option>
+          </select>
+        </div>
+        <div class="max-tenure-hint">Blank = best split</div>
+      </td>
+    `;
+
     const bankDisplayText = item.companyName ? item.companyName : "-- Select Bank --";
     if (isFreshMode) {
       tr.innerHTML = `
@@ -7752,6 +7893,7 @@ function renderManualTable() {
             ${getPayoutFrequencyOptions(item.payoutFrequency)}
           </select>
         </td>
+        ${maxTenureCellHtml}
         <td style="text-align: center;"><button type="button" class="btn-del-row" onclick="deleteRow(${index})" title="Delete Row">&times;</button></td>
       `;
       tbody.appendChild(tr);
@@ -7870,6 +8012,7 @@ function renderManualTable() {
           ${getPayoutFrequencyOptions(item.payoutFrequency)}
         </select>
       </td>
+      ${maxTenureCellHtml}
       <td style="text-align: center;"><button type="button" class="btn-del-row" onclick="deleteRow(${index})" title="Delete Row">&times;</button></td>
     `;
     tbody.appendChild(tr);
@@ -9402,9 +9545,17 @@ function computePortfolioOptimizationPlan(riskModeOverride = state.riskMode) {
       ? item.amount * (sqEff.compoundFactor - 1)
       : item.amount * sqEff.effectiveAnnualRate * (remainingDays / 365);
 
-    // Enforce statutory 365-day minimum tenure for new NRE (NRI FD) bookings & match tenure-slab rates to this FD's actual horizon
-    const bookingHorizonDays = state.fdType === "NRI FD" ? Math.max(365, remainingDays) : remainingDays;
-    const breakTargetBanks = getActiveTargetBanks(state.fdType, bookingHorizonDays, effectiveMode);
+    // Enforce statutory 365-day minimum tenure for new NRE (NRI FD) bookings & match tenure-slab rates to this FD's horizon (or optional Max Tenure cap)
+    const itemMaxTenureDays = getRecordMaxTenureDays(item);
+    const bookingHorizonDays = itemMaxTenureDays !== null
+      ? (state.fdType === "NRI FD" ? Math.max(365, Math.min(remainingDays, itemMaxTenureDays)) : Math.min(remainingDays, itemMaxTenureDays))
+      : (state.fdType === "NRI FD" ? Math.max(365, remainingDays) : remainingDays);
+    const breakTargetBanks = getActiveTargetBanks(
+      state.fdType,
+      bookingHorizonDays,
+      effectiveMode,
+      itemMaxTenureDays !== null ? "within_max" : null
+    );
     const breakHurdle = computeBreakHurdle(item.amount);
 
     const prelimPlan = getDynamicDicgcSplit(
@@ -9476,11 +9627,22 @@ function computePortfolioOptimizationPlan(riskModeOverride = state.riskMode) {
     });
   });
 
-  // Pass 2a: Allocate Overdue / Matured FDs & Fresh Fixed Deposits (0% exit penalty) using tenure-matched rates
+  // Pass 2a: Allocate Overdue / Matured FDs & Fresh Fixed Deposits (0% exit penalty)
+  // If Max Tenure is entered, keep split within that tenure; if left blank, opt for the best split across all tenures.
   maturedQueue.forEach(({ item, index, matDate, rawHolderInfo, itemPayoutFreq, isFreshDeposit = false }) => {
     const rawHolderName = rawHolderInfo.actualNames.join(", ");
-    const targetDays = 666;
-    const maturedTargetBanks = getActiveTargetBanks(state.fdType, targetDays, effectiveMode);
+    const itemMaxTenureDays = getRecordMaxTenureDays(item);
+    const itemMaxTenureLabel = formatMaxTenureShort(item);
+    const hasMaxCap = itemMaxTenureDays !== null;
+    const targetDays = hasMaxCap
+      ? (state.fdType === "NRI FD" ? Math.max(365, itemMaxTenureDays) : itemMaxTenureDays)
+      : 666;
+    const maturedTargetBanks = getActiveTargetBanks(
+      state.fdType,
+      hasMaxCap ? targetDays : null,
+      effectiveMode,
+      hasMaxCap ? "within_max" : "best_overall"
+    );
     const splitPlan = getDynamicDicgcSplit(
       item.amount,
       maturedTargetBanks.length > 0 ? maturedTargetBanks : rankedBanks,
@@ -9514,6 +9676,8 @@ function computePortfolioOptimizationPlan(riskModeOverride = state.riskMode) {
       sourceItemRef: item,
       rowNumber: item.rowNumber || (index + 1),
       isFreshDeposit,
+      maxTenureDays: itemMaxTenureDays,
+      maxTenureLabel: itemMaxTenureLabel,
       holderName: rawHolderName,
       actualHolders: rawHolderInfo.actualNames,
       actualHolderCount: splitPlan.actualHolderCount,
@@ -9609,6 +9773,8 @@ function computePortfolioOptimizationPlan(riskModeOverride = state.riskMode) {
         fdNo: `FD-${String(index + 1).padStart(2, "0")}`,
         sourceItemRef: item,
         rowNumber: item.rowNumber || (index + 1),
+        maxTenureDays: getRecordMaxTenureDays(item),
+        maxTenureLabel: formatMaxTenureShort(item),
         holderName: rawHolderName,
         actualHolders: rawHolderInfo.actualNames,
         actualHolderCount: splitPlan.actualHolderCount,
@@ -10307,7 +10473,7 @@ function renderChecklistReport() {
                 : `<div class="rep-cell-muted">${escapeHtml(fmt("lblCurrent", { rate: item.currentRate }))} | ${escapeHtml(fmt("lblPen", { pen: "0.0" }))}</div>`)}
               ${renderAmountAndDatesCell(item)}
               <td class="col-rep-action col-rep-action-subtable">${renderAllocationSubtable(item, isSimpleReport)}</td>
-              <td class="col-rep-benefit"><div class="rep-cell-bold">${formatRateWithAggregatorMarker(item.newRate, item.moveToBank)}${item.isBlendedRate ? ` <span style="font-size:7.4pt;color:#475569;font-weight:600;">(Avg)</span>` : ""}</div><div class="rep-cell-green">${escapeHtml(item.isFreshDeposit ? `Est. Int: ${item.gainFormatted}` : fmt("lblGain", { gain: item.gainFormatted }))}</div>${item.isFreshDeposit ? "" : `<div class="rep-cell-muted">${escapeHtml(fmt("lblGross", { gross: formatInr(item.totalEarn) }))}</div>`}<div class="rep-cell-muted">Payout: ${escapeHtml(item.payoutFrequency || "End of the tenure")}</div></td>
+              <td class="col-rep-benefit"><div class="rep-cell-bold">${formatRateWithAggregatorMarker(item.newRate, item.moveToBank)}${item.isBlendedRate ? ` <span style="font-size:7.4pt;color:#475569;font-weight:600;">(Avg)</span>` : ""}</div><div class="rep-cell-green">${escapeHtml(item.isFreshDeposit ? `Est. Int: ${item.gainFormatted}` : fmt("lblGain", { gain: item.gainFormatted }))}</div>${item.isFreshDeposit ? "" : `<div class="rep-cell-muted">${escapeHtml(fmt("lblGross", { gross: formatInr(item.totalEarn) }))}</div>`}<div class="rep-cell-muted">Payout: ${escapeHtml(item.payoutFrequency || "End of the tenure")}</div><div class="rep-cell-muted">${escapeHtml(item.maxTenureLabel ? `Max: ${item.maxTenureLabel}` : "Tenure: Best split")}</div></td>
             </tr>
           </tbody>
         `).join("")}
@@ -10341,7 +10507,7 @@ function renderChecklistReport() {
               ${renderSourceBankCell(item, `<div class="rep-cell-muted">Contracted: ${Number(item.currentRate || 0).toFixed(2)}% | Lower-of (${formatCompactYmdFromDays(item.elapsedDays, item.startDate, state.executionDate)}): ${(Number(item.appliedBaseRate ?? item.applicableCardRate ?? (item.currentRate / 100)) * 100).toFixed(2)}%${item.wasCappedByContracted ? ` (slab ${(Number(item.applicableCardRate) * 100).toFixed(2)}%)` : ""}</div><div class="rep-cell-muted">Pen: ${(item.penaltyRate * 100).toFixed(1)}% | Break Rate: ${(Number(item.effectiveBreakRate ?? 0) * 100).toFixed(2)}%</div>`)}
               ${renderAmountAndDatesCell(item)}
               <td class="col-rep-action col-rep-action-subtable">${renderAllocationSubtable(item, isSimpleReport)}</td>
-              <td class="col-rep-benefit"><div class="rep-cell-bold">${formatRateWithAggregatorMarker(item.newRate, item.moveToBank)}${item.isBlendedRate ? ` <span style="font-size:7.4pt;color:#475569;font-weight:600;">(Avg)</span>` : ""}</div><div class="rep-cell-green">${escapeHtml(fmt("lblGain", { gain: item.gainFormatted }))}</div><div class="rep-cell-muted">Payout: ${escapeHtml(item.payoutFrequency || "End of the tenure")}</div></td>
+              <td class="col-rep-benefit"><div class="rep-cell-bold">${formatRateWithAggregatorMarker(item.newRate, item.moveToBank)}${item.isBlendedRate ? ` <span style="font-size:7.4pt;color:#475569;font-weight:600;">(Avg)</span>` : ""}</div><div class="rep-cell-green">${escapeHtml(fmt("lblGain", { gain: item.gainFormatted }))}</div><div class="rep-cell-muted">Payout: ${escapeHtml(item.payoutFrequency || "End of the tenure")}</div>${item.maxTenureLabel ? `<div class="rep-cell-muted">Max: ${escapeHtml(item.maxTenureLabel)}</div>` : ""}</td>
             </tr>
           </tbody>
         `).join("")}

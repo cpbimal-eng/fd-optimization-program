@@ -684,6 +684,39 @@ body {
   gap: 12px;
 }
 
+.max-tenure-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.max-tenure-wrap .max-tenure-val-input {
+  width: 68px;
+  min-width: 56px;
+  text-align: center;
+  padding-left: 6px;
+  padding-right: 6px;
+}
+
+.max-tenure-wrap .max-tenure-unit-select {
+  flex: 1;
+  min-width: 82px;
+  padding-left: 6px;
+  padding-right: 22px;
+}
+
+.max-tenure-hint {
+  font-size: 10.5px;
+  color: #64748B;
+  margin-top: 3px;
+  line-height: 1.25;
+}
+
+html.dark-mode .max-tenure-hint,
+body.dark-mode .max-tenure-hint {
+  color: #94A3B8;
+}
+
 .m3-radio-card {
   position: relative;
   display: flex;
