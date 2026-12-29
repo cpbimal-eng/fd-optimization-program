@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-28T20:49:13.301Z",
+  "timestamp": "2026-12-29T03:07:57.850Z",
   "totalPoolBanks": 44,
   "verifiedPoolCount": 44,
   "selectedCount": 30,
@@ -55,6 +55,11 @@
       "reason": "Quarantined senior_rate drop >= 0.15% (7.55% -> 7.25%)"
     },
     {
+      "name": "Dhanlaxmi Bank",
+      "category": "Private Sector Bank",
+      "reason": "Stored rates retained (partial landing page text)"
+    },
+    {
       "name": "ICICI Bank",
       "category": "Private Sector Bank",
       "reason": "Quarantined senior_rate drop >= 0.15% (7.50% -> 6.50%)"
@@ -102,7 +107,7 @@
     "note": "44 active RBI banks verified"
   },
   "breakdown": {
-    "directCount": 24,
+    "directCount": 25,
     "playwrightCount": 5,
     "searchCount": 0,
     "aggregatorCount": 23
