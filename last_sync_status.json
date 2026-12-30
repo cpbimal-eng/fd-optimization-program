@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-29T17:57:17.939Z",
+  "timestamp": "2026-12-30T01:27:11.654Z",
   "totalPoolBanks": 44,
   "verifiedPoolCount": 44,
   "selectedCount": 30,
@@ -30,11 +30,6 @@
       "reason": "Blocked implausible/bulk slab table (short_term_spike (7 days and up to 45 days = 7.50%))"
     },
     {
-      "name": "Punjab & Sind Bank",
-      "category": "Public Sector Bank",
-      "reason": "Blocked partial slab overwrite (29 complete -> 5 incomplete slabs)"
-    },
-    {
       "name": "Karur Vysya Bank",
       "category": "Private Sector Bank",
       "reason": "Blocked partial slab overwrite (16 complete -> 8 incomplete slabs)"
@@ -43,11 +38,6 @@
       "name": "Canara Bank",
       "category": "Public Sector Bank",
       "reason": "Quarantined senior_rate drop >= 0.15% (7.45% -> 6.75%)"
-    },
-    {
-      "name": "Tamilnad Mercantile Bank",
-      "category": "Private Sector Bank",
-      "reason": "Quarantined senior_rate drop >= 0.15% (8.00% -> 7.60%)"
     },
     {
       "name": "Bandhan Bank",
@@ -60,19 +50,9 @@
       "reason": "Blocked partial slab overwrite (48 complete -> 32 incomplete slabs)"
     },
     {
-      "name": "Utkarsh Small Finance Bank",
-      "category": "Small Finance Bank",
-      "reason": "Quarantined senior_rate drop >= 0.15% (8.50% -> 8.15%)"
-    },
-    {
       "name": "Central Bank of India",
       "category": "Public Sector Bank",
       "reason": "Quarantined senior_rate drop >= 0.15% (7.55% -> 7.25%)"
-    },
-    {
-      "name": "Axis Bank",
-      "category": "Private Sector Bank",
-      "reason": "Blocked implausible/bulk slab table (short_term_spike (10 days = 6.80%))"
     },
     {
       "name": "Dhanlaxmi Bank",
@@ -90,9 +70,34 @@
       "reason": "Blocked partial slab overwrite (15 complete -> 9 incomplete slabs)"
     },
     {
+      "name": "Punjab & Sind Bank",
+      "category": "Public Sector Bank",
+      "reason": "Blocked partial slab overwrite (29 complete -> 5 incomplete slabs)"
+    },
+    {
+      "name": "Tamilnad Mercantile Bank",
+      "category": "Private Sector Bank",
+      "reason": "Quarantined senior_rate drop >= 0.15% (8.00% -> 7.60%)"
+    },
+    {
+      "name": "Utkarsh Small Finance Bank",
+      "category": "Small Finance Bank",
+      "reason": "Quarantined senior_rate drop >= 0.15% (8.50% -> 8.15%)"
+    },
+    {
+      "name": "Axis Bank",
+      "category": "Private Sector Bank",
+      "reason": "Blocked implausible/bulk slab table (short_term_spike (10 days = 6.80%))"
+    },
+    {
       "name": "North East Small Finance Bank",
       "category": "Small Finance Bank",
       "reason": "Quarantined senior_rate drop >= 0.15% (7.75% -> 7.25%)"
+    },
+    {
+      "name": "State Bank of India",
+      "category": "Public Sector Bank",
+      "reason": "Stored rates retained (partial landing page text)"
     }
   ],
   "rbiRegistry": {
@@ -102,10 +107,10 @@
     "note": "44 active RBI banks verified"
   },
   "breakdown": {
-    "directCount": 25,
+    "directCount": 27,
     "playwrightCount": 4,
     "searchCount": 0,
-    "aggregatorCount": 23
+    "aggregatorCount": 21
   },
   "updatedCount": 0,
   "failedBanks": [],
