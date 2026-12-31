@@ -614,7 +614,7 @@ function diagnosePageState(page, parsedSlabs = [], bankObj = null, storedUrl = "
   return { reason, httpStatus: status, tableCount, pctCount, slabCount, slabReason: plaus.reason, complete, pdfUrls, finalUrl };
 }
 
-async function discoverFdUrlsFromOrigin(baseUrl, timeoutMs = 6000, extraHtml = "", extraBaseUrl = "") {
+async function discoverFdUrlsFromOrigin(baseUrl, timeoutMs = 4500, extraHtml = "", extraBaseUrl = "") {
   if (!baseUrl) return [];
   let origin;
   try {
@@ -643,7 +643,7 @@ async function discoverFdUrlsFromOrigin(baseUrl, timeoutMs = 6000, extraHtml = "
         .filter(s => /\/(?:deposits?|interest-rates?|rates|fixed-deposits?)(?:\/|$)/i.test(s.url) && s.url !== (extraBaseUrl || baseUrl))
         .sort((a, b) => b.score - a.score)
         .map(s => s.url)
-    )].slice(0, 2);
+    )].slice(0, 1);
     for (const hUrl of hubUrls) {
       const hPage = await fetchHtmlAndText(hUrl, { timeoutMs: Math.min(timeoutMs, 4500), maxLen: 250000 });
       if (hPage.ok && hPage.rawHtml) {
@@ -656,7 +656,7 @@ async function discoverFdUrlsFromOrigin(baseUrl, timeoutMs = 6000, extraHtml = "
   const strongHits = scored.filter(s => s.score >= 12);
   if (strongHits.length < 2) {
     try {
-      const sm = await fetchHtmlAndText(origin + "/sitemap.xml", { timeoutMs: Math.min(timeoutMs, 4000), maxLen: 300000 });
+      const sm = await fetchHtmlAndText(origin + "/sitemap.xml", { timeoutMs: Math.min(timeoutMs, 3000), maxLen: 300000 });
       if (sm.ok && sm.rawHtml) {
         const locRe = /<loc>\s*([^<\s]+)\s*<\/loc>/gi;
         let lm;
@@ -685,7 +685,7 @@ async function discoverFdUrlsFromOrigin(baseUrl, timeoutMs = 6000, extraHtml = "
   return [...bestByUrl.entries()]
     .sort((a, b) => b[1] - a[1])
     .map(e => e[0])
-    .slice(0, 8);
+    .slice(0, 6);
 }
 
 async function fetchGatsbyStrapiRateTableHtml(pageUrl, timeoutMs = 6000) {
