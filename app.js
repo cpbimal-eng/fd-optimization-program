@@ -8914,9 +8914,10 @@ function getDynamicDicgcSplit(
     const addedInsured = Math.max(0, exposedAddition - addedUninsured);
 
     uninsuredAmount += addedUninsured;
-    localDelta[key] = (localDelta[key] || 0) + exposedAddition;
     if (commitAllocation) {
       usedTracker[key] = Math.round(usedTracker[key] || 0) + exposedAddition;
+    } else {
+      localDelta[key] = (localDelta[key] || 0) + exposedAddition;
     }
 
     let entry = allocations.find(a => a.baseBank === baseBank && a.holderGenericKey === genericKey);
