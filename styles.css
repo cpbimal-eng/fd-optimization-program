@@ -3488,6 +3488,60 @@ table.rep-crisil-table td.crisil-col-rating {
   border-bottom: none;
 }
 
+@media (max-width: 768px) {
+  .br-slab-detail-row td {
+    padding: 6px 4px 10px 4px !important;
+  }
+  .br-slab-wrap {
+    position: sticky;
+    left: 0;
+    width: calc(100vw - 56px);
+    max-width: calc(100vw - 56px);
+    overflow-x: auto;
+    box-sizing: border-box;
+  }
+  .br-slab-summary {
+    font-size: 10.5px;
+    padding: 6px 8px;
+    gap: 5px 10px;
+  }
+  .br-slab-header {
+    font-size: 11px;
+    padding: 6px 8px;
+  }
+  .br-slab-cond,
+  .br-slab-footnote {
+    font-size: 10px;
+    padding: 5px 8px;
+  }
+  .br-slab-subtable {
+    font-size: 10px;
+    table-layout: fixed;
+    width: 100%;
+    min-width: 312px;
+  }
+  .br-slab-subtable th,
+  .br-slab-subtable td {
+    padding: 4px 3px;
+    line-height: 1.25;
+  }
+  .br-slab-subtable th:first-child,
+  .br-slab-subtable td:first-child {
+    width: 32%;
+    white-space: normal;
+    word-break: break-word;
+  }
+  .br-slab-subtable th:nth-child(n+2),
+  .br-slab-subtable td:nth-child(n+2) {
+    width: 17%;
+    white-space: nowrap;
+    text-align: right;
+  }
+  .br-slab-subtable td:nth-child(5) {
+    white-space: normal;
+  }
+}
+
 .selected-bank-item {
   display: flex;
   align-items: center;
