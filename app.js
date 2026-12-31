@@ -7516,27 +7516,55 @@ function getFirstManualRowError(idx) {
   return null;
 }
 
-window.scrollAndFocusHolderAccount = function(tr) {
+window.scrollAndFocusHolderAccount = function(tr, opts = {}) {
   if (!tr) return;
   const holderInput = tr.querySelector('input[data-field="holder_0"], input[data-holder-idx="0"]');
   if (!holderInput) return;
+  const shouldFocus = opts.focus !== false && !holderInput.disabled;
+  const focusDelay = opts.fromPicker ? 180 : 120;
   const holderTd = holderInput.closest("td") || holderInput;
   const scrollWrap = tr.closest(".table-responsive");
-  if (scrollWrap && scrollWrap.scrollWidth > scrollWrap.clientWidth) {
-    const wrapRect = scrollWrap.getBoundingClientRect();
-    const cellRect = holderTd.getBoundingClientRect();
-    const targetLeft = scrollWrap.scrollLeft + (cellRect.left - wrapRect.left) - 16;
-    scrollWrap.scrollTo({ left: Math.max(0, targetLeft), behavior: "smooth" });
-  } else if (typeof holderTd.scrollIntoView === "function") {
-    holderTd.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
-  }
-  setTimeout(() => {
-    try {
-      holderInput.focus({ preventScroll: true });
-    } catch (_) {
-      holderInput.focus();
+
+  const runScroll = () => {
+    if (scrollWrap && scrollWrap.scrollWidth > scrollWrap.clientWidth) {
+      const maxLeft = Math.max(0, scrollWrap.scrollWidth - scrollWrap.clientWidth);
+      const wrapRect = scrollWrap.getBoundingClientRect();
+      const cellRect = holderTd.getBoundingClientRect();
+      const computedLeft = scrollWrap.scrollLeft + (cellRect.left - wrapRect.left) - 16;
+      const targetLeft = Math.min(maxLeft, Math.max(0, Math.round(computedLeft)));
+      const beforeLeft = scrollWrap.scrollLeft;
+      if (Math.abs(targetLeft - beforeLeft) > 4) {
+        try {
+          scrollWrap.scrollTo({ left: targetLeft, behavior: "smooth" });
+        } catch (_) {
+          scrollWrap.scrollLeft = targetLeft;
+        }
+        setTimeout(() => {
+          if (Math.abs(scrollWrap.scrollLeft - beforeLeft) < 2 && Math.abs(targetLeft - beforeLeft) > 8) {
+            scrollWrap.scrollLeft = targetLeft;
+          }
+        }, 320);
+      }
+    } else if (typeof holderTd.scrollIntoView === "function") {
+      holderTd.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "end" });
     }
-  }, 60);
+  };
+
+  if (typeof requestAnimationFrame === "function") {
+    requestAnimationFrame(() => requestAnimationFrame(runScroll));
+  } else {
+    runScroll();
+  }
+
+  if (shouldFocus) {
+    setTimeout(() => {
+      try {
+        holderInput.focus({ preventScroll: true });
+      } catch (_) {
+        holderInput.focus();
+      }
+    }, focusDelay);
+  }
 };
 
 window.handleManualCellKeydown = function(ev, idx, fieldKey, el) {
@@ -8002,7 +8030,7 @@ function renderManualTable() {
             placeholder="DD/MM/YYYY"
             value="${escapeHtml(matDisplay)}"
             oninput="clearManualTabError(this); handleMaskedDateInput(${index}, 'maturityDate', this, event)"
-            onblur="handleMaskedDateBlur(${index}, 'maturityDate', this)"
+            onblur="handleMaskedDateBlur(${index}, 'maturityDate', this, event)"
             onkeydown="handleManualCellKeydown(event, ${index}, 'maturityDate', this)">
           <div class="manual-date-picker-wrap" title="Choose FD Maturity Date from calendar">
             <span class="manual-date-picker-icon" aria-hidden="true">📅</span>
@@ -8101,7 +8129,7 @@ window.handleNativeDatePick = function(idx, field, pickerEl) {
     const matInput = tr ? tr.querySelector('input[data-field="maturityDate"]') : null;
     if (matInput) matInput.focus();
   } else if (field === "maturityDate" && iso && !hasErr) {
-    window.scrollAndFocusHolderAccount(pickerEl.closest("tr"));
+    window.scrollAndFocusHolderAccount(pickerEl.closest("tr"), { fromPicker: true });
   }
 };
 
@@ -8185,7 +8213,10 @@ window.handleMaskedDateInput = function(idx, field, el, ev) {
         syncManualRowFieldBorders(idx);
         updatePortfolioStats();
         validateAllRequired();
-        window.scrollAndFocusHolderAccount(tr);
+        const editingMiddle = typeof el.selectionStart === "number" && el.selectionStart < formatted.length;
+        if (!editingMiddle) {
+          window.scrollAndFocusHolderAccount(tr);
+        }
         return;
       }
     }
@@ -8209,9 +8240,10 @@ window.handleMaskedDateInput = function(idx, field, el, ev) {
   }
 };
 
-window.handleMaskedDateBlur = function(idx, field, el) {
+window.handleMaskedDateBlur = function(idx, field, el, ev = null) {
   const item = state.portfolio[idx];
   if (!item) return;
+  const prevIso = item[field] || "";
   const rawKey = field === "startDate" ? "startDateDisplay" : "maturityDateDisplay";
   const val = String(el.value || "").trim();
   const iso = parseDdmmyyyyToIso(val);
@@ -8270,6 +8302,10 @@ window.handleMaskedDateBlur = function(idx, field, el) {
   syncManualRowFieldBorders(idx);
   updatePortfolioStats();
   validateAllRequired();
+  if (ev && field === "maturityDate" && iso && !hasErr && (val.length === 8 || iso !== prevIso)) {
+    const nextFocused = ev.relatedTarget || null;
+    window.scrollAndFocusHolderAccount(tr, { focus: !nextFocused });
+  }
 };
 
 window.handleInputAutoSelect = function(el) {
