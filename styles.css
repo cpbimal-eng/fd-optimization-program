@@ -3495,8 +3495,8 @@ table.rep-crisil-table td.crisil-col-rating {
   .br-slab-wrap {
     position: sticky;
     left: 0;
-    width: calc(100vw - 56px);
-    max-width: calc(100vw - 56px);
+    width: calc(100vw - 76px);
+    max-width: calc(100vw - 76px);
     overflow-x: auto;
     box-sizing: border-box;
   }
@@ -3515,27 +3515,32 @@ table.rep-crisil-table td.crisil-col-rating {
     padding: 5px 8px;
   }
   .br-slab-subtable {
-    font-size: 10px;
+    font-size: 9.5px;
     table-layout: fixed;
     width: 100%;
-    min-width: 312px;
+    min-width: 0;
   }
   .br-slab-subtable th,
   .br-slab-subtable td {
-    padding: 4px 3px;
-    line-height: 1.25;
+    padding: 4px 2px;
+    line-height: 1.2;
   }
   .br-slab-subtable th:first-child,
   .br-slab-subtable td:first-child {
-    width: 32%;
+    width: 30%;
     white-space: normal;
     word-break: break-word;
   }
   .br-slab-subtable th:nth-child(n+2),
   .br-slab-subtable td:nth-child(n+2) {
-    width: 17%;
-    white-space: nowrap;
+    width: 17.5%;
     text-align: right;
+  }
+  .br-slab-subtable th:nth-child(n+2) {
+    white-space: normal;
+  }
+  .br-slab-subtable td:nth-child(n+2) {
+    white-space: nowrap;
   }
   .br-slab-subtable td:nth-child(5) {
     white-space: normal;
