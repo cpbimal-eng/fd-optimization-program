@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-31T13:27:24.310Z",
+  "timestamp": "2026-12-31T17:52:54.224Z",
   "totalPoolBanks": 44,
   "verifiedPoolCount": 44,
   "selectedCount": 30,
@@ -227,7 +227,7 @@
       "slabCount": 0,
       "slabReason": "too_few_slabs",
       "urlTried": "https://www.csb.bank.in/interest-rates",
-      "finalUrl": "https://validate.perfdrive.com/?ssa=a53a33da-2f53-4168-b9a0-de9ceff2588e&ssb=48763224481&ssc=https%3A%2F%2Fwww.csb.bank.in%2Finterest-rates&ssi=bf6c5b4c-cghf-40b4-9ec4-3adc3a14064a&ssk=botmanager_support@radware.com&ssm=87881071472357986101855035695541&ssn=13e2d3be7e0a5a37129e7f9a118c42d620c958ffb9ea-839e-4775-9b9121&sso=5f465257-02457d4dfb134e96791bebc4a5a7468699efcd78ea95e8a1&ssp=18878860191798751602179870469504459&ssq=15169552364620211063123646979608901266970&ssr=MjAuMTUuMTAzLjI2&sst=Mozilla/5.0%20(Windows%20NT%2010.0;%20Win64;%20x64)%20AppleWebKit/537.36%20(KHTML,%20like%20Gecko)%20Chrome/131.0.0.0%20Safari/537.36&ssu=&ssv=&ssw=&ssx=eyJ1em14IjoiN2ZjMDAwZDcwN2I1ZGYtM2NkZS00NDA1LTg4NTUtYzlkYTNkMDRhZmI0MS0xNzk4NzIzNjQ2MjY2MC0wMTQzNTQ3NDQ0ZjMzMzJiNzA5MTAiLCJyZCI6ImNzYi5iYW5rLmluIiwiX191em1mIjoiN2Y5MDAwNThmZmI5ZWEtODM5ZS00Nzc1LTkyNTctMDI0NTdkNGRmYjEzMS0xNzk4NzIzNjQ2MjY2MC0wMDZjOWIzOGUyODY4ZWJhMmJkMTAifQ==",
+      "finalUrl": "https://validate.perfdrive.com/?ssa=30127845-b578-446e-a526-24a22f16f866&ssb=83719251281&ssc=https%3A%2F%2Fwww.csb.bank.in%2Finterest-rates&ssi=31d859c4-cghf-433e-93df-00641a2945c5&ssk=botmanager_support@radware.com&ssm=47240479567056839108161722460337&ssn=012e94074650b3c473b59db27e245e4b14c06863bf89-7e09-4ffa-93067b&sso=985e4489-275483acf8f79fce646a4d3139aa07e63f56e221660b692e&ssp=51159589251798720886179877694003035&ssq=08665373957622225719939576546609611848840&ssr=NzQuMjQ5LjE1LjE3OQ==&sst=Mozilla/5.0%20(Windows%20NT%2010.0;%20Win64;%20x64)%20AppleWebKit/537.36%20(KHTML,%20like%20Gecko)%20Chrome/131.0.0.0%20Safari/537.36&ssu=&ssv=&ssw=&ssx=eyJ1em14IjoiN2ZjMDAwZWE4YzNlMzktNWEwYS00NTU4LWEwZTQtOGZmZWUwN2NiNTMxMS0xNzk4NzM5NTc2NzgyMC0wMTQxMmM2YjEzNGZiNzQ3YjhmMTAiLCJfX3V6bWYiOiI3ZjkwMDA2ODYzYmY4OS03ZTA5LTRmZmEtOTQ4OS0yNzU0ODNhY2Y4ZjcxLTE3OTg3Mzk1NzY3ODIwLTAwNmU0OTk0ZmQzYTc0ZDMyMWExMCIsInJkIjoiY3NiLmJhbmsuaW4ifQ==",
       "pdfUrls": [],
       "fixesAttempted": [
         "deep_origin_crawl",
