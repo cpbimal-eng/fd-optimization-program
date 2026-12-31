@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-31T01:13:31.392Z",
+  "timestamp": "2026-12-31T05:58:55.968Z",
   "totalPoolBanks": 44,
   "verifiedPoolCount": 44,
   "selectedCount": 30,
@@ -11,18 +11,21 @@
   },
   "all30Successful": true,
   "allPoolSuccessful": true,
-  "enteredTop30": [],
-  "exitedTop30": [],
+  "enteredTop30": [
+    "City Union Bank",
+    "Kotak Mahindra Bank",
+    "UCO Bank"
+  ],
+  "exitedTop30": [
+    "South Indian Bank",
+    "Bandhan Bank",
+    "Central Bank of India"
+  ],
   "flaggedForReview": [
     {
       "name": "Bank of Maharashtra",
       "category": "Public Sector Bank",
       "reason": "Blocked partial slab overwrite (8 complete -> 6 incomplete slabs)"
-    },
-    {
-      "name": "Equitas Small Finance Bank",
-      "category": "Small Finance Bank",
-      "reason": "Blocked shrinking slab table (20 -> 10 slabs)"
     },
     {
       "name": "Jana Small Finance Bank",
@@ -40,19 +43,14 @@
       "reason": "Quarantined senior_rate drop >= 0.15% (7.45% -> 6.75%)"
     },
     {
-      "name": "Bandhan Bank",
-      "category": "Private Sector Bank",
-      "reason": "Quarantined senior_rate drop >= 0.15% (7.95% -> 7.45%)"
-    },
-    {
       "name": "IndusInd Bank",
       "category": "Private Sector Bank",
-      "reason": "Blocked shrinking slab table (48 -> 14 slabs)"
+      "reason": "Blocked partial slab overwrite (48 complete -> 32 incomplete slabs)"
     },
     {
-      "name": "ICICI Bank",
+      "name": "Dhanlaxmi Bank",
       "category": "Private Sector Bank",
-      "reason": "Quarantined senior_rate drop >= 0.15% (7.50% -> 6.50%)"
+      "reason": "Stored rates retained (partial landing page text)"
     },
     {
       "name": "Nainital Bank",
@@ -70,11 +68,6 @@
       "reason": "Quarantined senior_rate drop >= 0.15% (8.00% -> 7.60%)"
     },
     {
-      "name": "Utkarsh Small Finance Bank",
-      "category": "Small Finance Bank",
-      "reason": "Quarantined senior_rate drop >= 0.15% (8.50% -> 8.15%)"
-    },
-    {
       "name": "Axis Bank",
       "category": "Private Sector Bank",
       "reason": "Blocked implausible/bulk slab table (short_term_spike (10 days = 6.80%))"
@@ -86,18 +79,18 @@
     }
   ],
   "rbiRegistry": {
-    "synced": false,
+    "synced": true,
     "addedBanks": [],
     "removedBanks": [],
-    "note": "RBI HTTP 418"
+    "note": "44 active RBI banks verified"
   },
   "breakdown": {
-    "directCount": 20,
+    "directCount": 25,
     "playwrightCount": 5,
     "searchCount": 0,
-    "aggregatorCount": 23
+    "aggregatorCount": 18
   },
-  "updatedCount": 0,
+  "updatedCount": 4,
   "failedBanks": [],
   "failedPoolBanks": [],
   "emailResult": {
