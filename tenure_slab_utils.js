@@ -65,6 +65,14 @@
     return totalDays;
   }
 
+  function stripHtmlComments(str) {
+    return String(str || "").replace(/<!--[\s\S]*?-->/g, " ");
+  }
+
+  function stripHtmlTagsSafe(str) {
+    return String(str || "").replace(/<\/?[a-zA-Z!][^>]*>/g, " ");
+  }
+
   function parseTenureRange(rawText) {
     const rawDecoded = decodeBasicHtmlEntities(rawText);
     if (/^\d+(?:\.\d+)?\s*%/.test(rawDecoded.trim())) return null;
@@ -72,12 +80,23 @@
     let clean = rawDecoded
       .replace(/\([^)]*\)/g, " ")
       .replace(/[*#†‡]+/g, " ")
+      .replace(/(?:^|\s)-\s*(\d+(?:\.\d+)?)\s*-(?=\s|$|[a-zA-Z])/g, " $1 ")
+      .replace(/(\babove)-\s*(\d+(?:\.\d+)?)\s*-(?=\s|[a-zA-Z])/gi, "$1 $2 ")
       .replace(/-(?=\d)/g, " ")
       .replace(/(\d)\s*-(?=\s*(?:years?|yrs?|months?|mnths?|mths?|days?)\b)/gi, "$1 ")
-      .replace(/\b(?:and\s+)?above\s+but\s+less\s+than\s+(?:or\s+equal\s+to\s+)?/gi, " to ")
-      .replace(/\bbut\s+less\s+than\s+(?:or\s+equal\s+to\s+)?/gi, " to ")
+      .replace(/\b(?:and\s+)?above\s+up\s*to\s*(?:&|and)\s*inclusive\s+of\s+/gi, " to ")
+      .replace(/\b(?:up\s*to|upto)\s*(?:&|and)\s*inclusive\s+of\s+/gi, " to ")
+      .replace(/\bless\s+than\s+or\s+equal\s+to\s+(?:up\s*to|upto)\s+/gi, " to ")
+      .replace(/\b(?:and\s+)?above\s+but\s+less\s+than\s+or\s+equal\s+to\s+/gi, " to ")
+      .replace(/\bbut\s+less\s+than\s+or\s+equal\s+to\s+/gi, " to ")
+      .replace(/\bless\s+than\s+or\s+equal\s+to\s+/gi, " to ")
+      .replace(/\b(?:up\s*to|upto)\s+below\s+/gi, " to less than ")
+      .replace(/\b(?:and\s+)?above\s+but\s+less\s+than\s+/gi, " to less than ")
+      .replace(/\bbut\s+less\s+than\s+(?:or\s+equal\s+to\s+)?/gi, " to less than ")
       .replace(/\b(?:&|and)\s+above\s+to\b/gi, " to ")
-      .replace(/\b(?:only|highest|popular|recommended|special|callable|non[-\s]?callable|non[-\s]?withdrawable|\d+\s+slabs?\s+at\s+this\s+rate|except[^)]*)\b/gi, " ")
+      .replace(/\b(?:and\s+)?above\s+up\s*to\b/gi, " to ")
+      .replace(/^\s*>\s*(\d+(?:\.\d+)?)\s*(?=(?:to|-|–|—|\s*(?:years?|yrs?|months?|mnths?|mths?|days?))\b)/i, "$1 ")
+      .replace(/\b(?:only|highest|popular|recommended|special|callable|non[-\s]?callable|non[-\s]?withdrawable|inclusive\s+of|\d+\s+slabs?\s+at\s+this\s+rate|except[^)]*)\b/gi, " ")
       .replace(/(?:below|less\s*than|under|above|up\s*to|upto|from)?\s*(?:₹|rs\.?|inr)\s*[\d,.]+.*$/i, " ")
       .replace(/\s+/g, " ")
       .trim();
@@ -294,9 +313,29 @@
       });
   }
 
-  function extractSlabsFromHtmlTables(html, seniorSpreadHint = 0.005) {
-    const rawHtml = String(html || "");
+  function detectSeniorSpreadRule(htmlOrText, fallbackSpread = 0.005) {
+    const clean = decodeBasicHtmlEntities(stripHtmlTagsSafe(stripHtmlComments(htmlOrText))).toLowerCase();
+    const m = clean.match(/senior\s+citizens?[^.]{0,100}?additional\s+(?:interest\s+)?(?:rate\s+)?(?:of\s+)?(\d+(?:\.\d+)?)\s*%/i)
+      || clean.match(/(\d+(?:\.\d+)?)\s*%\s*(?:p\.a\.?\s*)?(?:extra|additional)\s+(?:for|to)\s+(?:resident\s+)?senior\s+citizens?/i);
+    let spread = fallbackSpread;
+    let minDaysForSenior = 7;
+    if (m && m[1]) {
+      const sp = parseFloat(m[1]) / 100;
+      if (Number.isFinite(sp) && sp >= 0.0025 && sp <= 0.01) {
+        spread = Number(sp.toFixed(4));
+      }
+      const ctx = clean.slice(Math.max(0, m.index - 40), Math.min(clean.length, m.index + m[0].length + 90));
+      if (/(?:of|for|above|tenure\s+of)\s+1\s*year\s+and\s+above|1\s*yr\s+and\s+above|minimum\s+tenure\s+of\s+1\s*year/i.test(ctx)) {
+        minDaysForSenior = 365;
+      }
+    }
+    return { spread, minDaysForSenior };
+  }
+
+  function extractSlabsFromHtmlTables(html, seniorSpreadHint = 0.005, category = "") {
+    const rawHtml = stripHtmlComments(html);
     if (!/<table[\s>]/i.test(rawHtml)) return [];
+    const seniorRule = detectSeniorSpreadRule(rawHtml, seniorSpreadHint);
 
     const tableRe = /<table[^>]*>([\s\S]*?)<\/table>/gi;
     const candidateGroups = [];
@@ -308,21 +347,23 @@
       const lastPrevTableEnd = beforeSlice.lastIndexOf("</table>");
       const beforeRaw = lastPrevTableEnd !== -1 ? beforeSlice.slice(lastPrevTableEnd + 8) : beforeSlice;
       const contextHeading = decodeBasicHtmlEntities(
-        beforeRaw.replace(/<[^>]+>/g, " ")
+        stripHtmlTagsSafe(beforeRaw)
       ).slice(-380).toLowerCase();
 
-      const tablePlain = decodeBasicHtmlEntities(tableHtml.replace(/<[^>]+>/g, " ")).toLowerCase();
+      const tablePlain = decodeBasicHtmlEntities(stripHtmlTagsSafe(tableHtml)).toLowerCase();
       const combinedCtx = `${contextHeading} ${tablePlain.slice(0, 320)}`;
       const extendedCtx = `${contextHeading} ${tablePlain.slice(0, 1500)}`;
 
-      // Skip bulk, non-callable-only, MCLR/lending/loan/savings, FCNR, RFC tables
-      const isRetailUnder3Cr = /(?:below|less\s*than|upto|up\s*to)\s*(?:rs\.?|₹)?\s*3(?:\.0+)?\s*(?:cr|crore)/i.test(extendedCtx);
+      // Skip bulk, non-callable-only, recurring deposit, GIFT City/IBU, tax-saver-only, MCLR/lending/loan/savings, FCNR, RFC tables
+      const isRetailUnder3Cr = /(?:below|less\s*than|under|upto|up\s*to|<)\s*(?:rs\.?|₹)?\s*3(?:\.0+)?\s*(?:cr|crore)/i.test(extendedCtx);
       const ctxWithoutNonCallable = combinedCtx.replace(/non[-\s]?callable|non[-\s]?withdrawable/gi, " ");
       const hasCallableSection = /\bcallable\b/i.test(ctxWithoutNonCallable) || isRetailUnder3Cr;
-      const isExplicitNonCallableOnly = /\b(?:non[-\s]?callable|without\s+premature|non[-\s]?withdrawable)\b/i.test(combinedCtx) && !hasCallableSection;
+      const isExplicitNonCallableOnly = /\b(?:non[-\s]?callable|without\s+premature|non[-\s]?withdrawable|premature\s+withdrawal\s+not\s+allowed)\b/i.test(combinedCtx) && !hasCallableSection;
+      const isRecurringOrOtherDeposit =
+        /\b(?:recurring\s+deposits?|rd\s+interest|rd\s+rates?|gold\s+monetization|gift\s+city|\bibu\s+rate\b|tax\s+saver\s+fixed\s+deposit\s+scheme|indus\s+global\s+savings)\b/i.test(combinedCtx);
       const isAlwaysNonRateTable = /\b(?:margin|loan\s+against\s+deposit|residual\s+tenor|mclr|repo\s*linked|lending\s*rate|base\s*rate|\bplr\b|\bbplr\b|\brllr\b|\beblr\b|\bnrllr\b|\bhlrllr\b)\b/i.test(combinedCtx);
-      const isLoanOrSavingsTable = isAlwaysNonRateTable || (
-        /\b(?:loan|advances|overdraft|credit\s*card|savings\s*bank|saving\s*bank)\b/i.test(combinedCtx) &&
+      const isLoanOrSavingsTable = isAlwaysNonRateTable || isRecurringOrOtherDeposit || (
+        /\b(?:loan|advances|overdraft|credit\s*card|savings?\s*bank|saving\s*bank|savings?\s*account|saving\s*deposit|daily\s+closing\s+balance)\b/i.test(combinedCtx) &&
         !/fixed\s*deposit|term\s*deposit|domestic\s*deposit/i.test(combinedCtx)
       );
       const isExplicitBulk =
@@ -338,21 +379,29 @@
       }
 
       const rowRe = /<tr[^>]*>([\s\S]*?)<\/tr>/gi;
+      const rawRows = [];
       const rows = [];
       let rm;
       while ((rm = rowRe.exec(tableHtml)) !== null) {
         const cellRe = /<(td|th)([^>]*)>([\s\S]*?)<\/(?:td|th)>/gi;
+        const rawCells = [];
         const cells = [];
         let cm;
         while ((cm = cellRe.exec(rm[1])) !== null) {
-          const text = decodeBasicHtmlEntities(cm[3].replace(/<[^>]+>/g, " "));
+          const text = decodeBasicHtmlEntities(stripHtmlTagsSafe(cm[3]));
           const colspanM = cm[2].match(/\bcolspan\s*=\s*["']?(\d+)/i);
-          const span = Math.min(10, Math.max(1, colspanM ? parseInt(colspanM[1], 10) : 1));
-          for (let s = 0; s < span; s++) {
+          const rowspanM = cm[2].match(/\browspan\s*=\s*["']?(\d+)/i);
+          const colspan = Math.min(10, Math.max(1, colspanM ? parseInt(colspanM[1], 10) : 1));
+          const rowspan = Math.min(6, Math.max(1, rowspanM ? parseInt(rowspanM[1], 10) : 1));
+          rawCells.push({ text, colspan, rowspan });
+          for (let s = 0; s < colspan; s++) {
             cells.push(text);
           }
         }
-        if (cells.length >= 2) rows.push(cells);
+        if (cells.length >= 2) {
+          rawRows.push(rawCells);
+          rows.push(cells);
+        }
       }
 
       if (rows.length < 2) continue;
@@ -382,20 +431,42 @@
       }
       if (headerRowCount === 0) headerRowCount = 1;
 
-      const maxCols = Math.max(...rows.slice(headerRowCount).map(r => r.length), rows[0].length);
-      const colHeaders = Array.from({ length: maxCols }, () => []);
+      const dataRows = rows.slice(headerRowCount);
+      const dataMaxCols = dataRows.length > 0 ? Math.max(...dataRows.map(r => r.length)) : rows[0].length;
+      // Build accurate 2D header grid honoring rowspan & colspan, skipping single-cell full-width title banners
+      const bannerTexts = [];
+      const headerGrid = [];
+      const rowSpanOccupied = [];
       for (let r = 0; r < headerRowCount; r++) {
-        const hRow = rows[r];
-        // Right-align subheaders when a leading column used rowspan
-        const offset = (hRow.length < maxCols && r > 0) ? (maxCols - hRow.length) : 0;
-        for (let c = 0; c < hRow.length; c++) {
-          const targetCol = Math.min(maxCols - 1, c + offset);
-          colHeaders[targetCol].push(hRow[c].toLowerCase());
+        const rc = rawRows[r];
+        if (rc.length === 1 && rc[0].colspan >= Math.max(2, dataMaxCols - 1)) {
+          bannerTexts.push(rc[0].text.toLowerCase());
+          continue;
         }
+        const gridRow = rowSpanOccupied[r] ? [...rowSpanOccupied[r]] : [];
+        let colCursor = 0;
+        for (const cell of rc) {
+          while (gridRow[colCursor] !== undefined) colCursor++;
+          for (let cs = 0; cs < cell.colspan; cs++) {
+            const targetCol = colCursor + cs;
+            gridRow[targetCol] = cell.text.toLowerCase();
+            for (let rs = 1; rs < cell.rowspan; rs++) {
+              if (!rowSpanOccupied[r + rs]) rowSpanOccupied[r + rs] = [];
+              rowSpanOccupied[r + rs][targetCol] = cell.text.toLowerCase();
+            }
+          }
+          colCursor += cell.colspan;
+        }
+        headerGrid.push(gridRow);
       }
+
+      const maxCols = Math.max(dataMaxCols, ...headerGrid.map(g => g.length), 1);
+      const colHeaders = Array.from({ length: maxCols }, (_, ci) =>
+        headerGrid.map(g => g[ci] || "").filter(Boolean)
+      );
       const joinedColHeaders = colHeaders.map(parts => parts.join(" ").replace(/\s+/g, " ").trim());
-      const allHeaderText = joinedColHeaders.join(" ");
-      const allowBareRates = /\(\s*(?:in\s*)?%(?:\s*p\.a\.?)?\s*\)|%\s*p\.a\.|rate\s+of\s+interest|existing\s+roi|revised\s+roi|general\s+public|senior\s+citizen/i.test(
+      const allHeaderText = `${bannerTexts.join(" ")} ${joinedColHeaders.join(" ")}`;
+      const allowBareRates = /\(\s*(?:in\s*)?%(?:\s*p\.a\.?)?\s*\)|%\s*p\.a\.|all\s+in\s*%|rates?\s+of\s+interest|rates?\s*\(\s*%\s*\)|existing\s+roi|revised\s+roi|general\s+public|senior\s+citizen|\binterest\s+rates?\b/i.test(
         `${allHeaderText} ${combinedCtx}`
       );
 
@@ -519,12 +590,29 @@
       }
 
       if (parsedRows.length >= 3) {
+        // If table only had General rates and footnote restricts senior extra rate to >= 1 year (e.g. Dhanlaxmi), fill senior accurately
+        const normalizedRows = parsedRows.map(pr => {
+          if (pr.generalRate !== null && pr.seniorRate === null && seniorRule.minDaysForSenior >= 365) {
+            return {
+              ...pr,
+              seniorRate: pr.maxDays >= 365
+                ? Number(Math.min(0.12, pr.generalRate + seniorRule.spread).toFixed(4))
+                : pr.generalRate
+            };
+          }
+          return pr;
+        });
+        const mergedProbe = mergeSlabList(normalizedRows, seniorRule.spread);
+        const isComplete = hasCompleteTenureCoverage(mergedProbe);
+        const isPlaus = isSlabListPlausible(mergedProbe, category).ok;
         const hasBothCols = parsedRows.some(r => r.generalRate !== null && r.seniorRate !== null);
-        const isRetailHeading = /below\s*(?:rs\.?|₹)?\s*3\s*cr|less\s*than\s*(?:rs\.?|₹)?\s*3\s*cr|retail|domestic|term\s*deposit|fixed\s*deposit/i.test(combinedCtx);
+        const isRetailHeading = /below\s*(?:rs\.?|₹)?\s*3\s*cr|less\s*than\s*(?:rs\.?|₹)?\s*3\s*cr|retail|domestic|term\s*deposit|fixed\s*deposit/i.test(`${bannerTexts.join(" ")} ${combinedCtx}`);
+        const isCallableBonus = /\bcallable\b/i.test(`${bannerTexts.join(" ")} ${combinedCtx}`.replace(/non[-\s]?callable/gi, " "));
+        const isStaleYear = /\b20(?:1\d|2[0-3])\b/.test(`${bannerTexts.join(" ")} ${combinedCtx}`);
         candidateGroups.push({
-          score: parsedRows.length + (hasBothCols ? 20 : 0) + (isRetailHeading ? 15 : 0),
+          score: parsedRows.length + (isComplete ? 100 : 0) + (isPlaus ? 50 : -120) + (hasBothCols ? 25 : 0) + (isRetailHeading ? 15 : 0) + (isCallableBonus ? 15 : 0) - (isStaleYear ? 60 : 0),
           isSeniorOnly: isSeniorOnlyHeading,
-          rows: parsedRows
+          rows: normalizedRows
         });
       }
     }
@@ -548,7 +636,7 @@
         }
       }
     }
-    return mergeSlabList(mergedInputs, seniorSpreadHint);
+    return mergeSlabList(mergedInputs, seniorRule.spread);
   }
 
   function extractSlabsFromPlainText(text, seniorSpreadHint = 0.005) {
@@ -629,15 +717,23 @@
       : 0.005;
     const seniorSpreadHint = (rawSpread >= 0.0025 && rawSpread <= 0.006) ? rawSpread : 0.005;
 
-    const str = String(htmlOrText || "");
-    const htmlSlabs = extractSlabsFromHtmlTables(str, seniorSpreadHint);
-    if (htmlSlabs.length >= 3) return htmlSlabs;
+    const str = stripHtmlComments(htmlOrText);
+    const category = (bankObj && bankObj.category) || "";
+    const htmlSlabs = extractSlabsFromHtmlTables(str, seniorSpreadHint, category);
+    if (htmlSlabs.length >= 3 && (hasCompleteTenureCoverage(htmlSlabs) || isSlabListPlausible(htmlSlabs, category).ok)) {
+      return htmlSlabs;
+    }
 
-    const stripped = str
-      .replace(/<script[\s\S]*?<\/script>/gi, " ")
-      .replace(/<style[\s\S]*?<\/style>/gi, " ")
-      .replace(/<[^>]+>/g, " ");
-    return extractSlabsFromPlainText(stripped, seniorSpreadHint);
+    const stripped = stripHtmlTagsSafe(
+      str
+        .replace(/<script[\s\S]*?<\/script>/gi, " ")
+        .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    );
+    const textSlabs = extractSlabsFromPlainText(stripped, seniorSpreadHint);
+    if (textSlabs.length >= 3 && hasCompleteTenureCoverage(textSlabs) && !hasCompleteTenureCoverage(htmlSlabs)) {
+      return textSlabs;
+    }
+    return htmlSlabs.length >= 3 ? htmlSlabs : textSlabs;
   }
 
   function selectApplicableSlabForTenure(slabs, elapsedDays, fdType, bankObj = null) {
@@ -907,6 +1003,8 @@
   }
 
   return {
+    stripHtmlComments,
+    stripHtmlTagsSafe,
     normalizeRateDecimal,
     decodeBasicHtmlEntities,
     parseDurationExprToDays,

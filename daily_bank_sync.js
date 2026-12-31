@@ -36,6 +36,9 @@ const {
   extractAggregatorUpdatedDate,
   discoverFdUrlsFromOrigin,
   extractCandidateFdLinksFromHtml,
+  extractCandidateFdPdfLinksFromHtml,
+  diagnosePageState,
+  isPoisonedRateUrl,
   isOfficialNonAggregatorUrl,
   isBadRedirectUrl,
   fetchHtmlAndText,
@@ -171,17 +174,52 @@ async function withPlaywrightSlot(fn) {
   }
 }
 
-async function fetchWithPlaywright(url) {
+async function fetchWithPlaywright(url, opts = {}) {
   if (!url) return { ok: false, status: 0, text: "", error: "no url" };
-  return withPlaywrightSlot(() => fetchWithPlaywrightInner(url));
+  return withPlaywrightSlot(() => fetchWithPlaywrightInner(url, opts));
 }
 
-async function fetchWithPlaywrightInner(url) {
+function extractTextFromJsonPayload(obj, out = [], depth = 0) {
+  if (depth > 8 || obj == null || out.length > 600) return out;
+  if (Array.isArray(obj)) {
+    for (const el of obj.slice(0, 120)) extractTextFromJsonPayload(el, out, depth + 1);
+    return out;
+  }
+  if (typeof obj === "object") {
+    const keys = Object.keys(obj);
+    const hasTenureKey = keys.some(k => /tenure|tenor|period|maturity|slab|duration|label|bucket/i.test(k));
+    const hasRateKey = keys.some(k => /rate|roi|interest|general|senior|public|yield/i.test(k));
+    if (hasTenureKey && hasRateKey) {
+      const vals = keys
+        .map(k => {
+          const v = obj[k];
+          if (v === null || v === undefined) return "";
+          if (/rate|roi|interest|general|senior|public/i.test(k)) {
+            const num = typeof v === "number" ? v : (typeof v === "string" && /^\s*[2-9](?:\.\d{1,2})?\s*$/.test(v) ? parseFloat(v) : NaN);
+            if (Number.isFinite(num) && num >= 2.5 && num <= 12) return `${num}%`;
+          }
+          return (typeof v === "string" || typeof v === "number") ? String(v).trim() : "";
+        })
+        .filter(Boolean);
+      if (vals.length >= 2) out.push(vals.join(" | "));
+    }
+    for (const k of keys) {
+      if (typeof obj[k] === "object" && obj[k] !== null) {
+        extractTextFromJsonPayload(obj[k], out, depth + 1);
+      }
+    }
+  }
+  return out;
+}
+
+async function fetchWithPlaywrightInner(url, opts = {}) {
   if (!url) return { ok: false, status: 0, text: "", error: "no url" };
   const browser = await getPlaywrightBrowser();
   if (!browser) return { ok: false, status: 0, text: "", error: "playwright unavailable" };
+  const deepRetry = Boolean(opts.deepRetry);
 
   let context;
+  const interceptedJsonLines = [];
   try {
     context = await browser.newContext({
       userAgent: BROWSER_UA,
@@ -197,35 +235,53 @@ async function fetchWithPlaywrightInner(url) {
       Object.defineProperty(navigator, "webdriver", { get: () => false });
     });
     const page = await context.newPage();
+    page.on("response", async res => {
+      try {
+        const ct = (res.headers()["content-type"] || "").toLowerCase();
+        const rUrl = res.url();
+        if (!ct.includes("json")) return;
+        if (!/rate|interest|deposit|fd|slab|strapi|cms|page-data|api/i.test(rUrl)) return;
+        if (interceptedJsonLines.length > 500) return;
+        const json = await res.json().catch(() => null);
+        if (json) {
+          extractTextFromJsonPayload(json, interceptedJsonLines);
+        }
+      } catch {}
+    });
     const response = await page.goto(url, {
-      waitUntil: "domcontentloaded",
-      timeout: PLAYWRIGHT_TIMEOUT_MS
+      waitUntil: deepRetry ? "load" : "domcontentloaded",
+      timeout: deepRetry ? PLAYWRIGHT_TIMEOUT_MS + 10000 : PLAYWRIGHT_TIMEOUT_MS
     });
     const status = response ? response.status() : 0;
     if (status >= 400) {
       return { ok: false, status, text: "", finalUrl: page.url() };
     }
-    await page.waitForLoadState("networkidle", { timeout: 9000 }).catch(() => {});
-    await page.waitForSelector("table tr td", { timeout: 6000 }).catch(() => {});
-    // Scroll & expand interactive FD rate / senior citizen tabs if rendered in SPA
-    await page.evaluate(() => {
+    await page.waitForLoadState("networkidle", { timeout: deepRetry ? 12000 : 9000 }).catch(() => {});
+    await page.waitForSelector("table tr td", { timeout: deepRetry ? 8000 : 6000 }).catch(() => {});
+    // Scroll & expand interactive FD rate / senior citizen tabs and collapsed accordions if rendered in SPA
+    await page.evaluate((expandAll) => {
       try {
         window.scrollBy(0, 600);
-        const triggers = [...document.querySelectorAll("button, [role='tab'], a, summary")];
-        triggers.slice(0, 100).forEach(el => {
+        if (expandAll) window.scrollTo(0, document.body.scrollHeight * 0.4);
+        const triggers = [...document.querySelectorAll("button, [role='tab'], [aria-expanded='false'], a, summary, .accordion-button, .accordion-header")];
+        triggers.slice(0, expandAll ? 180 : 100).forEach(el => {
           const txt = (el.textContent || "").replace(/\s+/g, " ").trim();
+          const isCollapsed = el.getAttribute("aria-expanded") === "false" || el.tagName === "SUMMARY";
           if (
-            txt.length >= 4 &&
-            txt.length <= 65 &&
-            !/apply|login|calculator|emi|faq|nre|fcnr|bulk/i.test(txt) &&
-            /(?:domestic.*(?:fixed|term).*deposit|retail.*term.*deposit|fixed deposit|senior citizen|below.*3\s*cr|view.*rates?|interest rates?)/i.test(txt)
+            txt.length >= 3 &&
+            txt.length <= 80 &&
+            !/apply|login|calculator|emi|faq|nre|fcnr|bulk|loan|mclr|credit\s*card|forex/i.test(txt) &&
+            (
+              /(?:domestic.*(?:fixed|term).*deposit|retail.*term.*deposit|fixed deposit|term deposit|senior citizen|below.*3\s*cr|less than.*3\s*cr|callable|view.*rates?|interest rates?)/i.test(txt) ||
+              (expandAll && isCollapsed && /deposit|rate|fd|slab|interest/i.test(txt))
+            )
           ) {
-            el.click();
+            try { el.click(); } catch {}
           }
         });
       } catch {}
-    }).catch(() => {});
-    await page.waitForTimeout(2500);
+    }, deepRetry).catch(() => {});
+    await page.waitForTimeout(deepRetry ? 3500 : 2500);
     const currentUrl = page.url();
     if (isBadRedirectUrl(currentUrl)) {
       return { ok: false, status: 404, text: "", rawHtml: "", finalUrl: currentUrl, error: "soft-404 redirect" };
@@ -234,11 +290,14 @@ async function fetchWithPlaywrightInner(url) {
       text: document.body ? document.body.innerText : "",
       html: document.body ? document.body.innerHTML : ""
     }));
-    const text = extractRelevantFdText(pageSnap.text, MAX_TEXT_LEN);
-    if (!isUsableRateText(text, pageSnap.html, currentUrl)) {
-      return { ok: false, status, text: "", rawHtml: "", finalUrl: currentUrl, error: "challenge or no rates" };
+    const xhrBlock = interceptedJsonLines.length >= 4 ? `\n${interceptedJsonLines.join("\n")}` : "";
+    const combinedText = `${pageSnap.text}${xhrBlock}`;
+    const text = extractRelevantFdText(combinedText, MAX_TEXT_LEN);
+    const rawHtmlOut = xhrBlock ? `${pageSnap.html}\n<!-- XHR_JSON -->\n<pre>${xhrBlock.replace(/</g, "&lt;")}</pre>` : pageSnap.html;
+    if (!isUsableRateText(text, rawHtmlOut, currentUrl)) {
+      return { ok: false, status, text: "", rawHtml: pageSnap.html, finalUrl: currentUrl, error: "challenge or no rates", xhrLines: interceptedJsonLines.length };
     }
-    return { ok: true, status: status || 200, text, rawHtml: pageSnap.html, finalUrl: currentUrl };
+    return { ok: true, status: status || 200, text, rawHtml: rawHtmlOut, finalUrl: currentUrl, xhrLines: interceptedJsonLines.length };
   } catch (err) {
     return { ok: false, status: 0, text: "", error: err.message };
   } finally {
@@ -956,9 +1015,12 @@ async function batchSearchWithGemini(banksBatch, apiKey) {
   }).then(unwrapArrayPayload);
 }
 
-async function searchSingleWithGemini(bank, apiKey) {
+async function searchSingleWithGemini(bank, apiKey, extraHintUrls = []) {
+  const hintBlock = Array.isArray(extraHintUrls) && extraHintUrls.length > 0
+    ? `\nDiscovered official bank pages/PDF circulars to inspect first:\n${extraHintUrls.slice(0, 4).map(u => `- ${u}`).join("\n")}\n`
+    : "";
   const prompt = [
-    `Use Google Search strictly on the OFFICIAL website of "${bank.name}" (including *.bank.in domains) and official investor disclosures to find the latest retail Fixed Deposit (< Rs 3 Crore, callable) interest rates, tenure_slabs, premature withdrawal penalty, AND financial performance parameters (Credit Rating, CAR %, GNPA %).`,
+    `Use Google Search strictly on the OFFICIAL website of "${bank.name}" (including *.bank.in domains) and official investor disclosures to find the latest retail Fixed Deposit (< Rs 3 Crore, callable) interest rates, tenure_slabs, premature withdrawal penalty, AND financial performance parameters (Credit Rating, CAR %, GNPA %).${hintBlock}`,
     `CRITICAL SOURCE RULE: Rely ONLY on the bank's official website and RBI disclosures; do NOT rely on third-party financial aggregators (PaisaBazaar, BankBazaar, StableMoney, Groww).`,
     `Current stored baseline:`,
     buildBankBaseline(bank),
@@ -1172,58 +1234,115 @@ function sanitizeCell(val) {
   return String(val || "").replace(/\s+/g, " ").replace(/\|/g, "/").trim();
 }
 
+function scoreOfficialCandidateAttempt(slabs, bankObj) {
+  if (!Array.isArray(slabs) || slabs.length < 3) return 0;
+  const complete = hasCompleteTenureCoverage(slabs);
+  const plaus = isSlabListPlausible(slabs, (bankObj && bankObj.category) || "").ok;
+  return (complete ? 1000 : 0) + (plaus ? 500 : -400) + slabs.length;
+}
+
 async function fetchWithUrlCandidates(primaryUrl, bankName = "", bankObj = null) {
   const candidates = getCandidateBankUrls(primaryUrl, bankName);
+  const fixesAttempted = [];
+  const collectedPdfUrls = new Set();
   let lastAttempt = { ok: false, status: 0, text: "", error: "no url" };
   let weakFallback = null;
+  let weakScore = -9999;
 
-  // Phase 1: Fast Direct HTTP across all official candidate URLs first (no Chromium contention!)
+  const considerAttempt = (pageObj, methodLabel, parsedSlabs) => {
+    if (pageObj && pageObj.rawHtml && pageObj.finalUrl) {
+      try {
+        for (const pu of extractCandidateFdPdfLinksFromHtml(pageObj.rawHtml, pageObj.finalUrl, new URL(pageObj.finalUrl).origin)) {
+          collectedPdfUrls.add(pu);
+        }
+      } catch {}
+    }
+    const sc = scoreOfficialCandidateAttempt(parsedSlabs, bankObj);
+    if (!weakFallback || sc > weakScore || (sc === weakScore && (pageObj.text || "").length > ((weakFallback.page && weakFallback.page.text) || "").length)) {
+      weakFallback = { page: pageObj, method: methodLabel, parsedSlabs };
+      weakScore = sc;
+    }
+    return sc >= 1500; // complete AND plausible official table!
+  };
+
+  if (primaryUrl && isPoisonedRateUrl(primaryUrl)) {
+    fixesAttempted.push("cleared_poisoned_url");
+  }
+
+  // Phase 1: Fast Direct HTTP across ALL official candidate URLs (never stop early on partial/implausible tables!)
   for (const url of candidates) {
     const direct = await fetchPageText(url, null, MAX_TEXT_LEN, true);
     if (direct.ok && isUsableRateText(direct.text, direct.rawHtml, direct.finalUrl)) {
       const directSlabs = extractTenureSlabsFromHtmlOrText(direct.rawHtml || direct.text, bankObj);
-      if (directSlabs.length >= 3) {
-        return { page: direct, method: "Direct HTML" };
+      if (considerAttempt(direct, "Direct HTML", directSlabs)) {
+        return {
+          page: direct,
+          method: "Direct HTML",
+          diag: diagnosePageState(direct, directSlabs, bankObj, primaryUrl),
+          pdfUrls: [...collectedPdfUrls],
+          fixesAttempted
+        };
       }
-      if (!weakFallback) weakFallback = { page: direct, method: "Direct HTML" };
+    }
+    if (direct.ok && direct.rawHtml && direct.finalUrl) {
+      try {
+        for (const pu of extractCandidateFdPdfLinksFromHtml(direct.rawHtml, direct.finalUrl, new URL(direct.finalUrl).origin)) {
+          collectedPdfUrls.add(pu);
+        }
+      } catch {}
     }
     lastAttempt = direct;
   }
 
-  // Phase 2: Self-healing link discovery from BOTH current page HTML + homepage + sitemap.xml via Direct HTTP
-  const anchorOrigin = candidates[0] || primaryUrl;
+  // Phase 2: Self-healing Level-1 + Level-2 deep crawl (current page HTML + homepage + deposit hubs + sitemap.xml)
+  const anchorOrigin = candidates[0] || (!isPoisonedRateUrl(primaryUrl) ? primaryUrl : "");
   let discoveredUrls = [];
   if (anchorOrigin) {
+    fixesAttempted.push("deep_origin_crawl");
     const extraHtml = (weakFallback && weakFallback.page && weakFallback.page.rawHtml) || (lastAttempt && lastAttempt.rawHtml) || "";
     const extraUrl = (weakFallback && weakFallback.page && weakFallback.page.finalUrl) || (lastAttempt && lastAttempt.finalUrl) || "";
-    discoveredUrls = (await discoverFdUrlsFromOrigin(anchorOrigin, 6000, extraHtml, extraUrl)).filter(u => !candidates.includes(u)).slice(0, 5);
+    discoveredUrls = (await discoverFdUrlsFromOrigin(anchorOrigin, 6000, extraHtml, extraUrl)).filter(u => !candidates.includes(u)).slice(0, 8);
     for (const url of discoveredUrls) {
       const direct = await fetchPageText(url, null, MAX_TEXT_LEN, true);
       if (direct.ok && isUsableRateText(direct.text, direct.rawHtml, direct.finalUrl)) {
         const directSlabs = extractTenureSlabsFromHtmlOrText(direct.rawHtml || direct.text, bankObj);
-        if (directSlabs.length >= 3) {
-          return { page: direct, method: "Direct HTML" };
+        if (considerAttempt(direct, "Direct HTML", directSlabs)) {
+          return {
+            page: direct,
+            method: "Direct HTML",
+            diag: diagnosePageState(direct, directSlabs, bankObj, primaryUrl),
+            pdfUrls: [...collectedPdfUrls],
+            fixesAttempted
+          };
         }
-        if (!weakFallback) weakFallback = { page: direct, method: "Direct HTML" };
       }
     }
   }
 
-  // Phase 3: Playwright JS rendering + JS-rendered link discovery if Direct HTTP yielded no complete slab table
-  const pwTargets = [...candidates.slice(0, 2), ...discoveredUrls.slice(0, 2)].slice(0, 3);
+  // Phase 3: Playwright JS rendering + XHR/JSON sniffing + JS-rendered link discovery
+  fixesAttempted.push("playwright_js_and_xhr");
+  const pwTargets = [...new Set([...candidates.slice(0, 2), ...discoveredUrls.slice(0, 2)])].slice(0, 3);
   const pwDiscovered = [];
   for (const url of pwTargets) {
     const pw = await fetchWithPlaywright(url);
     if (pw.ok && isUsableRateText(pw.text, pw.rawHtml, pw.finalUrl)) {
       const pwSlabs = extractTenureSlabsFromHtmlOrText(pw.rawHtml || pw.text, bankObj);
-      if (pwSlabs.length >= 3) {
-        return { page: pw, method: "Playwright JS" };
+      if (considerAttempt(pw, "Playwright JS", pwSlabs)) {
+        return {
+          page: pw,
+          method: "Playwright JS",
+          diag: diagnosePageState(pw, pwSlabs, bankObj, primaryUrl),
+          pdfUrls: [...collectedPdfUrls],
+          fixesAttempted
+        };
       }
-      if (!weakFallback) weakFallback = { page: pw, method: "Playwright JS" };
     }
-    if (pw.ok && pw.rawHtml) {
+    if (pw.rawHtml && pw.finalUrl) {
       try {
         const pwOrigin = new URL(pw.finalUrl || url).origin;
+        for (const pu of extractCandidateFdPdfLinksFromHtml(pw.rawHtml, pw.finalUrl || url, pwOrigin)) {
+          collectedPdfUrls.add(pu);
+        }
         const found = extractCandidateFdLinksFromHtml(pw.rawHtml, pw.finalUrl || url, pwOrigin)
           .sort((a, b) => b.score - a.score)
           .map(x => x.url)
@@ -1234,34 +1353,55 @@ async function fetchWithUrlCandidates(primaryUrl, bankName = "", bankObj = null)
     if (!lastAttempt.ok && pw.status) lastAttempt.status = pw.status;
     if (!lastAttempt.error && pw.error) lastAttempt.error = pw.error;
   }
-  for (const url of pwDiscovered.slice(0, 2)) {
+  if (pwDiscovered.length > 0) fixesAttempted.push("playwright_link_follow");
+  for (const url of pwDiscovered.slice(0, 3)) {
     const pw = await fetchWithPlaywright(url);
     if (pw.ok && isUsableRateText(pw.text, pw.rawHtml, pw.finalUrl)) {
       const pwSlabs = extractTenureSlabsFromHtmlOrText(pw.rawHtml || pw.text, bankObj);
-      if (pwSlabs.length >= 3) {
-        return { page: pw, method: "Playwright JS" };
+      if (considerAttempt(pw, "Playwright JS", pwSlabs)) {
+        return {
+          page: pw,
+          method: "Playwright JS",
+          diag: diagnosePageState(pw, pwSlabs, bankObj, primaryUrl),
+          pdfUrls: [...collectedPdfUrls],
+          fixesAttempted
+        };
       }
-      if (!weakFallback) weakFallback = { page: pw, method: "Playwright JS" };
     }
   }
 
-  if (weakFallback) return weakFallback;
-  return { page: lastAttempt, method: "Unreachable" };
+  if (weakFallback) {
+    return {
+      page: weakFallback.page,
+      method: weakFallback.method,
+      diag: diagnosePageState(weakFallback.page, weakFallback.parsedSlabs || [], bankObj, primaryUrl),
+      pdfUrls: [...collectedPdfUrls],
+      fixesAttempted
+    };
+  }
+  return {
+    page: lastAttempt,
+    method: "Unreachable",
+    diag: diagnosePageState(lastAttempt, [], bankObj, primaryUrl),
+    pdfUrls: [...collectedPdfUrls],
+    fixesAttempted
+  };
 }
 
 async function processDirectAndBrowser(bank, nowIso, apiKey) {
-  const { page: ratePage, method } = await fetchWithUrlCandidates(bank.rate_url, bank.name, bank);
+  const originalStoredUrl = bank.rate_url || "";
+  const { page: ratePage, method, diag, pdfUrls, fixesAttempted } = await fetchWithUrlCandidates(originalStoredUrl, bank.name, bank);
 
   if (method !== "Unreachable" && ratePage.ok) {
     const parsedSlabs = extractTenureSlabsFromHtmlOrText(ratePage.rawHtml || ratePage.text, bank);
     if (parsedSlabs.length >= 3) {
       const slabRes = safeApplyBankSlabs(bank, parsedSlabs, null, { syncRates: false, fromOfficialSource: true });
-      const finalUrlOk = ratePage.finalUrl &&
-        isOfficialNonAggregatorUrl(ratePage.finalUrl) &&
-        !/\bloans?\b/i.test(ratePage.finalUrl);
+      const finalUrlOk = ratePage.finalUrl && isOfficialNonAggregatorUrl(ratePage.finalUrl);
       if (slabRes.applied && finalUrlOk) {
         bank.rate_url = ratePage.finalUrl;
         bank.tenure_url = ratePage.finalUrl;
+      } else if (!slabRes.applied && diag) {
+        diag.reason = `guard_blocked:${slabRes.reason}`;
       }
     }
   }
@@ -1293,19 +1433,28 @@ async function processDirectAndBrowser(bank, nowIso, apiKey) {
     penaltyStatus: penaltyOk ? `HTTP ${penaltyPage.status || 200}` : `Unreachable (${penaltyPage.status || penaltyPage.error || "blocked"})`,
     updated: false,
     candidates: method !== "Unreachable" ? summarizeCandidates(ratePage.text) : "",
+    urlTried: originalStoredUrl,
+    diag: diag || null,
+    pdfUrls: Array.isArray(pdfUrls) ? pdfUrls : [],
+    fixesAttempted: Array.isArray(fixesAttempted) ? [...fixesAttempted] : [],
     bankRef: bank
   };
+  if (bank._urlRepairedFrom) {
+    summary.fixesAttempted.push(`repaired_poisoned_url(${bank._urlRepairedFrom})`);
+    delete bank._urlRepairedFrom;
+  }
 
   if (method !== "Unreachable") {
     const liveHash = computeRateSignalHash(ratePage.text);
-    // Zero-Gemini path: verify deterministically right away when hash matches OR official HTML table parsed >= 3 retail slabs!
-    if (hasCompleteValidRecord(bank) && bank.rate_hash && bank.rate_hash === liveHash) {
+    const hasHealthyOfficialSlabs = bank._slabsVerifiedThisRun && hasCompleteTenureCoverage(bank.tenure_slabs) && isSlabListPlausible(bank.tenure_slabs, bank.category).ok;
+    // Zero-Gemini path: verify deterministically right away when hash matches OR official HTML table parsed complete & plausible retail slabs!
+    if (hasCompleteValidRecord(bank) && bank.rate_hash && bank.rate_hash === liveHash && !isAggregatorSource(bank.rate_source)) {
       bank.last_verified = nowIso;
       bank.rate_source = "Official Bank Website";
       summary.method = `${method} (Unchanged)`;
       summary.needsFallback = false;
       summary.needsDirectAi = false;
-    } else if (bank._slabsVerifiedThisRun && verifyDirectDeterministic(bank, ratePage.text, nowIso, summary, method, ratePage.rawHtml || "")) {
+    } else if (hasHealthyOfficialSlabs && verifyDirectDeterministic(bank, ratePage.text, nowIso, summary, method, ratePage.rawHtml || "")) {
       bank.rate_source = "Official Bank Website";
       // Verified directly from official HTML rate table without spending Gemini quota
     } else {
@@ -1597,8 +1746,13 @@ async function main() {
   const banks = sortTargetsByStalenessPriority(registry.banks, prevTop30Names, todayIstKey);
 
   const apiKey = process.env.GEMINI_API_KEY || "";
-  // Clear legacy PaisaBazaar/ET Money tags and force refresh on any aggregator bank so fixed HTML-table parser + dates re-verify
+  // Clear legacy PaisaBazaar/ET Money tags, repair poisoned loan/error URLs, and force refresh on any aggregator bank
   banks.forEach(b => {
+    if (b.rate_url && isPoisonedRateUrl(b.rate_url)) {
+      b._urlRepairedFrom = b.rate_url;
+      b.rate_url = "";
+      if (b.tenure_url && isPoisonedRateUrl(b.tenure_url)) b.tenure_url = "";
+    }
     if (/paisabazaar|et\s*money|etmoney/i.test(String(b.rate_source || ""))) {
       b.rate_source = "";
       b.last_verified = "";
@@ -1675,7 +1829,7 @@ async function main() {
                 const baseSlabs = b._slabsVerifiedThisRun ? (b.tenure_slabs || []) : [];
                 const merged = sanitizeTenureSlabs(mergeSlabList([...baseSlabs, ...live.slabs]));
                 if (hasCompleteTenureCoverage(merged) || merged.length >= 3) {
-                  safeApplyBankSlabs(b, merged, null, { forceSyncRates: true });
+                  safeApplyBankSlabs(b, merged, null, { forceSyncRates: true, fromOfficialSource: true });
                 }
               }
             } catch {
@@ -1776,6 +1930,77 @@ async function main() {
     }
   }
 
+  // Tier 3d (Dynamic Self-Healing Diagnostic Recovery): diagnose every remaining bank and run targeted fix BEFORE touching any aggregator
+  const diagRetryTargets = sortTargetsByStalenessPriority(
+    results.filter(r => r.needsFallback || (r.bankRef && r.bankRef.last_verified !== nowIso)),
+    prevTop30Names,
+    todayIstKey
+  );
+  if (diagRetryTargets.length > 0 && hasTimeBudget(75000)) {
+    try {
+      for (const item of diagRetryTargets) {
+        if (!hasTimeBudget(50000)) break;
+        const b = item.bankRef;
+        if (!item.diag) {
+          item.diag = { reason: item.method === "Unreachable" ? "timeout_or_network" : "unparsed_html_table", httpStatus: 0, tableCount: 0, pctCount: 0, slabCount: 0, complete: false, pdfUrls: item.pdfUrls || [], finalUrl: b.rate_url || "" };
+        }
+        if (!Array.isArray(item.fixesAttempted)) item.fixesAttempted = [];
+        const dReason = String(item.diag.reason || "");
+
+        // Fix A: Deep Playwright retry (load + expand ALL collapsed accordions + XHR JSON sniff) for SPAs / unparsed tables / challenges
+        if (/^(?:bot_challenge|timeout_or_network|spa_no_tables|unparsed_html_table|incomplete_coverage|no_rate_signal)/.test(dReason)) {
+          const retryUrls = [...new Set([
+            ...getCandidateBankUrls(b.rate_url, b.name).slice(0, 2),
+            item.diag.finalUrl
+          ].filter(u => u && isOfficialNonAggregatorUrl(u)))].slice(0, 2);
+          if (retryUrls.length > 0) {
+            item.fixesAttempted.push(`deep_playwright_retry(${dReason})`);
+            for (const rUrl of retryUrls) {
+              const deepPw = await fetchWithPlaywright(rUrl, { deepRetry: true });
+              if (deepPw.ok && isUsableRateText(deepPw.text, deepPw.rawHtml, deepPw.finalUrl)) {
+                const deepSlabs = extractTenureSlabsFromHtmlOrText(deepPw.rawHtml || deepPw.text, b);
+                item.diag = diagnosePageState(deepPw, deepSlabs, b, item.urlTried || b.rate_url);
+                if (Array.isArray(item.diag.pdfUrls)) {
+                  item.pdfUrls = [...new Set([...(item.pdfUrls || []), ...item.diag.pdfUrls])];
+                }
+                if (deepSlabs.length >= 3 && verifyDirectDeterministic(b, deepPw.text, nowIso, item, "Playwright Deep", deepPw.rawHtml || "")) {
+                  b.rate_source = "Official Bank Website";
+                  if (deepPw.finalUrl && isOfficialNonAggregatorUrl(deepPw.finalUrl)) {
+                    b.rate_url = deepPw.finalUrl;
+                    b.tenure_url = deepPw.finalUrl;
+                  }
+                  item.fixesAttempted.push("recovered_via_deep_playwright");
+                  item.needsFallback = false;
+                  break;
+                }
+              }
+            }
+          }
+        }
+
+        // Fix B: If official FD PDF circular URLs were discovered and Gemini is available, target them directly
+        if ((item.needsFallback || b.last_verified !== nowIso) && apiKey && !geminiQuotaExhausted && Array.isArray(item.pdfUrls) && item.pdfUrls.length > 0 && hasTimeBudget(55000)) {
+          item.fixesAttempted.push(`gemini_pdf_targeted(${item.pdfUrls.length})`);
+          try {
+            const parsed = await searchSingleWithGemini(b, apiKey, item.pdfUrls);
+            if (applyParsedData(b, parsed, item)) {
+              b.last_verified = nowIso;
+              b.rate_source = "Official Bank Website";
+              item.method = "Official PDF Search";
+              item.fixesAttempted.push("recovered_via_pdf_search");
+              item.needsFallback = false;
+              item.candidates = `${formatPct(b.senior_rate)} / ${formatPct(b.general_rate)}`;
+            }
+          } catch (err) {
+            item.aiError = sanitizeCell(err.message);
+          }
+        }
+      }
+    } finally {
+      await closePlaywrightBrowser();
+    }
+  }
+
   // Ensure every deterministically verified Tier 1/2/3 official bank clears any stale aggregator stamp
   for (const r of results) {
     if (r.bankRef && r.bankRef.last_verified === nowIso && !isAggregatorSource(r.method) && !isAggregatorSource(r.bankRef.rate_source)) {
@@ -1784,7 +2009,7 @@ async function main() {
     }
   }
 
-  // Tier 4 (Last-resort Aggregator Fallback): ONLY when ALL 5 direct official stages fail AND bank lacks a valid official record
+  // Tier 4 (Last-resort Aggregator Fallback): ONLY when ALL official stages + dynamic diagnosis fail AND bank lacks a valid official record
   const aggTargets = sortTargetsByStalenessPriority(
     results.filter(r => {
       const b = r.bankRef || {};
@@ -1830,8 +2055,12 @@ async function main() {
           if (slabs.length >= 3) {
             const sourceLabel = `Picked from Aggregator (${agg.provider})`;
             const aggUpdatedAt = extractAggregatorUpdatedDate(page.text || "", page.rawHtml || "");
+            const preservedAiError = item.aiError;
+            const preservedFlagReason = item.flaggedReason;
             if (verifyDirectDeterministic(bank, page.text, nowIso, item, sourceLabel, page.rawHtml || "")) {
-              delete item.aiError;
+              if (preservedAiError) item.aiError = preservedAiError;
+              if (preservedFlagReason && !item.diagReasonOverride) item.diagReasonOverride = preservedFlagReason;
+              item.fallbackProvider = agg.provider;
               bank.rate_source = sourceLabel;
               if (aggUpdatedAt) bank.aggregator_updated_at = aggUpdatedAt;
               else delete bank.aggregator_updated_at;
@@ -1883,7 +2112,25 @@ async function main() {
   // Ensure all pool records keep senior_rate, general_rate, tenure, and tenure_slabs strictly consistent
   banks.forEach(b => reconcileBankPeakFromSlabs(b));
 
-  // Snapshot and strip internal runtime flags BEFORE writing banks_pool.json / banks_data.js
+  // Snapshot structured aggregator fallback diagnostics (never erased!) + strip internal runtime flags
+  const fallbackDiagnostics = results
+    .filter(r => r.bankRef && isAggregatorSource(r.bankRef.rate_source))
+    .map(r => ({
+      name: r.name,
+      category: r.bankRef ? r.bankRef.category : "",
+      reason: r.diagReasonOverride || (r.diag && r.diag.reason) || r.flaggedReason || "unknown",
+      httpStatus: r.diag ? r.diag.httpStatus : 0,
+      tableCount: r.diag ? r.diag.tableCount : 0,
+      pctCount: r.diag ? r.diag.pctCount : 0,
+      slabCount: r.diag ? r.diag.slabCount : 0,
+      slabReason: r.diag ? r.diag.slabReason : "",
+      urlTried: r.urlTried || (r.bankRef ? r.bankRef.rate_url : ""),
+      finalUrl: r.diag ? r.diag.finalUrl : "",
+      pdfUrls: Array.isArray(r.pdfUrls) ? r.pdfUrls.slice(0, 3) : [],
+      fixesAttempted: Array.isArray(r.fixesAttempted) ? r.fixesAttempted : [],
+      aiError: r.aiError || null,
+      fallbackProvider: r.fallbackProvider || (r.bankRef && r.bankRef.rate_source) || "RateScan"
+    }));
   const flaggedForReview = results
     .filter(r => r.bankRef && r.bankRef._flaggedForReview)
     .map(r => ({
@@ -1894,6 +2141,7 @@ async function main() {
   banks.forEach(b => {
     delete b._flaggedForReview;
     delete b._slabsVerifiedThisRun;
+    delete b._urlRepairedFrom;
   });
 
   // Save full verified RBI pool (for dynamic re-ranking on future runs)
@@ -1990,6 +2238,9 @@ async function main() {
       ...(flaggedForReview.length > 0
         ? [``, `⚠️ Quarantined / Flagged for Review (${flaggedForReview.length}):`, ...flaggedForReview.map(f => `- ${f.name}: ${f.reason}`)]
         : []),
+      ...(fallbackDiagnostics.length > 0
+        ? [``, `🔎 Aggregator Fallback Diagnostics (${fallbackDiagnostics.length}):`, ...fallbackDiagnostics.map(d => `- ${d.name}: ${d.reason} (HTTP ${d.httpStatus}, tbl=${d.tableCount}, pct=${d.pctCount}, slabs=${d.slabCount}${d.fixesAttempted.length ? `, tried: ${d.fixesAttempted.join("/")}` : ""}${d.pdfUrls.length ? `, pdf: ${d.pdfUrls[0]}` : ""})`)]
+        : []),
       ``,
       ...CATEGORY_ORDER.flatMap(cat => [
         `=== ${cat}s (Top 10) ===`,
@@ -2069,6 +2320,7 @@ async function main() {
         enteredTop30,
         exitedTop30,
         flaggedForReview,
+        fallbackDiagnostics,
         rbiRegistry: {
           synced: registry.rbiSynced,
           addedBanks: registry.addedBanks,
