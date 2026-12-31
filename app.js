@@ -11319,7 +11319,7 @@ function renderThreeStrategyComparisonSection(res) {
   const totalInv = actionableInv > 0 ? actionableInv : retainedInv;
   if (totalInv <= 0) return "";
 
-  const activeRanked = getActiveTargetBanks(state.fdType) || [];
+  const activeRanked = getActiveTargetBanks(state.fdType, null, state.riskMode, null, true) || [];
   const rawPool = activeRanked.map(rb => findRbiBankRecord(rb.bank) || rb).filter(Boolean);
   if (rawPool.length === 0) return "";
 

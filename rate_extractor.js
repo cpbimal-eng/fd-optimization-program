@@ -501,7 +501,7 @@ function isOfficialNonAggregatorUrl(url) {
 
 function scoreFdDiscoveryCandidate(hrefRaw, anchorText = "") {
   const combo = `${hrefRaw} ${anchorText}`.toLowerCase();
-  if (/loan|advances|lending|mclr|borrow|mortgage|credit[- ]card|debit[- ]card|interest-rate-range|\/business\/|\/sme\/|corporate-liquid|home[- ]loan|car[- ]loan|personal[- ]loan|education[- ]loan|-ent(?:\/|$)|reinvestment-plan|recurring-deposit|rd-calculator/i.test(combo)) return 0;
+  if (/loan|advances|lending|mclr|borrow|mortgage|credit[- ]card|debit[- ]card|interest-rate-range|\/business\/|\/sme\/|corporate-liquid|home[- ]loan|car[- ]loan|personal[- ]loan|education[- ]loan|-ent(?:\/|$)|reinvestment-plan|recurring-deposit|rd-calculator|green[- ]rupee|green[- ]deposit/i.test(combo)) return 0;
   let score = 0;
   if (/term-deposits-rate-of-interest|deposit-interest-rates|callable-domestic-term-deposit|domestic-rates|rate-of-interest|fixed-deposit-interest-rates|fd-interest-rates/i.test(combo)) score += 16;
   else if (/fixed[- ]deposit.*(?:interest|rate)|interest[- ]rate.*fixed|fd[- ]interest|term[- ]deposit.*rate|domestic.*deposit.*rate/i.test(combo)) score += 12;

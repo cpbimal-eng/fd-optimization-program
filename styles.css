@@ -4671,24 +4671,37 @@ td.just-col-outcome .rep-cell-navy-bold {
     gap: 6px;
   }
   .bank-rates-toolbar {
-    flex-wrap: nowrap;
+    flex-direction: column;
+    align-items: stretch;
     gap: 6px;
   }
   .bank-rates-search-input {
+    width: 100%;
     flex: 1 1 auto;
     min-width: 0;
     padding: 6px 10px;
     font-size: 16px;
     height: 36px;
+    box-sizing: border-box;
+  }
+  .bank-rates-sort-wrap {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 6px;
   }
   .bank-rates-sort-label {
-    display: none;
+    display: inline-block;
+    font-size: 12px;
+    white-space: nowrap;
   }
   .bank-rates-sort-select {
+    flex: 1 1 auto;
+    width: 100%;
+    max-width: 100%;
     padding: 6px 8px;
-    font-size: 12.5px;
+    font-size: 13px;
     height: 36px;
-    max-width: 155px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;

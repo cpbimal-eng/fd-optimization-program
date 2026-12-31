@@ -152,6 +152,13 @@ const RBI_BANKS = [
                 "label": "36 Months",
                 "generalRate": 0.0715,
                 "seniorRate": 0.0765
+            },
+            {
+                "minDays": 1096,
+                "maxDays": 1096,
+                "label": "36 months 1 day (Maxima FD)",
+                "generalRate": 0.0825,
+                "seniorRate": 0.0875
             }
         ],
         "rate_hash": "f9c0cfd1f877b480",
@@ -5434,6 +5441,13 @@ const RBI_ALL_BANKS = [
                 "label": "36 Months",
                 "generalRate": 0.0715,
                 "seniorRate": 0.0765
+            },
+            {
+                "minDays": 1096,
+                "maxDays": 1096,
+                "label": "36 months 1 day (Maxima FD)",
+                "generalRate": 0.0825,
+                "seniorRate": 0.0875
             }
         ],
         "rate_hash": "f9c0cfd1f877b480",
