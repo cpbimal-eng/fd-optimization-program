@@ -8621,10 +8621,10 @@ function getBankTierRule(bankObj, riskMode = state.riskMode) {
   const isVeryStrongSfb = isSfb && strength.ratingScore >= 85 && strength.car >= 18.0 && strength.gnpa <= 3.0 && strength.strengthScore >= 80;
   const isVeryStrongPrivate = !isSfb && !isPublic && strength.ratingScore >= 85 && strength.car >= 16.0 && strength.gnpa <= 2.5 && strength.strengthScore >= 82;
   if (isSfb) {
-    // Allow higher exposure above ₹5L DICGC for very strong SFBs (CRISIL AA/AA+, CAR ≥ 18%, GNPA ≤ 3%, strength ≥ 80):
-    // Balanced: ₹5L extra (~₹10L P+I); High-Risk: ₹20L extra (~₹25L P+I). Other strong SFBs stay ₹2.5L / ₹5L.
+    // Exposure caps above ₹5L DICGC for very strong SFBs (CRISIL AA/AA+, CAR ≥ 18%, GNPA ≤ 3%, strength ≥ 80):
+    // Balanced: ₹5L extra (₹10L total P+I); High-Risk: ₹5L extra (₹10L total P+I). Other strong SFBs stay ₹2.5L / ₹5L extra.
     const sfbAllowance = isVeryStrongSfb
-      ? (modeKey === "high_risk" ? 2000000 : 500000)
+      ? (modeKey === "high_risk" ? 500000 : 500000)
       : Math.round(250000 * scale);
     return { tier: "sfb", riskAllowance: sfbAllowance, isVeryStrong: isVeryStrongSfb, isUnlimited: false, cappedByPoorQuality: false, strength };
   }
@@ -8632,8 +8632,10 @@ function getBankTierRule(bankObj, riskMode = state.riskMode) {
   if (isPublic) {
     return { tier: "public", riskAllowance: modeKey === "high_risk" ? 2000000 : 1250000, isUnlimited: false, cappedByPoorQuality: false, strength };
   }
-  const pvtAllowance = (modeKey === "balanced" && isVeryStrongPrivate)
-    ? 600000
+  // Very strong Private (CRISIL AA/AA+/AAA, CAR ≥ 16%, GNPA ≤ 2.5%, strength ≥ 82):
+  // Balanced: ₹6L extra (₹11L total P+I); High-Risk: ₹10L extra (₹15L total P+I). Other strong Private stay ₹4L / ₹8L extra.
+  const pvtAllowance = isVeryStrongPrivate
+    ? (modeKey === "high_risk" ? 1000000 : 600000)
     : Math.round(400000 * scale);
   return { tier: "private", riskAllowance: pvtAllowance, isVeryStrong: isVeryStrongPrivate, isUnlimited: false, cappedByPoorQuality: false, strength };
 }
@@ -11491,7 +11493,7 @@ function renderThreeStrategyComparisonSection(res) {
       <details class="strat-transparency">
         <summary>🔎 Calculation Transparency, Weights, Eligibility &amp; Assumptions</summary>
         <div style="margin-top:6px;">
-          <div><strong>Weights (${escapeHtml(activeStrat.config.shortLabel)}):</strong> Strength ${Math.round(w.financialStrength * 100)}% • Ratings ${Math.round(w.creditRating * 100)}% • DICGC ${Math.round(w.dicgcProtection * 100)}% • FD Rate ${Math.round(w.fdRate * 100)}% • Penalty ${Math.round(w.penalty * 100)}% • Bank caps: ₹5L DICGC-first (incl. P+accrued interest per bank slab), then ${activeStrat.strategyKey === "high_risk" ? "risk allowance ₹20L very strong SFB / ₹5L strong SFB / ₹8L Pvt / ₹20L PSU" : (activeStrat.strategyKey === "balanced" ? "risk allowance ₹5L very strong SFB / ₹2.5L strong SFB / ₹6L very strong Pvt / ₹4L Pvt / ₹12.5L PSU" : "strictly ₹5L DICGC per bank")}, overflow capped ≤ ₹3 Cr retail principal/bank.</div>
+          <div><strong>Weights (${escapeHtml(activeStrat.config.shortLabel)}):</strong> Strength ${Math.round(w.financialStrength * 100)}% • Ratings ${Math.round(w.creditRating * 100)}% • DICGC ${Math.round(w.dicgcProtection * 100)}% • FD Rate ${Math.round(w.fdRate * 100)}% • Penalty ${Math.round(w.penalty * 100)}% • Bank caps: ₹5L DICGC-first (incl. P+accrued interest per bank slab), then ${activeStrat.strategyKey === "high_risk" ? "risk allowance ₹5L very strong SFB (₹10L total) / ₹5L strong SFB (₹10L total) / ₹10L very strong Pvt (₹15L total) / ₹8L Pvt (₹13L total) / ₹20L PSU (₹25L total)" : (activeStrat.strategyKey === "balanced" ? "risk allowance ₹5L very strong SFB (₹10L total) / ₹2.5L strong SFB (₹7.5L total) / ₹6L very strong Pvt (₹11L total) / ₹4L Pvt (₹9L total) / ₹12.5L PSU (₹17.5L total)" : "strictly ₹5L DICGC per bank")}, overflow capped ≤ ₹3 Cr retail principal/bank.</div>
           <div style="margin-top:6px;"><strong>Eligibility / Excluded Banks (${activeStrat.excludedBanks.length}):</strong>${excludedHtml}</div>
           <div style="margin-top:6px;"><strong>Assumptions &amp; Limitations:</strong>${activeStrat.assumptions.map(a => `<div>• ${escapeHtml(a)}</div>`).join("")}</div>
         </div>
