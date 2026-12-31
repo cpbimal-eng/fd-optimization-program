@@ -440,28 +440,6 @@
   <!-- RESULTS & REPORT SECTION -->
   <section class="results-container" id="resultsSection">
 
-    <!-- Synchronized Safety & Return Preference Slider above the report -->
-    <div class="strategy-slider-box no-print" id="reportStrategySliderBox" style="margin-bottom: 16px;">
-      <div class="report-strategy-title" data-i18n="lblRiskPreference">Safety &amp; Return Preferences</div>
-      <div class="strategy-slider-labels" role="radiogroup" aria-label="Dynamic FD Investment Strategy (Report)">
-        <button type="button" class="strategy-slider-label is-active" id="btnReportStratSafe" data-strategy="safe" aria-pressed="true">
-          <span class="strat-lbl-main">🛡️ Safe</span>
-          <span class="strat-lbl-sub">Capital Preservation</span>
-        </button>
-        <button type="button" class="strategy-slider-label" id="btnReportStratBalanced" data-strategy="balanced" aria-pressed="false">
-          <span class="strat-lbl-main">⚖️ Balanced</span>
-          <span class="strat-lbl-sub">Safety &amp; Returns</span>
-        </button>
-        <button type="button" class="strategy-slider-label" id="btnReportStratHighRisk" data-strategy="high_risk" aria-pressed="false">
-          <span class="strat-lbl-main">🚀 High-Risk, High-Return</span>
-          <span class="strat-lbl-sub">Return Optimisation</span>
-        </button>
-      </div>
-      <div class="strategy-slider-track-wrap">
-        <input type="range" id="reportStrategySliderInput" class="strategy-slider-input" min="0" max="2" step="1" value="0" aria-label="Select investment strategy above report: 0 Safe, 1 Balanced, 2 High-Risk High-Return">
-      </div>
-    </div>
-
     <!-- Clean 4-Card KPI Summary Row -->
     <div class="kpi-row">
       <div class="kpi-card green">
@@ -500,6 +478,28 @@
             <span class="report-switch-track"><span class="report-switch-thumb"></span></span>
           </label>
           <button type="button" class="report-detail-switch-btn active js-report-detailed-btn" id="btnReportDetailed" aria-pressed="true" data-i18n="btnDetailedReport">Show Detailed Report</button>
+        </div>
+      </div>
+
+      <!-- Synchronized Safety & Return Preference Slider directly above the report -->
+      <div class="strategy-slider-box no-print" id="reportStrategySliderBox" style="margin: 0 0 14px 0;">
+        <div class="report-strategy-title" data-i18n="lblRiskPreference">Safety &amp; Return Preferences</div>
+        <div class="strategy-slider-labels" role="radiogroup" aria-label="Dynamic FD Investment Strategy (Report)">
+          <button type="button" class="strategy-slider-label is-active" id="btnReportStratSafe" data-strategy="safe" aria-pressed="true">
+            <span class="strat-lbl-main">🛡️ Safe</span>
+            <span class="strat-lbl-sub">Capital Preservation</span>
+          </button>
+          <button type="button" class="strategy-slider-label" id="btnReportStratBalanced" data-strategy="balanced" aria-pressed="false">
+            <span class="strat-lbl-main">⚖️ Balanced</span>
+            <span class="strat-lbl-sub">Safety &amp; Returns</span>
+          </button>
+          <button type="button" class="strategy-slider-label" id="btnReportStratHighRisk" data-strategy="high_risk" aria-pressed="false">
+            <span class="strat-lbl-main">🚀 High-Risk, High-Return</span>
+            <span class="strat-lbl-sub">Return Optimisation</span>
+          </button>
+        </div>
+        <div class="strategy-slider-track-wrap">
+          <input type="range" id="reportStrategySliderInput" class="strategy-slider-input" min="0" max="2" step="1" value="0" aria-label="Select investment strategy above report: 0 Safe, 1 Balanced, 2 High-Risk High-Return">
         </div>
       </div>
 
@@ -900,7 +900,7 @@
 <script src="banks_data.js?v=202612310953"></script>
 <script src="tenure_slab_utils.js?v=20261231-74"></script>
 <script src="allocation_engine.js?v=20261227-09"></script>
-<script src="app.js?v=20261231-136"></script>
+<script src="app.js?v=20261231-137"></script>
 
 </body>
 </html>

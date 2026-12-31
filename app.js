@@ -9018,28 +9018,36 @@ function getDynamicDicgcSplit(
       }
     }
 
-    // High-Risk small/medium amounts: fill strictly ≤ ₹5L DICGC insured headroom across highest-paying banks FIRST
-    // (no forced 15% downgrade to lower-rate non-SFBs while higher-rate banks still have DICGC capacity).
-    // For large amounts that exhaust eligible banks' DICGC headroom, fall through to the existing Pass A/B/C & overflow logic.
-    if (effectiveRiskMode === "high_risk" && remaining > 0) {
+    // Balanced & High-Risk: fill strictly ≤ ₹5L DICGC insured headroom across eligible banks FIRST
+    // before adding any riskAllowance above ₹5L — preventing Balanced from showing uninsured exposure
+    // while dozens of banks still have unused ₹5L DICGC capacity (or looking riskier than High-Risk).
+    // Balanced keeps its 60% SFB sector cap in Pass 1; High-Risk fills top-paying banks first (no SFB cap while DICGC headroom exists).
+    // For large amounts that exhaust eligible banks' DICGC headroom, fall through to Pass A/B/C & overflow logic.
+    if ((effectiveRiskMode === "high_risk" || effectiveRiskMode === "balanced") && remaining > 0) {
+      const enforceSfbCapInDicgcPass = effectiveRiskMode === "balanced" && nonSfbExistsInPool;
       for (let i = 0; i < primaryRanked.length && remaining > 0; i++) {
         const b = primaryRanked[i];
+        const isSfbBank = getBankTierRule(b, effectiveRiskMode).tier === "sfb";
+        let sfbRoomLeft = enforceSfbCapInDicgcPass && isSfbBank ? Math.max(0, sfbBudgetForFd - sfbUsedThisFd) : Infinity;
+        if (sfbRoomLeft <= 0) continue;
         let tookBank = 0;
-        for (let sIdx = 0; sIdx < slotCount && remaining > 0; sIdx++) {
+        for (let sIdx = 0; sIdx < slotCount && remaining > 0 && sfbRoomLeft > 0; sIdx++) {
           const slotKey = genericSlots[sIdx];
           const exactAvail = getRawSafePrincipalAvail(b.bank, slotKey, b);
           const flooredAvail = getInsuredAvail(b.bank, slotKey, b);
-          if (remaining >= SPLIT_ROUND_UNIT && flooredAvail < SPLIT_ROUND_UNIT) continue;
-          const take = remaining <= exactAvail
-            ? remaining
-            : (remaining >= SPLIT_ROUND_UNIT ? Math.min(remaining, flooredAvail) : Math.min(remaining, Math.floor(exactAvail)));
+          const capBudget = Math.min(remaining, sfbRoomLeft);
+          if (capBudget >= SPLIT_ROUND_UNIT && flooredAvail < SPLIT_ROUND_UNIT) continue;
+          const take = capBudget <= exactAvail
+            ? capBudget
+            : (capBudget >= SPLIT_ROUND_UNIT ? Math.min(capBudget, flooredAvail) : Math.min(capBudget, Math.floor(exactAvail)));
           if (take > 0) {
             applyAllocationAndExposure(b, sIdx, take);
             remaining -= take;
+            sfbRoomLeft -= take;
             tookBank += take;
           }
         }
-        if (tookBank > 0 && getBankTierRule(b, effectiveRiskMode).tier === "sfb") {
+        if (tookBank > 0 && isSfbBank) {
           sfbUsedThisFd += tookBank;
         }
         if (excludeBankNamesSet && tookBank > 0 && excludeBankNamesSet.has(getCanonicalBankKey(b.bank))) {
