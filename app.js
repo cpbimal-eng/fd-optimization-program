@@ -8974,11 +8974,41 @@ function getDynamicDicgcSplit(
   if (bankSplitLimit === "auto") {
     const insuredWindow = DICGC_CAP * slotCount;
     if (remaining <= insuredWindow) {
-      const wholeSfbSafe = primaryRanked.find(b => getBankRemainingRoom(b) >= remaining && (getBankTierRule(b).tier !== "sfb" || !nonSfbExistsInPool || sfbBudgetForFd >= remaining));
+      const wholeSfbSafe = primaryRanked.find(b => getBankRemainingRoom(b) >= remaining && (effectiveRiskMode === "high_risk" || getBankTierRule(b).tier !== "sfb" || !nonSfbExistsInPool || sfbBudgetForFd >= remaining));
       const wholeAny = wholeSfbSafe || primaryRanked.find(b => getBankRemainingRoom(b) >= remaining);
       if (wholeAny) {
-        const took = allocateIntoBank(wholeAny, remaining, false, wholeAny !== wholeSfbSafe);
+        const took = allocateIntoBank(wholeAny, remaining, false, wholeAny !== wholeSfbSafe || effectiveRiskMode === "high_risk");
         remaining -= took;
+      }
+    }
+
+    // High-Risk small/medium amounts: fill strictly ≤ ₹5L DICGC insured headroom across highest-paying banks FIRST
+    // (no forced 15% downgrade to lower-rate non-SFBs while higher-rate banks still have DICGC capacity).
+    // For large amounts that exhaust eligible banks' DICGC headroom, fall through to the existing Pass A/B/C & overflow logic.
+    if (effectiveRiskMode === "high_risk" && remaining > 0) {
+      for (let i = 0; i < primaryRanked.length && remaining > 0; i++) {
+        const b = primaryRanked[i];
+        let tookBank = 0;
+        for (let sIdx = 0; sIdx < slotCount && remaining > 0; sIdx++) {
+          const slotKey = genericSlots[sIdx];
+          const exactAvail = getRawSafePrincipalAvail(b.bank, slotKey, b);
+          const flooredAvail = getInsuredAvail(b.bank, slotKey, b);
+          if (remaining >= SPLIT_ROUND_UNIT && flooredAvail < SPLIT_ROUND_UNIT) continue;
+          const take = remaining <= exactAvail
+            ? remaining
+            : (remaining >= SPLIT_ROUND_UNIT ? Math.min(remaining, flooredAvail) : Math.min(remaining, Math.floor(exactAvail)));
+          if (take > 0) {
+            applyAllocationAndExposure(b, sIdx, take);
+            remaining -= take;
+            tookBank += take;
+          }
+        }
+        if (tookBank > 0 && getBankTierRule(b, effectiveRiskMode).tier === "sfb") {
+          sfbUsedThisFd += tookBank;
+        }
+        if (excludeBankNamesSet && tookBank > 0 && excludeBankNamesSet.has(getCanonicalBankKey(b.bank))) {
+          usedReusedBankFlag.reused = true;
+        }
       }
     }
 

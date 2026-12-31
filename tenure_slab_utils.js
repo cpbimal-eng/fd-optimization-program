@@ -880,6 +880,26 @@
       return a.slab.minDays - b.slab.minDays;
     });
     const best = scored[0];
+    // For unconstrained best_overall picks, preserve an official bank's verified peak rate (e.g. PDF-only Maxima FD slab) when missing from tenure_slabs
+    if (capDays === null && bankObj && !/aggregator/i.test(String(bankObj.rate_source || ""))) {
+      const peakGen = normalizeRateDecimal(bankObj.general_rate);
+      const peakSen = normalizeRateDecimal(bankObj.senior_rate);
+      const peakNro = normalizeRateDecimal(bankObj.nro_rate);
+      const peakNri = normalizeRateDecimal(bankObj.nri_rate);
+      const peakCatRate = fdType === "senior citizen FD"
+        ? peakSen
+        : (fdType === "NRO FD" ? (peakNro ?? peakGen) : (fdType === "NRI FD" ? (peakNri ?? peakGen) : peakGen));
+      if (peakCatRate !== null && peakCatRate > best.cardRate + 0.0001) {
+        return {
+          cardRate: peakCatRate,
+          generalRate: peakGen ?? best.generalRate,
+          seniorRate: peakSen ?? best.seniorRate,
+          minDays: best.slab.minDays,
+          maxDays: best.slab.maxDays,
+          slabLabel: bankObj.tenure || best.slab.label
+        };
+      }
+    }
     return {
       cardRate: best.cardRate,
       generalRate: best.generalRate,
