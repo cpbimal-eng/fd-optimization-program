@@ -17,7 +17,7 @@ const RBI_BANKS = [
         "nri_rate": 0.0825,
         "tenure": "36 months 1 day (Maxima FD)",
         "tenure_url": "https://equitas.bank.in/personal-banking/save/fixed-deposits/fixed-deposit/",
-        "last_verified": "2026-12-31T08:43:50.572Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
             {
@@ -178,7 +178,7 @@ const RBI_BANKS = [
         "nri_rate": 0.082,
         "tenure": "3 Year 1 Day - 3 year 6 months",
         "tenure_url": "https://www.ujjivansfb.bank.in/interest-rates",
-        "last_verified": "2026-12-31T08:43:50.572Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "rate_hash": "5bf720edbe66aad8",
         "tenure_slabs": [
@@ -265,7 +265,7 @@ const RBI_BANKS = [
         "crisil_rating": "CRISIL AA-",
         "car_percent": 19.3,
         "gnpa_percent": 2.9,
-        "rate_url": "https://www.jana.bank.in/deposits/regular-fixed-deposit/",
+        "rate_url": "https://www.jana.bank.in/interest-rates/",
         "notes": "Verified 8.25% p.a. for Senior Citizens on 365 Days deposits. CRISIL AA- with 19.3% CAR & healthy asset quality.",
         "penalty": "1.00%",
         "penalty_url": "https://www.janabank.com/terms-and-conditions",
@@ -275,8 +275,8 @@ const RBI_BANKS = [
         "nro_rate": 0.081,
         "nri_rate": 0.0765,
         "tenure": "3 Years",
-        "tenure_url": "https://www.jana.bank.in/deposits/regular-fixed-deposit/",
-        "last_verified": "2026-12-31T08:51:16.182Z",
+        "tenure_url": "https://www.jana.bank.in/interest-rates/",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
             {
@@ -329,9 +329,9 @@ const RBI_BANKS = [
                 "seniorRate": 0.078
             },
             {
-                "minDays": 366,
+                "minDays": 365,
                 "maxDays": 730,
-                "label": ">1 Year - 2 Years",
+                "label": "1 Year - 2 Years",
                 "generalRate": 0.073,
                 "seniorRate": 0.078
             },
@@ -343,24 +343,23 @@ const RBI_BANKS = [
                 "seniorRate": 0.0875
             },
             {
-                "minDays": 1096,
+                "minDays": 1095,
                 "maxDays": 1825,
-                "label": ">3 Years - 5 Years",
+                "label": "3 Years - 5 Years",
                 "generalRate": 0.0777,
                 "seniorRate": 0.08
             },
             {
-                "minDays": 1826,
+                "minDays": 1825,
                 "maxDays": 3650,
-                "label": ">5 Years - 10 Years",
+                "label": "5 Years - 10 Years",
                 "generalRate": 0.065,
                 "seniorRate": 0.07
             }
         ],
-        "rate_hash": "9085b47570ca5a40",
-        "rate_source": "Picked from Aggregator (RateScan)",
+        "rate_hash": "e61bf74ee5874de0",
+        "rate_source": "Official Bank Website",
         "strength_score": 79,
-        "aggregator_updated_at": "2026-12-27",
         "category_rank": 3,
         "selection_score": 85.1
     },
@@ -382,7 +381,7 @@ const RBI_BANKS = [
         "nri_rate": 0.079,
         "tenure": "5 Years",
         "tenure_url": "https://suryoday.bank.in/rate-of-interest/",
-        "last_verified": "2026-12-31T08:51:16.182Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
             {
@@ -515,7 +514,7 @@ const RBI_BANKS = [
         "nri_rate": 0.079,
         "tenure": "501 Days",
         "tenure_url": "https://unity.bank.in/personal-banking/deposits/fixed-deposit",
-        "last_verified": "2026-12-31T08:51:16.182Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
             {
@@ -628,7 +627,7 @@ const RBI_BANKS = [
         "nri_rate": 0.0765,
         "tenure": "30 months",
         "tenure_url": "https://www.esaf.bank.in/",
-        "last_verified": "2026-12-31T08:51:16.182Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
             {
@@ -747,7 +746,7 @@ const RBI_BANKS = [
         "nri_rate": 0.074,
         "tenure": "23 months 1 day to 27 months",
         "tenure_url": "https://shivalik.bank.in/interest-rate",
-        "last_verified": "2026-12-31T08:43:50.572Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
             {
@@ -859,7 +858,7 @@ const RBI_BANKS = [
         "nri_rate": 0.0765,
         "tenure": "2 Years to 3 Years",
         "tenure_url": "https://www.utkarsh.bank.in/blogs/fixed-deposit-interest-rates-in-india---what-to-expect-in-2025",
-        "last_verified": "2026-12-31T08:43:50.572Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "rate_hash": "ec46789869edf5c2",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
@@ -950,7 +949,7 @@ const RBI_BANKS = [
         "nri_rate": 0.076,
         "tenure": "24 Months 1 Day to 30 Months",
         "tenure_url": "https://www.au.bank.in/interest-rates",
-        "last_verified": "2026-12-31T08:43:50.572Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
             {
@@ -1041,7 +1040,7 @@ const RBI_BANKS = [
         "nri_rate": 0.071,
         "tenure": "600 Days",
         "tenure_url": "https://www.capital.bank.in/interest-rates/callable-domestic-term-deposit",
-        "last_verified": "2026-12-31T05:58:55.968Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
             {
@@ -1146,7 +1145,7 @@ const RBI_BANKS = [
         "nri_rate": 0.071,
         "tenure": "24 months",
         "tenure_url": "https://www.csb.bank.in/interest-rates",
-        "last_verified": "2026-12-31T08:51:16.182Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "rate_hash": "318af5da8e7007af",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
@@ -1266,7 +1265,7 @@ const RBI_BANKS = [
         "nri_rate": 0.08,
         "tenure": "17 months to 20 months",
         "tenure_url": "https://www.dcb.bank.in/rates/fixed-deposit-interest-rate",
-        "last_verified": "2026-12-31T08:51:16.182Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
             {
@@ -1407,7 +1406,7 @@ const RBI_BANKS = [
         "nri_rate": 0.071,
         "tenure": "678 days",
         "tenure_url": "https://www.tmb.bank.in/personal/deposits/tmb-basic-fixed-deposit-account",
-        "last_verified": "2026-12-31T08:51:16.182Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
             {
@@ -1505,7 +1504,7 @@ const RBI_BANKS = [
         "nri_rate": 0.074,
         "tenure": "18 months 1 day to < 36 months",
         "tenure_url": "https://www.yes.bank.in/personal-banking/fixed-deposit/fd-interest-rates",
-        "last_verified": "2026-12-31T08:51:16.182Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
             {
@@ -1596,7 +1595,7 @@ const RBI_BANKS = [
         "nri_rate": 0.0715,
         "tenure": "555 Days",
         "tenure_url": "https://www.kvb.bank.in/interest-rates/",
-        "last_verified": "2026-12-31T08:51:16.182Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
             {
@@ -1736,7 +1735,7 @@ const RBI_BANKS = [
         "nri_rate": 0.074,
         "tenure": "18 months to 36 months",
         "tenure_url": "https://www.rbl.bank.in/interest-rates",
-        "last_verified": "2026-12-31T08:43:50.572Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
             {
@@ -1925,7 +1924,7 @@ const RBI_BANKS = [
         "nri_rate": 0.0715,
         "tenure": "500 days - 2 years",
         "tenure_url": "https://www.idfcfirst.bank.in/personal-banking/deposits/fixed-deposit/fd-interest-rates?utm_source=website&utm_medium=L1PersonalDeposits&utm_campaign=FDIntRate",
-        "last_verified": "2026-12-31T08:51:16.182Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "rate_hash": "fa779bb855a3683c",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
@@ -2009,7 +2008,7 @@ const RBI_BANKS = [
         "nri_rate": 0.0725,
         "tenure": "2 Years to 3 Years",
         "tenure_url": "https://www.indusind.bank.in/in/en/personal/rates.html",
-        "last_verified": "2026-12-31T08:43:50.572Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "rate_hash": "81e20b7c66aeb303",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
@@ -2149,7 +2148,7 @@ const RBI_BANKS = [
         "nri_rate": 0.073,
         "tenure": "555 days",
         "tenure_url": "https://www.cityunionbank.bank.in/deposit-interest-rate",
-        "last_verified": "2026-12-31T08:51:16.182Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "rate_hash": "6196d5f281586bea",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
@@ -2262,7 +2261,7 @@ const RBI_BANKS = [
         "nri_rate": 0.07,
         "tenure": "2 years- less than 3 years",
         "tenure_url": "https://www.kotak.bank.in/en/personal-banking/deposits/fixed-deposit/fixed-deposit-interest-rate.html",
-        "last_verified": "2026-12-31T08:51:16.182Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "rate_hash": "1cdfd84da7949bc0",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
@@ -2374,7 +2373,7 @@ const RBI_BANKS = [
         "nri_rate": 0.067,
         "tenure": "Above 1 year to 2 years",
         "tenure_url": "https://bankofmaharashtra.bank.in/",
-        "last_verified": "2026-12-31T08:51:16.182Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
             {
@@ -2459,7 +2458,7 @@ const RBI_BANKS = [
         "nri_rate": 0.071,
         "tenure": "400 days",
         "tenure_url": "https://punjabandsind.bank.in/content/interestforex",
-        "last_verified": "2026-12-31T08:43:50.572Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
             {
@@ -2690,7 +2689,7 @@ const RBI_BANKS = [
         "nri_rate": 0.07,
         "tenure": "680 days",
         "tenure_url": "https://pnb.bank.in/Interest-Rates-Deposit.html",
-        "last_verified": "2026-12-31T08:51:16.182Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
             {
@@ -2831,7 +2830,7 @@ const RBI_BANKS = [
         "nri_rate": 0.062,
         "tenure": "444 days",
         "tenure_url": "https://indianbank.bank.in/en/deposit-rates",
-        "last_verified": "2026-12-31T05:58:55.968Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "rate_hash": "c33fdfb9256b6129",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
@@ -2985,7 +2984,7 @@ const RBI_BANKS = [
         "nri_rate": 0.0695,
         "tenure": "555 Days",
         "tenure_url": "",
-        "last_verified": "2026-12-31T08:51:16.182Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
             {
@@ -3070,7 +3069,7 @@ const RBI_BANKS = [
         "nri_rate": 0.0685,
         "tenure": "555 Days",
         "tenure_url": "https://bankofbaroda.bank.in/interest-rate-and-service-charges/deposits-interest-rates/fixed-deposits-callable-and-non-callable-upto-ten-crores",
-        "last_verified": "2026-12-31T08:43:50.572Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
             {
@@ -3189,7 +3188,7 @@ const RBI_BANKS = [
         "nri_rate": 0.0695,
         "tenure": "555 days",
         "tenure_url": "https://www.unionbankofindia.bank.in/en/home?aspxerrorpath=/english/interest-rates.aspx",
-        "last_verified": "2026-12-31T08:43:50.572Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "rate_hash": "846ce0640066c2b4",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
@@ -3399,7 +3398,7 @@ const RBI_BANKS = [
         "nri_rate": 0.07,
         "tenure": "700 Days",
         "tenure_url": "https://www.bankofindia.bank.in/",
-        "last_verified": "2026-12-31T08:51:16.182Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
             {
@@ -3511,7 +3510,7 @@ const RBI_BANKS = [
         "nri_rate": 0.0695,
         "tenure": "444 Days",
         "tenure_url": "https://www.iob.bank.in/en/domestic-rates",
-        "last_verified": "2026-12-31T08:43:50.572Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
             {
@@ -3574,7 +3573,7 @@ const RBI_BANKS = [
         "nri_rate": 0.063,
         "tenure": "535 days",
         "tenure_url": "https://www.uco.bank.in/en/web/guest/interest-rates-on-deposit-schemes",
-        "last_verified": "2026-12-31T08:43:50.572Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
             {
@@ -3709,7 +3708,7 @@ const RBI_ALL_BANKS = [
         "nri_rate": 0.067,
         "tenure": "Above 1 year to 2 years",
         "tenure_url": "https://bankofmaharashtra.bank.in/",
-        "last_verified": "2026-12-31T08:51:16.182Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
             {
@@ -3794,7 +3793,7 @@ const RBI_ALL_BANKS = [
         "nri_rate": 0.08,
         "tenure": "17 months to 20 months",
         "tenure_url": "https://www.dcb.bank.in/rates/fixed-deposit-interest-rate",
-        "last_verified": "2026-12-31T08:51:16.182Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
             {
@@ -3924,7 +3923,7 @@ const RBI_ALL_BANKS = [
         "crisil_rating": "CRISIL AA-",
         "car_percent": 19.3,
         "gnpa_percent": 2.9,
-        "rate_url": "https://www.jana.bank.in/deposits/regular-fixed-deposit/",
+        "rate_url": "https://www.jana.bank.in/interest-rates/",
         "notes": "Verified 8.25% p.a. for Senior Citizens on 365 Days deposits. CRISIL AA- with 19.3% CAR & healthy asset quality.",
         "penalty": "1.00%",
         "penalty_url": "https://www.janabank.com/terms-and-conditions",
@@ -3934,8 +3933,8 @@ const RBI_ALL_BANKS = [
         "nro_rate": 0.081,
         "nri_rate": 0.0765,
         "tenure": "3 Years",
-        "tenure_url": "https://www.jana.bank.in/deposits/regular-fixed-deposit/",
-        "last_verified": "2026-12-31T08:51:16.182Z",
+        "tenure_url": "https://www.jana.bank.in/interest-rates/",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
             {
@@ -3988,9 +3987,9 @@ const RBI_ALL_BANKS = [
                 "seniorRate": 0.078
             },
             {
-                "minDays": 366,
+                "minDays": 365,
                 "maxDays": 730,
-                "label": ">1 Year - 2 Years",
+                "label": "1 Year - 2 Years",
                 "generalRate": 0.073,
                 "seniorRate": 0.078
             },
@@ -4002,24 +4001,23 @@ const RBI_ALL_BANKS = [
                 "seniorRate": 0.0875
             },
             {
-                "minDays": 1096,
+                "minDays": 1095,
                 "maxDays": 1825,
-                "label": ">3 Years - 5 Years",
+                "label": "3 Years - 5 Years",
                 "generalRate": 0.0777,
                 "seniorRate": 0.08
             },
             {
-                "minDays": 1826,
+                "minDays": 1825,
                 "maxDays": 3650,
-                "label": ">5 Years - 10 Years",
+                "label": "5 Years - 10 Years",
                 "generalRate": 0.065,
                 "seniorRate": 0.07
             }
         ],
-        "rate_hash": "9085b47570ca5a40",
-        "rate_source": "Picked from Aggregator (RateScan)",
+        "rate_hash": "e61bf74ee5874de0",
+        "rate_source": "Official Bank Website",
         "strength_score": 79,
-        "aggregator_updated_at": "2026-12-27",
         "category_rank": 3,
         "selection_score": 85.1
     },
@@ -4041,7 +4039,7 @@ const RBI_ALL_BANKS = [
         "nri_rate": 0.071,
         "tenure": "24 months",
         "tenure_url": "https://www.csb.bank.in/interest-rates",
-        "last_verified": "2026-12-31T08:51:16.182Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "rate_hash": "318af5da8e7007af",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
@@ -4161,7 +4159,7 @@ const RBI_ALL_BANKS = [
         "nri_rate": 0.074,
         "tenure": "18 months 1 day to < 36 months",
         "tenure_url": "https://www.yes.bank.in/personal-banking/fixed-deposit/fd-interest-rates",
-        "last_verified": "2026-12-31T08:51:16.182Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
             {
@@ -4252,7 +4250,7 @@ const RBI_ALL_BANKS = [
         "nri_rate": 0.07,
         "tenure": "680 days",
         "tenure_url": "https://pnb.bank.in/Interest-Rates-Deposit.html",
-        "last_verified": "2026-12-31T08:51:16.182Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
             {
@@ -4393,7 +4391,7 @@ const RBI_ALL_BANKS = [
         "nri_rate": 0.079,
         "tenure": "5 Years",
         "tenure_url": "https://suryoday.bank.in/rate-of-interest/",
-        "last_verified": "2026-12-31T08:51:16.182Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
             {
@@ -4526,7 +4524,7 @@ const RBI_ALL_BANKS = [
         "nri_rate": 0.0715,
         "tenure": "555 Days",
         "tenure_url": "https://www.kvb.bank.in/interest-rates/",
-        "last_verified": "2026-12-31T08:51:16.182Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
             {
@@ -4666,7 +4664,7 @@ const RBI_ALL_BANKS = [
         "nri_rate": 0.079,
         "tenure": "501 Days",
         "tenure_url": "https://unity.bank.in/personal-banking/deposits/fixed-deposit",
-        "last_verified": "2026-12-31T08:51:16.182Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
             {
@@ -4779,7 +4777,7 @@ const RBI_ALL_BANKS = [
         "nri_rate": 0.0695,
         "tenure": "555 Days",
         "tenure_url": "",
-        "last_verified": "2026-12-31T08:51:16.182Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
             {
@@ -4864,7 +4862,7 @@ const RBI_ALL_BANKS = [
         "nri_rate": 0.0765,
         "tenure": "30 months",
         "tenure_url": "https://www.esaf.bank.in/",
-        "last_verified": "2026-12-31T08:51:16.182Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
             {
@@ -4983,7 +4981,7 @@ const RBI_ALL_BANKS = [
         "nri_rate": 0.07,
         "tenure": "700 Days",
         "tenure_url": "https://www.bankofindia.bank.in/",
-        "last_verified": "2026-12-31T08:51:16.182Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
             {
@@ -5095,7 +5093,7 @@ const RBI_ALL_BANKS = [
         "nri_rate": 0.073,
         "tenure": "555 days",
         "tenure_url": "https://www.cityunionbank.bank.in/deposit-interest-rate",
-        "last_verified": "2026-12-31T08:51:16.182Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "rate_hash": "6196d5f281586bea",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
@@ -5208,7 +5206,7 @@ const RBI_ALL_BANKS = [
         "nri_rate": 0.069,
         "tenure": "888 days",
         "tenure_url": "https://jkb.bank.in/interest-rates",
-        "last_verified": "2026-12-31T08:51:16.182Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
             {
@@ -5317,7 +5315,7 @@ const RBI_ALL_BANKS = [
         "nri_rate": 0.0665,
         "tenure": "2 years to less than 3 years",
         "tenure_url": "https://sbi.bank.in/web/interest-rates/deposit-rates/retail-domestic-term-deposits",
-        "last_verified": "2026-12-31T08:51:16.182Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "performance_verified": "2026-12-15T09:28:10.909Z",
         "tenure_slabs": [
             {
@@ -5406,7 +5404,7 @@ const RBI_ALL_BANKS = [
         "nri_rate": 0.0825,
         "tenure": "36 months 1 day (Maxima FD)",
         "tenure_url": "https://equitas.bank.in/personal-banking/save/fixed-deposits/fixed-deposit/",
-        "last_verified": "2026-12-31T08:43:50.572Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
             {
@@ -5567,7 +5565,7 @@ const RBI_ALL_BANKS = [
         "nri_rate": 0.071,
         "tenure": "400 days",
         "tenure_url": "https://punjabandsind.bank.in/content/interestforex",
-        "last_verified": "2026-12-31T08:43:50.572Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
             {
@@ -5798,7 +5796,7 @@ const RBI_ALL_BANKS = [
         "nri_rate": 0.082,
         "tenure": "3 Year 1 Day - 3 year 6 months",
         "tenure_url": "https://www.ujjivansfb.bank.in/interest-rates",
-        "last_verified": "2026-12-31T08:43:50.572Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "rate_hash": "5bf720edbe66aad8",
         "tenure_slabs": [
@@ -5896,7 +5894,7 @@ const RBI_ALL_BANKS = [
         "nri_rate": 0.062,
         "tenure": "444 days",
         "tenure_url": "https://indianbank.bank.in/en/deposit-rates",
-        "last_verified": "2026-12-31T05:58:55.968Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "rate_hash": "c33fdfb9256b6129",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
@@ -6050,7 +6048,7 @@ const RBI_ALL_BANKS = [
         "nri_rate": 0.0715,
         "tenure": "500 days - 2 years",
         "tenure_url": "https://www.idfcfirst.bank.in/personal-banking/deposits/fixed-deposit/fd-interest-rates?utm_source=website&utm_medium=L1PersonalDeposits&utm_campaign=FDIntRate",
-        "last_verified": "2026-12-31T08:51:16.182Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "rate_hash": "fa779bb855a3683c",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
@@ -6134,7 +6132,7 @@ const RBI_ALL_BANKS = [
         "nri_rate": 0.071,
         "tenure": "678 days",
         "tenure_url": "https://www.tmb.bank.in/personal/deposits/tmb-basic-fixed-deposit-account",
-        "last_verified": "2026-12-31T08:51:16.182Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
             {
@@ -6232,7 +6230,7 @@ const RBI_ALL_BANKS = [
         "nri_rate": 0.0685,
         "tenure": "555 Days",
         "tenure_url": "https://bankofbaroda.bank.in/interest-rate-and-service-charges/deposits-interest-rates/fixed-deposits-callable-and-non-callable-upto-ten-crores",
-        "last_verified": "2026-12-31T08:43:50.572Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
             {
@@ -6351,7 +6349,7 @@ const RBI_ALL_BANKS = [
         "nri_rate": 0.0695,
         "tenure": "444 Days",
         "tenure_url": "https://www.iob.bank.in/en/domestic-rates",
-        "last_verified": "2026-12-31T08:43:50.572Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
             {
@@ -6414,7 +6412,7 @@ const RBI_ALL_BANKS = [
         "nri_rate": 0.074,
         "tenure": "23 months 1 day to 27 months",
         "tenure_url": "https://shivalik.bank.in/interest-rate",
-        "last_verified": "2026-12-31T08:43:50.572Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
             {
@@ -6526,7 +6524,7 @@ const RBI_ALL_BANKS = [
         "nri_rate": 0.0725,
         "tenure": "2 Years to 3 Years",
         "tenure_url": "https://www.indusind.bank.in/in/en/personal/rates.html",
-        "last_verified": "2026-12-31T08:43:50.572Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "rate_hash": "81e20b7c66aeb303",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
@@ -6666,7 +6664,7 @@ const RBI_ALL_BANKS = [
         "nri_rate": 0.076,
         "tenure": "24 Months 1 Day to 30 Months",
         "tenure_url": "https://www.au.bank.in/interest-rates",
-        "last_verified": "2026-12-31T08:43:50.572Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
             {
@@ -6757,7 +6755,7 @@ const RBI_ALL_BANKS = [
         "nri_rate": 0.074,
         "tenure": "18 months to 36 months",
         "tenure_url": "https://www.rbl.bank.in/interest-rates",
-        "last_verified": "2026-12-31T08:43:50.572Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
             {
@@ -6946,7 +6944,7 @@ const RBI_ALL_BANKS = [
         "nri_rate": 0.063,
         "tenure": "535 days",
         "tenure_url": "https://www.uco.bank.in/en/web/guest/interest-rates-on-deposit-schemes",
-        "last_verified": "2026-12-31T08:43:50.572Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
             {
@@ -7079,7 +7077,7 @@ const RBI_ALL_BANKS = [
         "nri_rate": 0.0765,
         "tenure": "2 Years to 3 Years",
         "tenure_url": "https://www.utkarsh.bank.in/blogs/fixed-deposit-interest-rates-in-india---what-to-expect-in-2025",
-        "last_verified": "2026-12-31T08:43:50.572Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "rate_hash": "ec46789869edf5c2",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
@@ -7170,7 +7168,7 @@ const RBI_ALL_BANKS = [
         "nri_rate": 0.07,
         "tenure": "2 years- less than 3 years",
         "tenure_url": "https://www.kotak.bank.in/en/personal-banking/deposits/fixed-deposit/fixed-deposit-interest-rate.html",
-        "last_verified": "2026-12-31T08:51:16.182Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "rate_hash": "1cdfd84da7949bc0",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
@@ -7282,7 +7280,7 @@ const RBI_ALL_BANKS = [
         "nri_rate": 0.0695,
         "tenure": "555 days",
         "tenure_url": "https://www.unionbankofindia.bank.in/en/home?aspxerrorpath=/english/interest-rates.aspx",
-        "last_verified": "2026-12-31T08:43:50.572Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "rate_hash": "846ce0640066c2b4",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
@@ -7492,7 +7490,7 @@ const RBI_ALL_BANKS = [
         "nri_rate": 0.071,
         "tenure": "600 Days",
         "tenure_url": "https://www.capital.bank.in/interest-rates/callable-domestic-term-deposit",
-        "last_verified": "2026-12-31T05:58:55.968Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
             {
@@ -7597,7 +7595,7 @@ const RBI_ALL_BANKS = [
         "nri_rate": 0.071,
         "tenure": "18 months",
         "tenure_url": "https://www.southindianbank.bank.in/quick-links/interest-rates",
-        "last_verified": "2026-12-31T05:58:55.968Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "rate_hash": "e3b0c44298fc1c14",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
@@ -7741,7 +7739,7 @@ const RBI_ALL_BANKS = [
         "nri_rate": 0.071,
         "tenure": "2 years to < 3 years",
         "tenure_url": "https://www.axis.bank.in/deposits/fixed-deposits/fd-interest-rates",
-        "last_verified": "2026-12-31T08:43:50.572Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
             {
@@ -7864,7 +7862,7 @@ const RBI_ALL_BANKS = [
         "nri_rate": 0.0695,
         "tenure": "2 years to less than 3 years",
         "tenure_url": "https://bandhan.bank.in/rates-charges",
-        "last_verified": "2026-12-31T08:43:50.572Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "rate_hash": "a5a4a526a1af8159",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
@@ -7974,7 +7972,7 @@ const RBI_ALL_BANKS = [
         "nri_rate": 0.0675,
         "tenure": "2 yr to less than 3 years",
         "tenure_url": "https://centralbank.bank.in/en/domestic-term-deposit-interest-rate-per-annum",
-        "last_verified": "2026-12-31T08:43:50.572Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
             {
@@ -8070,7 +8068,7 @@ const RBI_ALL_BANKS = [
         "nri_rate": 0.071,
         "tenure": "1111 days",
         "tenure_url": "https://www.dhan.bank.in/interest-rates/",
-        "last_verified": "2026-12-31T08:43:50.572Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
             {
@@ -8186,7 +8184,7 @@ const RBI_ALL_BANKS = [
         "nri_rate": 0.0715,
         "tenure": "3 Years",
         "tenure_url": "https://www.federal.bank.in/deposit-rate",
-        "last_verified": "2026-12-31T08:43:50.572Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "rate_hash": "8900e67cb27d95d7",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
@@ -8302,7 +8300,7 @@ const RBI_ALL_BANKS = [
         "nri_rate": 0.0675,
         "tenure": "1 Year to < 15 months",
         "tenure_url": "https://www.hdfc.bank.in/fixed-deposit/fd-interest-rate",
-        "last_verified": "2026-12-31T08:43:50.572Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "rate_hash": "38a81172b7c03749",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
@@ -8373,6 +8371,189 @@ const RBI_ALL_BANKS = [
         "rate_source": "Official Bank Website"
     },
     {
+        "name": "Karnataka Bank",
+        "category": "Private Sector Bank",
+        "dicgc": "Yes (Up to ₹5 Lakh)",
+        "crisil_rating": "CRISIL AA-",
+        "car_percent": 17.6,
+        "gnpa_percent": 3.5,
+        "rate_url": "https://www.karnatakabank.bank.in/personal/term-deposits/fixed-deposit",
+        "notes": "Verified 7.50% p.a. for Senior Citizens on 375 Days callable retail deposits.",
+        "penalty": "1.00%",
+        "penalty_url": "https://karnatakabank.com/terms-and-conditions",
+        "conditions": "IF premature withdrawal -> 1.00% penalty below applicable card rate; IF closed < 7 days -> no interest.",
+        "senior_rate": 0.0765,
+        "general_rate": 0.0725,
+        "nro_rate": 0.0665,
+        "nri_rate": 0.071,
+        "tenure": "15 months",
+        "tenure_url": "https://www.karnatakabank.bank.in/personal/term-deposits/fixed-deposit",
+        "last_verified": "2026-12-31T09:00:11.766Z",
+        "performance_verified": "2026-12-15T06:35:00.000Z",
+        "tenure_slabs": [
+            {
+                "minDays": 7,
+                "maxDays": 45,
+                "label": "7 days to 45 days",
+                "generalRate": 0.035,
+                "seniorRate": 0.0375
+            },
+            {
+                "minDays": 46,
+                "maxDays": 90,
+                "label": "46 days to 90 days",
+                "generalRate": 0.0425,
+                "seniorRate": 0.045
+            },
+            {
+                "minDays": 91,
+                "maxDays": 179,
+                "label": "91 days to 179 days",
+                "generalRate": 0.05,
+                "seniorRate": 0.0525
+            },
+            {
+                "minDays": 180,
+                "maxDays": 364,
+                "label": "180 days to below 1 year",
+                "generalRate": 0.059,
+                "seniorRate": 0.0615
+            },
+            {
+                "minDays": 365,
+                "maxDays": 455,
+                "label": "1 year to less than 15 months",
+                "generalRate": 0.065,
+                "seniorRate": 0.069
+            },
+            {
+                "minDays": 456,
+                "maxDays": 456,
+                "label": "15 months",
+                "generalRate": 0.0725,
+                "seniorRate": 0.0765
+            },
+            {
+                "minDays": 457,
+                "maxDays": 554,
+                "label": "Above 15 months to 554 days",
+                "generalRate": 0.065,
+                "seniorRate": 0.069
+            },
+            {
+                "minDays": 556,
+                "maxDays": 730,
+                "label": "556 days to 2 years",
+                "generalRate": 0.064,
+                "seniorRate": 0.068
+            },
+            {
+                "minDays": 731,
+                "maxDays": 1825,
+                "label": "Above 2 years to 5 years",
+                "generalRate": 0.0615,
+                "seniorRate": 0.0655
+            },
+            {
+                "minDays": 1110,
+                "maxDays": 1110,
+                "label": "555 days",
+                "generalRate": 0.07,
+                "seniorRate": 0.074
+            },
+            {
+                "minDays": 1826,
+                "maxDays": 3650,
+                "label": "Above 5 years to 10 years",
+                "generalRate": 0.055,
+                "seniorRate": 0.059
+            }
+        ],
+        "rate_hash": "69f7cf16477be0bd",
+        "rate_source": "Official Bank Website"
+    },
+    {
+        "name": "Nainital Bank",
+        "category": "Private Sector Bank",
+        "dicgc": "Yes (Up to ₹5 Lakh)",
+        "crisil_rating": "CRISIL A",
+        "car_percent": 14.5,
+        "gnpa_percent": 2.8,
+        "rate_url": "https://www.nainitalbank.bank.in/en/term-deposits",
+        "notes": "Verified 7.40% p.a. Senior Citizen / 6.90% General on 555 Days (Naini Vaibhav) effective 18.12.2026.",
+        "penalty": "1.00%",
+        "penalty_url": "https://www.nainitalbank.co.in/terms-and-conditions",
+        "conditions": "IF premature closure -> 1.00% penalty on rate for period run; IF closed < 7 days -> no interest.",
+        "senior_rate": 0.074,
+        "general_rate": 0.069,
+        "nro_rate": 0.0675,
+        "nri_rate": 0.0675,
+        "tenure": "555 Days",
+        "tenure_url": "https://www.nainitalbank.bank.in/en/term-deposits",
+        "last_verified": "2026-12-31T09:00:11.766Z",
+        "performance_verified": "2026-12-15T06:35:00.000Z",
+        "tenure_slabs": [
+            {
+                "minDays": 7,
+                "maxDays": 269,
+                "label": "less than 270 days",
+                "generalRate": 0.0495,
+                "seniorRate": 0.0495
+            },
+            {
+                "minDays": 7,
+                "maxDays": 3650,
+                "label": "upto 10 years",
+                "generalRate": 0.0535,
+                "seniorRate": 0.0535
+            },
+            {
+                "minDays": 180,
+                "maxDays": 180,
+                "label": "180 days",
+                "generalRate": 0.0495,
+                "seniorRate": 0.0495
+            },
+            {
+                "minDays": 270,
+                "maxDays": 270,
+                "label": "270 days",
+                "generalRate": 0.0575,
+                "seniorRate": 0.0575
+            },
+            {
+                "minDays": 444,
+                "maxDays": 444,
+                "label": "444 Days",
+                "generalRate": 0.066,
+                "seniorRate": 0.066
+            },
+            {
+                "minDays": 548,
+                "maxDays": 548,
+                "label": "18 months",
+                "generalRate": 0.063,
+                "seniorRate": 0.064
+            },
+            {
+                "minDays": 549,
+                "maxDays": 3650,
+                "label": "Above 18 months",
+                "generalRate": 0.065,
+                "seniorRate": 0.065
+            },
+            {
+                "minDays": 555,
+                "maxDays": 555,
+                "label": "555 Days",
+                "generalRate": 0.069,
+                "seniorRate": 0.074
+            }
+        ],
+        "rate_hash": "8e0228c3a8b688ef",
+        "rate_source": "Official Bank Website"
+    },
+    {
         "name": "ICICI Bank",
         "category": "Private Sector Bank",
         "dicgc": "Yes (Up to ₹5 Lakh)",
@@ -8390,7 +8571,7 @@ const RBI_ALL_BANKS = [
         "nri_rate": 0.066,
         "tenure": "15 Months to < 18 Months",
         "tenure_url": "https://www.icici.bank.in/personal-banking/deposits/fixed-deposit",
-        "last_verified": "2026-12-31T08:51:16.182Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "rate_hash": "6e2bad23437abc90",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
@@ -8485,7 +8666,7 @@ const RBI_ALL_BANKS = [
         "nri_rate": 0.07,
         "tenure": "1100 Days",
         "tenure_url": "https://www.idbi.bank.in/idbi-bank-suvidha-fixed-deposit.aspx",
-        "last_verified": "2026-12-31T08:51:16.182Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [
             {
@@ -8612,189 +8793,6 @@ const RBI_ALL_BANKS = [
         "rate_source": "Official Bank Website"
     },
     {
-        "name": "Karnataka Bank",
-        "category": "Private Sector Bank",
-        "dicgc": "Yes (Up to ₹5 Lakh)",
-        "crisil_rating": "CRISIL AA-",
-        "car_percent": 17.6,
-        "gnpa_percent": 3.5,
-        "rate_url": "https://www.karnatakabank.bank.in/personal/term-deposits/fixed-deposit",
-        "notes": "Verified 7.50% p.a. for Senior Citizens on 375 Days callable retail deposits.",
-        "penalty": "1.00%",
-        "penalty_url": "https://karnatakabank.com/terms-and-conditions",
-        "conditions": "IF premature withdrawal -> 1.00% penalty below applicable card rate; IF closed < 7 days -> no interest.",
-        "senior_rate": 0.0765,
-        "general_rate": 0.0725,
-        "nro_rate": 0.0665,
-        "nri_rate": 0.071,
-        "tenure": "15 months",
-        "tenure_url": "https://www.karnatakabank.bank.in/personal/term-deposits/fixed-deposit",
-        "last_verified": "2026-12-31T08:43:50.572Z",
-        "performance_verified": "2026-12-15T06:35:00.000Z",
-        "tenure_slabs": [
-            {
-                "minDays": 7,
-                "maxDays": 45,
-                "label": "7 days to 45 days",
-                "generalRate": 0.035,
-                "seniorRate": 0.0375
-            },
-            {
-                "minDays": 46,
-                "maxDays": 90,
-                "label": "46 days to 90 days",
-                "generalRate": 0.0425,
-                "seniorRate": 0.045
-            },
-            {
-                "minDays": 91,
-                "maxDays": 179,
-                "label": "91 days to 179 days",
-                "generalRate": 0.05,
-                "seniorRate": 0.0525
-            },
-            {
-                "minDays": 180,
-                "maxDays": 364,
-                "label": "180 days to below 1 year",
-                "generalRate": 0.059,
-                "seniorRate": 0.0615
-            },
-            {
-                "minDays": 365,
-                "maxDays": 455,
-                "label": "1 year to less than 15 months",
-                "generalRate": 0.065,
-                "seniorRate": 0.069
-            },
-            {
-                "minDays": 456,
-                "maxDays": 456,
-                "label": "15 months",
-                "generalRate": 0.0725,
-                "seniorRate": 0.0765
-            },
-            {
-                "minDays": 457,
-                "maxDays": 554,
-                "label": "Above 15 months to 554 days",
-                "generalRate": 0.065,
-                "seniorRate": 0.069
-            },
-            {
-                "minDays": 556,
-                "maxDays": 730,
-                "label": "556 days to 2 years",
-                "generalRate": 0.064,
-                "seniorRate": 0.068
-            },
-            {
-                "minDays": 731,
-                "maxDays": 1825,
-                "label": "Above 2 years to 5 years",
-                "generalRate": 0.0615,
-                "seniorRate": 0.0655
-            },
-            {
-                "minDays": 1110,
-                "maxDays": 1110,
-                "label": "555 days",
-                "generalRate": 0.07,
-                "seniorRate": 0.074
-            },
-            {
-                "minDays": 1826,
-                "maxDays": 3650,
-                "label": "Above 5 years to 10 years",
-                "generalRate": 0.055,
-                "seniorRate": 0.059
-            }
-        ],
-        "rate_hash": "69f7cf16477be0bd",
-        "rate_source": "Official Bank Website"
-    },
-    {
-        "name": "Nainital Bank",
-        "category": "Private Sector Bank",
-        "dicgc": "Yes (Up to ₹5 Lakh)",
-        "crisil_rating": "CRISIL A",
-        "car_percent": 14.5,
-        "gnpa_percent": 2.8,
-        "rate_url": "https://www.nainitalbank.bank.in/en/term-deposits",
-        "notes": "Verified 7.40% p.a. Senior Citizen / 6.90% General on 555 Days (Naini Vaibhav) effective 18.12.2026.",
-        "penalty": "1.00%",
-        "penalty_url": "https://www.nainitalbank.co.in/terms-and-conditions",
-        "conditions": "IF premature closure -> 1.00% penalty on rate for period run; IF closed < 7 days -> no interest.",
-        "senior_rate": 0.074,
-        "general_rate": 0.069,
-        "nro_rate": 0.0675,
-        "nri_rate": 0.0675,
-        "tenure": "555 Days",
-        "tenure_url": "https://www.nainitalbank.bank.in/en/term-deposits",
-        "last_verified": "2026-12-31T08:43:50.572Z",
-        "performance_verified": "2026-12-15T06:35:00.000Z",
-        "tenure_slabs": [
-            {
-                "minDays": 7,
-                "maxDays": 269,
-                "label": "less than 270 days",
-                "generalRate": 0.0495,
-                "seniorRate": 0.0495
-            },
-            {
-                "minDays": 7,
-                "maxDays": 3650,
-                "label": "upto 10 years",
-                "generalRate": 0.0535,
-                "seniorRate": 0.0535
-            },
-            {
-                "minDays": 180,
-                "maxDays": 180,
-                "label": "180 days",
-                "generalRate": 0.0495,
-                "seniorRate": 0.0495
-            },
-            {
-                "minDays": 270,
-                "maxDays": 270,
-                "label": "270 days",
-                "generalRate": 0.0575,
-                "seniorRate": 0.0575
-            },
-            {
-                "minDays": 444,
-                "maxDays": 444,
-                "label": "444 Days",
-                "generalRate": 0.066,
-                "seniorRate": 0.066
-            },
-            {
-                "minDays": 548,
-                "maxDays": 548,
-                "label": "18 months",
-                "generalRate": 0.063,
-                "seniorRate": 0.064
-            },
-            {
-                "minDays": 549,
-                "maxDays": 3650,
-                "label": "Above 18 months",
-                "generalRate": 0.065,
-                "seniorRate": 0.065
-            },
-            {
-                "minDays": 555,
-                "maxDays": 555,
-                "label": "555 Days",
-                "generalRate": 0.069,
-                "seniorRate": 0.074
-            }
-        ],
-        "rate_hash": "8e0228c3a8b688ef",
-        "rate_source": "Official Bank Website"
-    },
-    {
         "name": "North East Small Finance Bank",
         "category": "Small Finance Bank",
         "dicgc": "Yes (Up to ₹5 Lakh)",
@@ -8812,7 +8810,7 @@ const RBI_ALL_BANKS = [
         "nri_rate": 0.0775,
         "tenure": "1.5 years 1 day - 2 years",
         "tenure_url": "https://slice.bank.in/rates-and-pricing",
-        "last_verified": "2026-12-31T08:51:16.182Z",
+        "last_verified": "2026-12-31T09:00:11.766Z",
         "rate_hash": "4ec129f0d4851683",
         "performance_verified": "2026-12-15T06:35:00.000Z",
         "tenure_slabs": [

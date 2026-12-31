@@ -1,16 +1,16 @@
 {
-  "timestamp": "2026-12-31T08:51:16.182Z",
+  "timestamp": "2026-12-31T09:00:11.766Z",
   "totalPoolBanks": 44,
-  "verifiedPoolCount": 42,
+  "verifiedPoolCount": 44,
   "selectedCount": 30,
-  "verifiedCount": 28,
+  "verifiedCount": 30,
   "categoryCounts": {
     "Small Finance Bank": 10,
     "Private Sector Bank": 10,
     "Public Sector Bank": 10
   },
-  "all30Successful": false,
-  "allPoolSuccessful": false,
+  "all30Successful": true,
+  "allPoolSuccessful": true,
   "enteredTop30": [],
   "exitedTop30": [],
   "flaggedForReview": [
@@ -18,11 +18,6 @@
       "name": "Bank of Maharashtra",
       "category": "Public Sector Bank",
       "reason": "Blocked partial slab overwrite (8 complete -> 6 incomplete slabs)"
-    },
-    {
-      "name": "Jana Small Finance Bank",
-      "category": "Small Finance Bank",
-      "reason": "Stored rates retained (partial landing page text)"
     },
     {
       "name": "Karur Vysya Bank",
@@ -40,6 +35,21 @@
       "reason": "Stored rates retained (partial landing page text)"
     },
     {
+      "name": "Equitas Small Finance Bank",
+      "category": "Small Finance Bank",
+      "reason": "Blocked downgrade of verified PDF peak (8.75% -> 8.40%)"
+    },
+    {
+      "name": "Punjab & Sind Bank",
+      "category": "Public Sector Bank",
+      "reason": "Blocked partial slab overwrite (29 complete -> 5 incomplete slabs)"
+    },
+    {
+      "name": "Indian Bank",
+      "category": "Public Sector Bank",
+      "reason": "Retained prior Official Bank Website record (HTTP 200)"
+    },
+    {
       "name": "IDFC FIRST Bank",
       "category": "Private Sector Bank",
       "reason": "Quarantined senior_rate drop >= 1.50% (7.75% -> 4.25%)"
@@ -48,6 +58,26 @@
       "name": "Tamilnad Mercantile Bank",
       "category": "Private Sector Bank",
       "reason": "Quarantined senior_rate drop >= 0.15% (8.00% -> 7.60%)"
+    },
+    {
+      "name": "Indian Overseas Bank",
+      "category": "Public Sector Bank",
+      "reason": "Retained prior Official Bank Website record (Unreachable (fetch failed))"
+    },
+    {
+      "name": "Capital Small Finance Bank",
+      "category": "Small Finance Bank",
+      "reason": "Retained prior Official Bank Website record (Unreachable (200))"
+    },
+    {
+      "name": "South Indian Bank",
+      "category": "Private Sector Bank",
+      "reason": "Retained prior Official Bank Website record (Unreachable (200))"
+    },
+    {
+      "name": "Axis Bank",
+      "category": "Private Sector Bank",
+      "reason": "Stored rates retained (partial landing page text)"
     },
     {
       "name": "ICICI Bank",
@@ -108,40 +138,21 @@
       "fallbackProvider": "RateScan"
     },
     {
-      "name": "Jana Small Finance Bank",
-      "category": "Small Finance Bank",
-      "reason": "unparsed_html_table",
-      "httpStatus": 200,
-      "tableCount": 2,
-      "pctCount": 1,
-      "slabCount": 0,
-      "slabReason": "too_few_slabs",
-      "urlTried": "https://www.jana.bank.in/deposits/regular-fixed-deposit/",
-      "finalUrl": "https://www.jana.bank.in/deposits-ent/regular-fixed-deposit-ent/",
-      "pdfUrls": [],
-      "fixesAttempted": [
-        "deep_origin_crawl",
-        "playwright_js_and_xhr",
-        "playwright_link_follow"
-      ],
-      "aiError": null,
-      "fallbackProvider": "Picked from Aggregator (RateScan)"
-    },
-    {
       "name": "CSB Bank",
       "category": "Private Sector Bank",
-      "reason": "bot_challenge",
+      "reason": "timeout_or_network",
       "httpStatus": 200,
       "tableCount": 0,
       "pctCount": 0,
       "slabCount": 0,
       "slabReason": "too_few_slabs",
       "urlTried": "https://www.csb.bank.in/interest-rates",
-      "finalUrl": "https://validate.perfdrive.com/?ssa=4bd1a5bf-e861-48a6-85a9-e3df10f06bb5&ssb=50692286573&ssc=https%3A%2F%2Fwww.csb.bank.in%2Finterest-rates&ssi=9a7cfa8e-cghf-4424-817d-a9e33ef57282&ssk=botmanager_support@radware.com&ssm=57464245564646199109035607903056&ssn=58ed2296605a0cd3c6610e8f4b7e595cf7955d7f9372-7be2-47a5-b0bc21&sso=26bf6207-10d4dbc8d954c725b6c8b5f01c53879d82459d75bfedad0b&ssp=33420995651798795010179872142350906&ssq=81329670707836229479607078090007511595842&ssr=MTM1LjIzMy4xMTguODc=&sst=Mozilla/5.0%20(Windows%20NT%2010.0;%20Win64;%20x64)%20AppleWebKit/537.36%20(KHTML,%20like%20Gecko)%20Chrome/131.0.0.0%20Safari/537.36&ssu=&ssv=&ssw=&ssx=eyJfX3V6bWYiOiI3ZjkwMDA1ZDdmOTM3Mi03YmUyLTQ3YTUtYjIwNy0xMGQ0ZGJjOGQ5NTQxLTE3OTg3MDcwNzg0NzYwLTAwNmY0M2FjOTAxNTdjOGE5NWUxMCIsInV6bXgiOiI3ZmMwMDBhM2JiMGVlMy01Y2MzLTQwMmItODRkMy03YzQ5ODFjYWU2NGMxLTE3OTg3MDcwNzg0NzYwLTAxNDgzNmFjZjQyYTlhYzI3MjkxMCIsInJkIjoiY3NiLmJhbmsuaW4ifQ==",
+      "finalUrl": "",
       "pdfUrls": [],
       "fixesAttempted": [
         "deep_origin_crawl",
-        "playwright_js_and_xhr"
+        "playwright_js_and_xhr",
+        "deep_playwright_retry(timeout_or_network)"
       ],
       "aiError": "Gemini HTTP 429 (gemini-3-flash-preview): { \"error\": { \"code\": 429, \"message\": \"You exceeded your current quota, please check your plan and billing details. For m",
       "fallbackProvider": "RateScan"
@@ -344,12 +355,12 @@
       "category": "Public Sector Bank",
       "reason": "unparsed_html_table",
       "httpStatus": 200,
-      "tableCount": 1,
+      "tableCount": 0,
       "pctCount": 18,
       "slabCount": 0,
       "slabReason": "too_few_slabs",
       "urlTried": "https://sbi.bank.in/web/interest-rates/deposit-rates/retail-domestic-term-deposits",
-      "finalUrl": "https://sbi.bank.in/web/personal-banking/investments-deposits/deposits/reinvestment-plan",
+      "finalUrl": "https://sbi.bank.in/web/personal-banking/investments-deposits/deposits/sbi-green-rupee-term-deposit",
       "pdfUrls": [],
       "fixesAttempted": [
         "deep_origin_crawl",
@@ -366,48 +377,14 @@
     "note": "44 active RBI banks verified"
   },
   "breakdown": {
-    "directCount": 8,
-    "playwrightCount": 0,
+    "directCount": 24,
+    "playwrightCount": 3,
     "searchCount": 0,
-    "aggregatorCount": 15
+    "aggregatorCount": 14
   },
   "updatedCount": 0,
-  "failedBanks": [
-    {
-      "name": "Indian Overseas Bank",
-      "category": "Public Sector Bank",
-      "method": "Unreachable",
-      "rateStatus": "Unreachable (fetch failed)",
-      "penaltyStatus": "Unreachable (fetch failed)",
-      "aiError": null
-    },
-    {
-      "name": "UCO Bank",
-      "category": "Public Sector Bank",
-      "method": "Unreachable",
-      "rateStatus": "Unreachable (This operation was aborted)",
-      "penaltyStatus": "Unreachable (This operation was aborted)",
-      "aiError": null
-    }
-  ],
-  "failedPoolBanks": [
-    {
-      "name": "Indian Overseas Bank",
-      "category": "Public Sector Bank",
-      "method": "Unreachable",
-      "rateStatus": "Unreachable (fetch failed)",
-      "penaltyStatus": "Unreachable (fetch failed)",
-      "aiError": null
-    },
-    {
-      "name": "UCO Bank",
-      "category": "Public Sector Bank",
-      "method": "Unreachable",
-      "rateStatus": "Unreachable (This operation was aborted)",
-      "penaltyStatus": "Unreachable (This operation was aborted)",
-      "aiError": null
-    }
-  ],
+  "failedBanks": [],
+  "failedPoolBanks": [],
   "emailResult": {
     "status": "Skipped",
     "to": "cpbimal@gmail.com",
