@@ -70,25 +70,19 @@ jobs:
           CATCHUP_ONLY: ${{ (github.event.schedule == '37 0 * * *' || github.event.schedule == '49 2 * * *' || github.event.schedule == '41 5 * * *' || github.event.schedule == '13 10 * * *') && 'true' || 'false' }}
         run: |
           set +e
-          timeout 11m node daily_bank_sync.js
+          timeout 14m node daily_bank_sync.js
           rc=$?
           ok=$(node -e "try{const s=require('./last_sync_status.json'); console.log(Boolean(s.allPoolSuccessful && s.verifiedPoolCount===s.totalPoolBanks));}catch{console.log('false');}")
-          for retry in 1 2; do
-            if [ "$rc" -eq 0 ] && [ "$ok" = "true" ]; then
-              break
-            fi
-            echo "Attempt $retry did not complete 100% pool verification (rc=$rc, ok=$ok); retrying unverified banks..."
-            sleep 10
-            CATCHUP_ONLY=true timeout 10m node daily_bank_sync.js
+          if [ "$rc" -ne 0 ] || [ "$ok" != "true" ]; then
+            echo "Attempt 1 did not complete 100% pool verification (rc=$rc, ok=$ok); retrying unverified banks..."
+            sleep 8
+            CATCHUP_ONLY=true timeout 13m node daily_bank_sync.js
             rc=$?
             ok=$(node -e "try{const s=require('./last_sync_status.json'); console.log(Boolean(s.allPoolSuccessful && s.verifiedPoolCount===s.totalPoolBanks));}catch{console.log('false');}")
-          done
+          fi
 
-      - name: ✅ Enforce 100% Full RBI Pool (44/44) & Top-30 Verification Gate
-        run: |
-          node -e "const s=require('./last_sync_status.json'); console.log('Pool Verified:', s.verifiedPoolCount + '/' + s.totalPoolBanks, 'Selected Top-30:', s.selectedCount + '/30', 'Top-30 Verified:', s.verifiedCount + '/30', 'Categories:', JSON.stringify(s.categoryCounts)); if(!s.allPoolSuccessful || s.verifiedPoolCount !== s.totalPoolBanks || !s.all30Successful || s.selectedCount !== 30){ console.error('Failed pool banks:', JSON.stringify(s.failedPoolBanks || s.failedBanks, null, 2)); process.exit(1); }"
-
-      - name: 🚀 Commit Updated Bank Data & Rebuild GitHub Pages
+      - name: 🚀 Commit Updated Bank Data, Diagnostics & Rebuild GitHub Pages
+        if: always() && hashFiles('last_sync_status.json') != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -125,3 +119,7 @@ jobs:
             echo "Failed to push updated bank data after 3 attempts"
             exit 1
           fi
+
+      - name: ✅ Enforce 100% Full RBI Pool (44/44) & Top-30 Verification Gate
+        run: |
+          node -e "const s=require('./last_sync_status.json'); console.log('Pool Verified:', s.verifiedPoolCount + '/' + s.totalPoolBanks, 'Selected Top-30:', s.selectedCount + '/30', 'Top-30 Verified:', s.verifiedCount + '/30', 'Categories:', JSON.stringify(s.categoryCounts)); if(!s.allPoolSuccessful || s.verifiedPoolCount !== s.totalPoolBanks || !s.all30Successful || s.selectedCount !== 30){ console.error('Failed pool banks:', JSON.stringify(s.failedPoolBanks || s.failedBanks, null, 2)); process.exit(1); }"

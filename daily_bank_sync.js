@@ -56,7 +56,7 @@ const CATEGORY_ORDER = [
 ];
 const TOP_PER_CATEGORY = 10;
 const PERFORMANCE_REFRESH_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000; // Refresh CAR/GNPA/CRISIL weekly (or immediately when missing)
-const SYNC_BUDGET_MS = 10 * 60 * 1000; // Hard 10-minute budget per attempt so Attempt 1 + Retry ALWAYS finish & commit inside 35m job limit
+const SYNC_BUDGET_MS = 12 * 60 * 1000; // Hard 12-minute budget per attempt with reserved per-tier phase windows
 const RATING_BASE_SCORES = {
   "CRISIL AAA": 100,
   "CRISIL AA+": 92,
@@ -1792,7 +1792,7 @@ async function main() {
   // Tier 1 & Tier 2: Direct HTTP (no-store) + Playwright Stealth per bank (hash-check saves tokens!)
   try {
     for (let i = 0; i < banks.length; i += CONCURRENCY) {
-      if (!hasTimeBudget(120000)) {
+      if (!hasTimeBudget(270000)) {
         banks.slice(i).forEach(b => {
           results.push({
             name: b.name,
@@ -1841,9 +1841,9 @@ async function main() {
       prevTop30Names,
       todayIstKey
     ).slice(0, 12);
-    if (missingSlabBanks.length > 0 && hasTimeBudget()) {
+    if (missingSlabBanks.length > 0 && hasTimeBudget(240000)) {
       for (let i = 0; i < missingSlabBanks.length; i += CONCURRENCY) {
-        if (!hasTimeBudget()) break;
+        if (!hasTimeBudget(240000)) break;
         const slabBatch = missingSlabBanks.slice(i, i + CONCURRENCY);
         await Promise.all(
           slabBatch.map(async b => {
@@ -1875,9 +1875,9 @@ async function main() {
     prevTop30Names,
     todayIstKey
   );
-  if (apiKey && afterTier2Targets.length > 0 && !geminiQuotaExhausted && hasTimeBudget()) {
+  if (apiKey && afterTier2Targets.length > 0 && !geminiQuotaExhausted && hasTimeBudget(165000)) {
     for (let i = 0; i < afterTier2Targets.length; i += 4) {
-      if (geminiQuotaExhausted || !hasTimeBudget()) break;
+      if (geminiQuotaExhausted || !hasTimeBudget(165000)) break;
       if (i > 0) await sleep(SEARCH_DELAY_MS);
       const batch = afterTier2Targets.slice(i, i + 4);
       try {
@@ -1960,11 +1960,11 @@ async function main() {
     results.filter(r => r.needsFallback || (r.bankRef && r.bankRef.last_verified !== nowIso)),
     prevTop30Names,
     todayIstKey
-  ).slice(0, 12);
-  if (diagRetryTargets.length > 0 && hasTimeBudget(90000)) {
+  ).slice(0, 8);
+  if (diagRetryTargets.length > 0 && hasTimeBudget(120000)) {
     try {
       for (let di = 0; di < diagRetryTargets.length; di += 2) {
-        if (!hasTimeBudget(70000)) break;
+        if (!hasTimeBudget(115000)) break;
         const dBatch = diagRetryTargets.slice(di, di + 2);
         await Promise.all(dBatch.map(async item => {
           const b = item.bankRef;
@@ -1974,8 +1974,8 @@ async function main() {
           if (!Array.isArray(item.fixesAttempted)) item.fixesAttempted = [];
           const dReason = String(item.diag.reason || "");
 
-          // Fix A: Deep Playwright retry (load + expand ALL collapsed accordions + XHR JSON sniff) on the single best official URL
-          if (/^(?:bot_challenge|timeout_or_network|spa_no_tables|unparsed_html_table|incomplete_coverage|no_rate_signal)/.test(dReason)) {
+          // Fix A: Deep Playwright retry (load + expand ALL collapsed accordions + XHR JSON sniff) — skip if already blocked by WAF/403 in Phase 3
+          if (/^(?:timeout_or_network|spa_no_tables|unparsed_html_table|incomplete_coverage|no_rate_signal)/.test(dReason)) {
             const retryUrl = [item.diag.finalUrl, ...getCandidateBankUrls(b.rate_url, b.name)]
               .find(u => u && isOfficialNonAggregatorUrl(u));
             if (retryUrl) {
@@ -2045,58 +2045,61 @@ async function main() {
     prevTop30Names,
     todayIstKey
   );
-  if (aggTargets.length > 0 && hasTimeBudget(45000)) {
+  if (aggTargets.length > 0 && hasTimeBudget(15000)) {
     try {
-      for (const item of aggTargets) {
-        if (!hasTimeBudget(30000)) break;
-        const bank = item.bankRef;
-        const prevRateUrl = bank.rate_url;
-        const prevTenureUrl = bank.tenure_url;
-        const prevHash = bank.rate_hash;
-        const aggUrls = getAggregatorBankUrls(item.name);
-        for (const agg of aggUrls) {
-          let page = await fetchPageText(agg.url, null, MAX_TEXT_LEN, false);
-          let slabs = (page.ok && !isChallengeOrErrorPage(page.text, page.finalUrl))
-            ? extractSlabsFromHtmlTables(page.rawHtml || "")
-            : [];
-          if (slabs.length < 3 && page.ok && !isChallengeOrErrorPage(page.text, page.finalUrl)) {
-            slabs = extractTenureSlabsFromHtmlOrText(page.rawHtml || page.text, bank);
-          }
-          if (slabs.length < 3) {
-            const pwPage = await fetchWithPlaywright(agg.url);
-            if (pwPage.ok && !isChallengeOrErrorPage(pwPage.text, pwPage.finalUrl)) {
-              let pwSlabs = extractSlabsFromHtmlTables(pwPage.rawHtml || "");
-              if (pwSlabs.length < 3) {
-                pwSlabs = extractTenureSlabsFromHtmlOrText(pwPage.rawHtml || pwPage.text, bank);
+      for (let ai = 0; ai < aggTargets.length; ai += 4) {
+        if (!hasTimeBudget(10000)) break;
+        const aggBatch = aggTargets.slice(ai, ai + 4);
+        await Promise.all(aggBatch.map(async item => {
+          const bank = item.bankRef;
+          const prevRateUrl = bank.rate_url;
+          const prevTenureUrl = bank.tenure_url;
+          const prevHash = bank.rate_hash;
+          const aggUrls = getAggregatorBankUrls(item.name);
+          for (const agg of aggUrls) {
+            let page = await fetchPageText(agg.url, null, MAX_TEXT_LEN, false);
+            let slabs = (page.ok && !isChallengeOrErrorPage(page.text, page.finalUrl))
+              ? extractSlabsFromHtmlTables(page.rawHtml || "")
+              : [];
+            if (slabs.length < 3 && page.ok && !isChallengeOrErrorPage(page.text, page.finalUrl)) {
+              slabs = extractTenureSlabsFromHtmlOrText(page.rawHtml || page.text, bank);
+            }
+            if (slabs.length < 3) {
+              const pwPage = await fetchWithPlaywright(agg.url);
+              if (pwPage.ok && !isChallengeOrErrorPage(pwPage.text, pwPage.finalUrl)) {
+                let pwSlabs = extractSlabsFromHtmlTables(pwPage.rawHtml || "");
+                if (pwSlabs.length < 3) {
+                  pwSlabs = extractTenureSlabsFromHtmlOrText(pwPage.rawHtml || pwPage.text, bank);
+                }
+                if (pwSlabs.length >= 3) {
+                  page = pwPage;
+                  slabs = pwSlabs;
+                }
               }
-              if (pwSlabs.length >= 3) {
-                page = pwPage;
-                slabs = pwSlabs;
+            }
+            if (slabs.length >= 3) {
+              const sourceLabel = `Picked from Aggregator (${agg.provider})`;
+              const aggUpdatedAt = extractAggregatorUpdatedDate(page.text || "", page.rawHtml || "");
+              const preservedAiError = item.aiError;
+              const preservedFlagReason = item.flaggedReason;
+              if (verifyDirectDeterministic(bank, page.text, nowIso, item, sourceLabel, page.rawHtml || "")) {
+                if (preservedAiError) item.aiError = preservedAiError;
+                if (preservedFlagReason && !item.diagReasonOverride) item.diagReasonOverride = preservedFlagReason;
+                item.fallbackProvider = agg.provider;
+                bank.rate_source = sourceLabel;
+                if (aggUpdatedAt) bank.aggregator_updated_at = aggUpdatedAt;
+                else delete bank.aggregator_updated_at;
+                bank.rate_url = prevRateUrl;
+                bank.tenure_url = prevTenureUrl;
+                if (prevHash) bank.rate_hash = prevHash;
+                else delete bank.rate_hash;
+                item.rateStatus = `HTTP ${page.status} (${agg.provider})`;
+                item.candidates = `${formatPct(bank.senior_rate)} / ${formatPct(bank.general_rate)}`;
+                break;
               }
             }
           }
-          if (slabs.length >= 3) {
-            const sourceLabel = `Picked from Aggregator (${agg.provider})`;
-            const aggUpdatedAt = extractAggregatorUpdatedDate(page.text || "", page.rawHtml || "");
-            const preservedAiError = item.aiError;
-            const preservedFlagReason = item.flaggedReason;
-            if (verifyDirectDeterministic(bank, page.text, nowIso, item, sourceLabel, page.rawHtml || "")) {
-              if (preservedAiError) item.aiError = preservedAiError;
-              if (preservedFlagReason && !item.diagReasonOverride) item.diagReasonOverride = preservedFlagReason;
-              item.fallbackProvider = agg.provider;
-              bank.rate_source = sourceLabel;
-              if (aggUpdatedAt) bank.aggregator_updated_at = aggUpdatedAt;
-              else delete bank.aggregator_updated_at;
-              bank.rate_url = prevRateUrl;
-              bank.tenure_url = prevTenureUrl;
-              if (prevHash) bank.rate_hash = prevHash;
-              else delete bank.rate_hash;
-              item.rateStatus = `HTTP ${page.status} (${agg.provider})`;
-              item.candidates = `${formatPct(bank.senior_rate)} / ${formatPct(bank.general_rate)}`;
-              break;
-            }
-          }
-        }
+        }));
       }
     } finally {
       await closePlaywrightBrowser();
