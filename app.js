@@ -10116,7 +10116,8 @@ function updateAnalysisSummaryCards() {
     kpiGainCard.style.display = allFreshOnly ? "none" : "";
   }
   if (kpiRowEl) {
-    kpiRowEl.style.gridTemplateColumns = allFreshOnly ? "repeat(3, minmax(0, 1fr))" : "";
+    kpiRowEl.classList.toggle("kpi-row-fresh", allFreshOnly);
+    kpiRowEl.style.gridTemplateColumns = "";
   }
   if (kpiGain && !allFreshOnly) kpiGain.textContent = `+${formatInr(res.totalNetGain)}`;
   if (kpiCap) kpiCap.textContent = formatInr(res.totalReallocatedPrincipal);

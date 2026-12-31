@@ -1715,6 +1715,10 @@ body.dark-mode .max-tenure-hint {
   margin-bottom: 22px;
 }
 
+.kpi-row.kpi-row-fresh {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .kpi-card {
   background: #FFFFFF;
   border: 1px solid var(--m3-outline-variant);
@@ -4102,6 +4106,7 @@ td.just-col-outcome .rep-cell-navy-bold {
   .submit-action-area,
   .m3-results-hero-card,
   .kpi-row,
+  .kpi-row.kpi-row-fresh,
   .m3-slim-accordion,
   .m3-report-bottom-bar,
   #allocationBreakdownCard,
@@ -4389,6 +4394,7 @@ td.just-col-outcome .rep-cell-navy-bold {
   .m3-radio-segment,
   .edu-grid,
   .kpi-row,
+  .kpi-row.kpi-row-fresh,
   .allocation-grid-wrap,
   .stats-strip,
   .m3-bank-pills-grid {
