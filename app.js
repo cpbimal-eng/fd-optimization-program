@@ -4397,7 +4397,7 @@ function initEventListeners() {
 
   const fdCategorySelect = document.getElementById("fdCategorySelect");
   const customerDob = document.getElementById("customerDob");
-  const strategySliderInput = document.getElementById("strategySliderInput");
+  const strategySliderInputs = Array.from(document.querySelectorAll(".strategy-slider-input"));
   const strategyLabelBtns = Array.from(document.querySelectorAll(".strategy-slider-label"));
 
   const promptToggleHeader = document.getElementById("promptToggleHeader");
@@ -4745,7 +4745,7 @@ function initEventListeners() {
     const key = normalizeRiskKey(mode);
     state.riskMode = key;
     const idx = key === "high_risk" ? 2 : (key === "balanced" ? 1 : 0);
-    if (strategySliderInput) strategySliderInput.value = String(idx);
+    strategySliderInputs.forEach(inp => { inp.value = String(idx); });
     strategyLabelBtns.forEach(btn => {
       const isAct = btn.getAttribute("data-strategy") === key;
       btn.classList.toggle("is-active", isAct);
@@ -4787,13 +4787,13 @@ function initEventListeners() {
     handleRiskModeChange(mode);
   };
 
-  if (strategySliderInput) {
-    strategySliderInput.addEventListener("input", () => {
-      const val = parseInt(strategySliderInput.value, 10);
+  strategySliderInputs.forEach(inp => {
+    inp.addEventListener("input", () => {
+      const val = parseInt(inp.value, 10);
       const key = val === 2 ? "high_risk" : (val === 1 ? "balanced" : "safe");
       handleRiskModeChange(key);
     });
-  }
+  });
   strategyLabelBtns.forEach(btn => {
     btn.addEventListener("click", () => {
       const key = btn.getAttribute("data-strategy") || "safe";

@@ -59,7 +59,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261228-87">
+  <link rel="stylesheet" href="styles.css?v=20261231-88">
   <!-- Self-hosted ExcelJS, SheetJS & JSZip so template downloads never fail on external CDN timeouts -->
   <script src="vendor/exceljs.min.js?v=4.4.0-2"></script>
   <script src="vendor/xlsx.bundle.js?v=1.2.0-2"></script>
@@ -439,7 +439,29 @@
 
   <!-- RESULTS & REPORT SECTION -->
   <section class="results-container" id="resultsSection">
-    
+
+    <!-- Synchronized Safety & Return Preference Slider above the report -->
+    <div class="strategy-slider-box no-print" id="reportStrategySliderBox" style="margin-bottom: 16px;">
+      <div class="report-strategy-title" data-i18n="lblRiskPreference">Safety &amp; Return Preferences</div>
+      <div class="strategy-slider-labels" role="radiogroup" aria-label="Dynamic FD Investment Strategy (Report)">
+        <button type="button" class="strategy-slider-label is-active" id="btnReportStratSafe" data-strategy="safe" aria-pressed="true">
+          <span class="strat-lbl-main">🛡️ Safe</span>
+          <span class="strat-lbl-sub">Capital Preservation</span>
+        </button>
+        <button type="button" class="strategy-slider-label" id="btnReportStratBalanced" data-strategy="balanced" aria-pressed="false">
+          <span class="strat-lbl-main">⚖️ Balanced</span>
+          <span class="strat-lbl-sub">Safety &amp; Returns</span>
+        </button>
+        <button type="button" class="strategy-slider-label" id="btnReportStratHighRisk" data-strategy="high_risk" aria-pressed="false">
+          <span class="strat-lbl-main">🚀 High-Risk, High-Return</span>
+          <span class="strat-lbl-sub">Return Optimisation</span>
+        </button>
+      </div>
+      <div class="strategy-slider-track-wrap">
+        <input type="range" id="reportStrategySliderInput" class="strategy-slider-input" min="0" max="2" step="1" value="0" aria-label="Select investment strategy above report: 0 Safe, 1 Balanced, 2 High-Risk High-Return">
+      </div>
+    </div>
+
     <!-- Clean 4-Card KPI Summary Row -->
     <div class="kpi-row">
       <div class="kpi-card green">

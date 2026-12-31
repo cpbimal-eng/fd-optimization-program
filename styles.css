@@ -4026,6 +4026,9 @@ td.just-col-outcome .rep-cell-navy-bold {
 
 /* Print Rules (supports both direct Print button and Modal Print button cleanly) */
 @media print {
+  .no-print {
+    display: none !important;
+  }
   @page {
     size: A4 landscape;
     margin: 6mm;
@@ -4990,6 +4993,18 @@ td.just-col-outcome .rep-cell-navy-bold {
   border-radius: 16px;
   padding: 16px 18px;
   margin-bottom: 18px;
+}
+
+.report-strategy-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: #16325C;
+  margin-bottom: 8px;
+  letter-spacing: 0.2px;
+}
+
+body.dark-mode .report-strategy-title {
+  color: #E2E8F0;
 }
 
 .strategy-slider-labels {
