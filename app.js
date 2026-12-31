@@ -125,7 +125,7 @@ const TRANSLATIONS = {
     optRiskSafeTitle: "🛡️ 100% DICGC Safe",
     optRiskSafeDesc: "Strict ₹5L per active holder per bank (₹0 uninsured risk)",
     optRiskPartialTitle: "📈 Partial Risk (Higher Returns)",
-    optRiskPartialDesc: "Up to ₹7.5L in strong SFBs, ₹9L in strong Private Banks, uncapped in strong Public Sector Banks (lower-rated / poor-performing banks kept within ₹5L DICGC limit)",
+    optRiskPartialDesc: "Up to ₹7L in strong SFBs, ₹11L in very strong Private Banks (₹9L other strong Pvt), ₹17.5L in strong Public Sector Banks (lower-rated / poor-performing banks kept within ₹5L DICGC limit)",
     sec3Subtitle: "Choose between complete DICGC government insurance safety and higher interest returns with limited uninsured exposure",
     lblJointCount: "How many joint holders?",
     thCurrentFdGroup: "Current FD (Existing Deposit Details)",
@@ -9190,21 +9190,41 @@ function getDynamicDicgcSplit(
     }
 
     if (remaining > 0) {
-      // Minimize overflow bank count: concentrate uninsured remainder into strongest PSU/Non-SFB banks,
-      // strictly respecting true (₹3 Cr - alreadyAllocated) retail principal ceiling per bank.
+      // Strategy-aware overflow ordering (strictly respects ₹3 Cr retail principal ceiling per bank):
+      // - Safe: strongest Public Sector banks (strengthScore DESC, rate DESC)
+      // - Balanced: strong Non-SFB banks (PSU + strong Private) by compositeScore DESC, keeping Strong SFBs capped at ₹7L
+      // - High-Risk: strong Non-SFB banks (PSU + strong Private) by rate DESC, keeping Strong SFBs capped at ₹10L
+      const sortOverflowPool = (list) => {
+        const copy = list.slice();
+        if (effectiveRiskMode === "high_risk") {
+          return copy.sort((a, b) => (b.rate - a.rate) || (b.strengthScore - a.strengthScore));
+        }
+        if (effectiveRiskMode === "balanced") {
+          return copy.sort((a, b) => ((b.compositeScore || 0) - (a.compositeScore || 0)) || (b.rate - a.rate) || (b.strengthScore - a.strengthScore));
+        }
+        return copy.sort((a, b) => (b.strengthScore - a.strengthScore) || (b.rate - a.rate));
+      };
       const buildOverflowTargets = (pool) => {
         const strongPublic = pool.filter(b => getBankTierRule(b, effectiveRiskMode).tier === "public" && !getBankStrengthInfo(b).isPoorBank);
         const strongNonSfb = pool.filter(b => getBankTierRule(b, effectiveRiskMode).tier !== "sfb" && !getBankStrengthInfo(b).isPoorBank);
         const strongAll = pool.filter(b => !getBankStrengthInfo(b).isPoorBank);
-        const chosen = strongPublic.length >= 2
-          ? strongPublic
-          : (strongNonSfb.length >= 2 ? strongNonSfb : (strongAll.length >= 1 ? strongAll : pool));
-        return chosen.slice().sort((a, b) => b.strengthScore - a.strengthScore || b.rate - a.rate);
+        let chosen;
+        if (effectiveRiskMode === "safe") {
+          chosen = strongPublic.length >= 2
+            ? strongPublic
+            : (strongNonSfb.length >= 2 ? strongNonSfb : (strongAll.length >= 1 ? strongAll : pool));
+        } else {
+          chosen = strongNonSfb.length >= 2
+            ? strongNonSfb
+            : (strongPublic.length >= 2 ? strongPublic : (strongAll.length >= 1 ? strongAll : pool));
+        }
+        return sortOverflowPool(chosen);
       };
       const ovPool = primaryRanked.length >= 1 ? primaryRanked : rankedBanks;
       const ovTargets = buildOverflowTargets(ovPool);
-      const fallbackTargets = ovPool.filter(b => !ovTargets.includes(b)).sort((a, b) => b.strengthScore - a.strengthScore || b.rate - a.rate);
-      distributeOverflowCleanly([...ovTargets, ...fallbackTargets], remaining);
+      const restNonPoor = sortOverflowPool(ovPool.filter(b => !ovTargets.includes(b) && !getBankStrengthInfo(b).isPoorBank));
+      const restPoor = sortOverflowPool(ovPool.filter(b => !ovTargets.includes(b) && getBankStrengthInfo(b).isPoorBank));
+      distributeOverflowCleanly([...ovTargets, ...restNonPoor, ...restPoor], remaining);
       remaining = 0;
     }
   } else {
@@ -9752,6 +9772,13 @@ function computePortfolioOptimizationPlan(riskModeOverride = state.riskMode) {
       effectiveMode,
       itemMaxTenureDays !== null ? "within_max" : null
     );
+    const breakAllScopedDicgc = getActiveTargetBanks(
+      state.fdType,
+      bookingHorizonDays,
+      effectiveMode,
+      itemMaxTenureDays !== null ? "within_max" : null,
+      true
+    );
     const breakHurdle = computeBreakHurdle(item.amount);
 
     const prelimPlan = getDynamicDicgcSplit(
@@ -9762,7 +9789,7 @@ function computePortfolioOptimizationPlan(riskModeOverride = state.riskMode) {
       state.bankSplitLimit,
       dicgcUsed,
       false,
-      { payoutFrequency: itemPayoutFreq, horizonDays: bookingHorizonDays, evalDays: remainingDays, riskMode: effectiveMode, excludeBankNamesSet: usedBanksAcrossFds }
+      { payoutFrequency: itemPayoutFreq, horizonDays: bookingHorizonDays, evalDays: remainingDays, riskMode: effectiveMode, excludeBankNamesSet: usedBanksAcrossFds, dicgcFallbackPool: breakAllScopedDicgc }
     );
     const prelimNewInterest = item.amount * (prelimPlan.effectiveRate || prelimPlan.rate) * (remainingDays / 365);
     const prelimGain = prelimNewInterest - statusQuoRemainingInterest - totalBreakCost;
@@ -9819,6 +9846,7 @@ function computePortfolioOptimizationPlan(riskModeOverride = state.riskMode) {
       totalBreakCost,
       statusQuoRemainingInterest,
       breakTargetBanks,
+      breakAllScopedDicgc,
       prelimGain
     });
   });
@@ -9947,7 +9975,8 @@ function computePortfolioOptimizationPlan(riskModeOverride = state.riskMode) {
       penaltyCost,
       totalBreakCost,
       statusQuoRemainingInterest,
-      breakTargetBanks
+      breakTargetBanks,
+      breakAllScopedDicgc
     } = ctx;
     const rawHolderName = rawHolderInfo.actualNames.join(", ");
     const safeBookingDays = bookingHorizonDays || (state.fdType === "NRI FD" ? Math.max(365, remainingDays) : remainingDays);
@@ -9961,7 +9990,7 @@ function computePortfolioOptimizationPlan(riskModeOverride = state.riskMode) {
       state.bankSplitLimit,
       dicgcUsed,
       false,
-      { payoutFrequency: itemPayoutFreq, horizonDays: safeBookingDays, evalDays: remainingDays, riskMode: effectiveMode, excludeBankNamesSet: usedBanksAcrossFds }
+      { payoutFrequency: itemPayoutFreq, horizonDays: safeBookingDays, evalDays: remainingDays, riskMode: effectiveMode, excludeBankNamesSet: usedBanksAcrossFds, dicgcFallbackPool: breakAllScopedDicgc }
     );
     const targetRate = previewPlan.rate;
     const effectiveTargetRate = previewPlan.effectiveRate || targetRate;
@@ -9977,7 +10006,7 @@ function computePortfolioOptimizationPlan(riskModeOverride = state.riskMode) {
         state.bankSplitLimit,
         dicgcUsed,
         true,
-        { payoutFrequency: itemPayoutFreq, horizonDays: safeBookingDays, evalDays: remainingDays, riskMode: effectiveMode, excludeBankNamesSet: usedBanksAcrossFds }
+        { payoutFrequency: itemPayoutFreq, horizonDays: safeBookingDays, evalDays: remainingDays, riskMode: effectiveMode, excludeBankNamesSet: usedBanksAcrossFds, dicgcFallbackPool: breakAllScopedDicgc }
       );
       (splitPlan.allocations || []).forEach(a => {
         if (usedBanksAcrossFds && a && a.baseBank) usedBanksAcrossFds.add(getCanonicalBankKey(a.baseBank));
@@ -11153,6 +11182,7 @@ function buildUnifiedStrategyReportModel(strategyKey, ctx) {
     });
   } else {
     const simBanks = getActiveTargetBanks(state.fdType, avgTenureDays, sKey);
+    const simAllScopedDicgc = getActiveTargetBanks(state.fdType, avgTenureDays, sKey, null, true);
     const simSplit = getDynamicDicgcSplit(
       totalInv,
       simBanks,
@@ -11165,7 +11195,8 @@ function buildUnifiedStrategyReportModel(strategyKey, ctx) {
         payoutFrequency: payoutFreq,
         horizonDays: avgTenureDays,
         evalDays: avgTenureDays,
-        riskMode: sKey
+        riskMode: sKey,
+        dicgcFallbackPool: simAllScopedDicgc
       }
     );
     const simUninsured = Math.round(Number(simSplit && simSplit.uninsuredAmount) || 0);
