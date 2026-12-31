@@ -68,7 +68,7 @@ const RATING_BASE_SCORES = {
   "CRISIL BBB+": 40,
   "CRISIL BBB": 34
 };
-const REQUEST_TIMEOUT_MS = 9000;
+const REQUEST_TIMEOUT_MS = 12000;
 const PLAYWRIGHT_TIMEOUT_MS = 12000;
 const GEMINI_TIMEOUT_MS = 35000;
 const CONCURRENCY = 6;
@@ -1278,7 +1278,13 @@ async function fetchWithUrlCandidates(primaryUrl, bankName = "", bankObj = null)
       } catch {}
     }
     const sc = scoreOfficialCandidateAttempt(parsedSlabs, bankObj);
-    if (!weakFallback || sc > weakScore || (sc === weakScore && (pageObj.text || "").length > ((weakFallback.page && weakFallback.page.text) || "").length)) {
+    const hasBetterSignal = sc > weakScore;
+    const isRateLikeUrl = (u) => /interest[-_]?rates?|deposit[-_]?rates?|term[-_]?deposits?|fd[-_]?rates?/i.test(String(u || ""));
+    const betterSameScore = sc === weakScore && (
+      (!isRateLikeUrl(weakFallback && weakFallback.page && weakFallback.page.finalUrl) && isRateLikeUrl(pageObj && pageObj.finalUrl)) ||
+      (isRateLikeUrl(pageObj && pageObj.finalUrl) === isRateLikeUrl(weakFallback && weakFallback.page && weakFallback.page.finalUrl) && (pageObj.text || "").length > ((weakFallback && weakFallback.page && weakFallback.page.text) || "").length)
+    );
+    if (!weakFallback || hasBetterSignal || betterSameScore) {
       weakFallback = { page: pageObj, method: methodLabel, parsedSlabs };
       weakScore = sc;
     }
@@ -2029,6 +2035,20 @@ async function main() {
     if (r.bankRef && r.bankRef.last_verified === nowIso && !isAggregatorSource(r.method) && !isAggregatorSource(r.bankRef.rate_source)) {
       r.bankRef.rate_source = "Official Bank Website";
       delete r.bankRef.aggregator_updated_at;
+    }
+  }
+
+  // Retain clean Official Bank Website records when today's fetch hit a transient network/WAF failure (never downgrade them to RateScan)
+  for (const r of results) {
+    const b = r.bankRef || {};
+    if ((r.needsFallback || b.last_verified !== nowIso) && !isAggregatorSource(b.rate_source) && hasCompleteValidRecord(b) && !isBankRecordContaminated(b)) {
+      b.last_verified = nowIso;
+      b.rate_source = "Official Bank Website";
+      r.method = r.method && r.method !== "Unreachable" ? `${r.method} (Official Retained)` : "Official Retained (Transient Network)";
+      r.needsFallback = false;
+      if (!b._flaggedForReview) {
+        flagBankForReview(b, r, `Retained prior Official Bank Website record (${r.rateStatus || "unreachable today"})`);
+      }
     }
   }
 
