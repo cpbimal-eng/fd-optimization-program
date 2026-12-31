@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-31T10:56:49.543Z",
+  "timestamp": "2026-12-31T11:20:29.439Z",
   "totalPoolBanks": 44,
   "verifiedPoolCount": 44,
   "selectedCount": 30,
@@ -53,6 +53,11 @@
       "name": "Tamilnad Mercantile Bank",
       "category": "Private Sector Bank",
       "reason": "Quarantined senior_rate drop >= 0.15% (8.00% -> 7.60%)"
+    },
+    {
+      "name": "Indian Overseas Bank",
+      "category": "Public Sector Bank",
+      "reason": "Retained prior Official Bank Website record (Unreachable (fetch failed))"
     },
     {
       "name": "Capital Small Finance Bank",
@@ -137,7 +142,7 @@
       "slabCount": 0,
       "slabReason": "too_few_slabs",
       "urlTried": "https://www.csb.bank.in/interest-rates",
-      "finalUrl": "https://validate.perfdrive.com/?ssa=3c014e23-ee21-4b16-a074-761c17b9d062&ssb=01650286367&ssc=https%3A%2F%2Fwww.csb.bank.in%2Finterest-rates&ssi=cb17b96c-cghf-4d90-9d46-c7ac2df2ad6e&ssk=botmanager_support@radware.com&ssm=14844898264915914103215476134686&ssn=c9fc06c8253ddbb56719f442da160b4a37a111c2b827-1b4c-4cd4-86fd24&sso=afb91755-28f3c9246c6bfe5799a516bdd3176a492fe6f46da5dd30a3&ssp=22103832381798725090179871681529487&ssq=65941121461100365634214611048356049769952&ssr=My40Mi4xNTcuMTQw&sst=Mozilla/5.0%20(Windows%20NT%2010.0;%20Win64;%20x64)%20AppleWebKit/537.36%20(KHTML,%20like%20Gecko)%20Chrome/131.0.0.0%20Safari/537.36&ssu=&ssv=&ssw=&ssx=eyJfX3V6bWYiOiI3ZjkwMDAxMWMyYjgyNy0xYjRjLTRjZDQtODc1NS0yOGYzYzkyNDZjNmIxLTE3OTg3MTQ2MTEyOTEwLTAwNjg5MmQ1MjFjYzBlZDg3ZWIxMCIsInJkIjoiY3NiLmJhbmsuaW4iLCJ1em14IjoiN2ZjMDAwODJiNWNiZWYtZTdjZC00MzFkLWEzZWUtZTVjMDUyOTg3M2Q1MS0xNzk4NzE0NjExMjkxMC0wMTRlZTM4YzE1YWE3MWRiZmRkMTAifQ==",
+      "finalUrl": "https://validate.perfdrive.com/?ssa=79fb2f11-7378-444f-80e3-aa348a119ead&ssb=68021273343&ssc=https%3A%2F%2Fwww.csb.bank.in%2Finterest-rates&ssi=27c02393-cghf-4717-9650-fad915a8b335&ssk=botmanager_support@radware.com&ssm=25851750563969470107000026112204&ssn=05fcaa729c59515e350d4272bcc502fc1da3e32f1e04-d054-4a9c-815304&sso=f3b5c8d1-6abfad882bab5628779368176af83acc373e69c127129f57&ssp=16287015831798793581179877467954343&ssq=65722211603686482354116036926364226505319&ssr=NC4xNTAuMTk5LjIw&sst=Mozilla/5.0%20(Windows%20NT%2010.0;%20Win64;%20x64)%20AppleWebKit/537.36%20(KHTML,%20like%20Gecko)%20Chrome/131.0.0.0%20Safari/537.36&ssu=&ssv=&ssw=&ssx=eyJyZCI6ImNzYi5iYW5rLmluIiwiX191em1mIjoiN2Y5MDAwZTMyZjFlMDQtZDA1NC00YTljLTg4ZDEtNmFiZmFkODgyYmFiMS0xNzk4NzE2MDM2MDg4MC0wMDY1ZTI2MjgxMzY1NDY4OWE1MTAiLCJ1em14IjoiN2ZjMDAwMDFlMDIxMWMtMzI4NS00NWFjLTg1NzEtNWM5MTM3OGJkMzQ2MS0xNzk4NzE2MDM2MDg4MC0wMTQwOTczYzk3YzQwMzM5YTNmMTAifQ==",
       "pdfUrls": [],
       "fixesAttempted": [
         "deep_origin_crawl",
@@ -338,25 +343,6 @@
       ],
       "aiError": null,
       "fallbackProvider": "RateScan"
-    },
-    {
-      "name": "State Bank of India",
-      "category": "Public Sector Bank",
-      "reason": "timeout_or_network",
-      "httpStatus": 200,
-      "tableCount": 0,
-      "pctCount": 0,
-      "slabCount": 0,
-      "slabReason": "too_few_slabs",
-      "urlTried": "https://sbi.bank.in/web/interest-rates/deposit-rates/retail-domestic-term-deposits",
-      "finalUrl": "",
-      "pdfUrls": [],
-      "fixesAttempted": [
-        "deep_origin_crawl",
-        "playwright_js_and_xhr"
-      ],
-      "aiError": null,
-      "fallbackProvider": "RateScan"
     }
   ],
   "rbiRegistry": {
@@ -369,7 +355,7 @@
     "directCount": 24,
     "playwrightCount": 3,
     "searchCount": 0,
-    "aggregatorCount": 14
+    "aggregatorCount": 13
   },
   "updatedCount": 0,
   "failedBanks": [],
