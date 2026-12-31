@@ -21,6 +21,7 @@ const {
   extractSlabsFromHtmlTables,
   extractTenureSlabsFromHtmlOrText,
   mergeSlabList,
+  hasTenureSpanGaps,
   hasCompleteTenureCoverage
 } = require("./tenure_slab_utils");
 const {
@@ -1145,9 +1146,20 @@ function applyParsedData(bank, parsedInput, summary) {
       spread
     );
     if (cleanedSlabs.length >= 3) {
-      const slabRes = safeApplyBankSlabs(bank, cleanedSlabs, summary, { syncRates: true, fromOfficialSource: true });
-      if (!slabRes.applied && slabRes.reason !== "pdf_peak_protected") {
-        slabsRejected = true;
+      const existingSlabs = sanitizeTenureSlabs(bank.tenure_slabs || []);
+      const existingIsAgg = isAggregatorSource(bank.rate_source);
+      const shouldKeepDetailed = !existingContaminated && !existingIsAgg && hasCompleteTenureCoverage(existingSlabs) && cleanedSlabs.length < existingSlabs.length;
+      if (shouldKeepDetailed) {
+        // Never let a coarse 7-slab AI summary overwrite a more detailed real bank HTML table; only fill missing holes
+        const mergedWithExisting = sanitizeTenureSlabs(mergeSlabList([...existingSlabs, ...cleanedSlabs], spread));
+        if (mergedWithExisting.length > existingSlabs.length) {
+          safeApplyBankSlabs(bank, mergedWithExisting, summary, { syncRates: true, fromOfficialSource: true });
+        }
+      } else {
+        const slabRes = safeApplyBankSlabs(bank, cleanedSlabs, summary, { syncRates: true, fromOfficialSource: true });
+        if (!slabRes.applied && slabRes.reason !== "pdf_peak_protected") {
+          slabsRejected = true;
+        }
       }
     }
   }
@@ -1447,8 +1459,8 @@ async function processDirectAndBrowser(bank, nowIso, apiKey) {
   if (method !== "Unreachable") {
     const liveHash = computeRateSignalHash(ratePage.text);
     const hasHealthyOfficialSlabs = bank._slabsVerifiedThisRun && hasCompleteTenureCoverage(bank.tenure_slabs) && isSlabListPlausible(bank.tenure_slabs, bank.category).ok;
-    // Zero-Gemini path: verify deterministically right away when hash matches OR official HTML table parsed complete & plausible retail slabs!
-    if (hasCompleteValidRecord(bank) && bank.rate_hash && bank.rate_hash === liveHash && !isAggregatorSource(bank.rate_source)) {
+    // Zero-Gemini path: verify deterministically right away when hash matches (AND slabs have no span gaps) OR official HTML table parsed complete & plausible retail slabs!
+    if (hasCompleteValidRecord(bank) && bank.rate_hash && bank.rate_hash === liveHash && !isAggregatorSource(bank.rate_source) && !hasTenureSpanGaps(bank.tenure_slabs)) {
       bank.last_verified = nowIso;
       bank.rate_source = "Official Bank Website";
       summary.method = `${method} (Unchanged)`;
@@ -1717,6 +1729,7 @@ async function main() {
     const allPoolFreshToday = initialPool.every(b =>
       getIstDateKey(b.last_verified) === todayIstKey &&
       !isAggregatorSource(b.rate_source) &&
+      hasCompleteTenureCoverage(b.tenure_slabs) &&
       hasCompleteValidRecord(b) &&
       isValidRate(b.senior_rate) &&
       isValidRate(b.general_rate)
@@ -1785,7 +1798,7 @@ async function main() {
       const batch = banks.slice(i, i + CONCURRENCY);
       const batchResults = await Promise.all(
         batch.map(b => {
-          if (catchupOnly && getIstDateKey(b.last_verified) === todayIstKey && !isAggregatorSource(b.rate_source) && hasCompleteValidRecord(b)) {
+          if (catchupOnly && getIstDateKey(b.last_verified) === todayIstKey && !isAggregatorSource(b.rate_source) && hasCompleteTenureCoverage(b.tenure_slabs) && hasCompleteValidRecord(b)) {
             b.rate_source = b.rate_source || "Official Bank Website";
             return Promise.resolve({
               name: b.name,
@@ -1811,9 +1824,9 @@ async function main() {
       }
     }
 
-    // Tier 2b: Refresh tenure_slabs strictly from official bank URLs (no Gemini calls here so Tier 3 keeps full quota)
+    // Tier 2b: Refresh tenure_slabs strictly from official bank URLs for missing OR gapped/incomplete-span banks (no Gemini calls here)
     const missingSlabBanks = sortTargetsByStalenessPriority(
-      banks.filter(b => !b._slabsVerifiedThisRun || !hasCompleteTenureCoverage(b.tenure_slabs)),
+      banks.filter(b => !b._slabsVerifiedThisRun || !hasCompleteTenureCoverage(b.tenure_slabs) || hasTenureSpanGaps(b.tenure_slabs)),
       prevTop30Names,
       todayIstKey
     );
@@ -1826,7 +1839,8 @@ async function main() {
             try {
               const live = await extractLiveSlabsForSingleBank(b.name, b, { dateKey: todayIstKey, timeoutMs: 8000, skipGemini: true, officialOnly: true });
               if (live && Array.isArray(live.slabs) && live.slabs.length > 0) {
-                const baseSlabs = b._slabsVerifiedThisRun ? (b.tenure_slabs || []) : [];
+                const existingSlabs = Array.isArray(b.tenure_slabs) ? b.tenure_slabs : [];
+                const baseSlabs = (b._slabsVerifiedThisRun || !isAggregatorSource(b.rate_source)) ? existingSlabs : [];
                 const merged = sanitizeTenureSlabs(mergeSlabList([...baseSlabs, ...live.slabs]));
                 if (hasCompleteTenureCoverage(merged) || merged.length >= 3) {
                   safeApplyBankSlabs(b, merged, null, { forceSyncRates: true, fromOfficialSource: true });

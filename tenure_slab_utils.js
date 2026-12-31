@@ -929,10 +929,26 @@
     };
   }
 
+  function hasTenureSpanGaps(slabs) {
+    if (!Array.isArray(slabs) || slabs.length < 5) return true;
+    const valid = slabs
+      .filter(s => s && typeof s.minDays === "number" && typeof s.maxDays === "number")
+      .sort((a, b) => a.minDays - b.minDays);
+    if (valid.length < 5) return true;
+    if (valid[0].minDays > 45) return true;
+    let maxCovered = valid[0].maxDays;
+    for (let i = 1; i < valid.length; i++) {
+      if (valid[i].minDays - maxCovered > 120) return true;
+      if (valid[i].maxDays > maxCovered) maxCovered = valid[i].maxDays;
+    }
+    if (maxCovered < 1825) return true;
+    return false;
+  }
+
   function hasCompleteTenureCoverage(slabs) {
     if (!Array.isArray(slabs) || slabs.length < 5) return false;
-    const hasShort = slabs.some(s => typeof s.minDays === "number" && s.minDays <= 90);
-    const hasLong = slabs.some(s => typeof s.maxDays === "number" && s.maxDays >= 365);
+    const hasShort = slabs.some(s => typeof s.minDays === "number" && s.minDays <= 45);
+    const hasLong = slabs.some(s => typeof s.maxDays === "number" && s.maxDays >= 1095);
     return hasShort && hasLong;
   }
 
@@ -1014,6 +1030,7 @@
     extractSlabsFromHtmlTables,
     extractTenureSlabsFromHtmlOrText,
     mergeSlabList,
+    hasTenureSpanGaps,
     hasCompleteTenureCoverage,
     selectApplicableSlabForTenure,
     selectBestSlabWithinMaxTenure,
