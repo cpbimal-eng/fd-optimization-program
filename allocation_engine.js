@@ -94,7 +94,7 @@
       capMultipliers: {
         strongPublic: 2.5,
         strongPrivate: 1.8,
-        strongSfb: 1.5,
+        strongSfb: 1.4,
         weakBank: 1.0
       },
       maxSingleBankShareWhenOverDicgc: 0.35
@@ -127,7 +127,7 @@
       capMultipliers: {
         strongPublic: 5.0,
         strongPrivate: 3.5,
-        strongSfb: 2.5,
+        strongSfb: 2.0,
         weakBank: 1.0
       },
       maxSingleBankShareWhenOverDicgc: 0.45
