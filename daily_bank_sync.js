@@ -745,10 +745,29 @@ function sanitizeTenureSlabs(slabs) {
       if (s.minDays === 1 && s.maxDays === 1 && (sr >= 0.055 || gr >= 0.05)) return false;
       return true;
     })
-    .map(s => ({
-      ...s,
-      label: cleanBankDisplayText(s.label || "")
-    }));
+    .map(s => {
+      const label = cleanBankDisplayText(s.label || "");
+      let minDays = s.minDays;
+      let maxDays = s.maxDays;
+      const singleMatch = label.match(/^(\d+(?:\.\d+)?)\s*(days?|months?|years?)$/i);
+      if (singleMatch && typeof minDays === "number" && typeof maxDays === "number" && minDays === maxDays) {
+        const num = parseFloat(singleMatch[1]);
+        const unit = singleMatch[2].toLowerCase();
+        const expected = unit.startsWith("y")
+          ? Math.round(num * 365)
+          : (unit.startsWith("m") ? (num === 6 ? 180 : (num === 12 ? 365 : Math.round((num * 365) / 12))) : Math.round(num));
+        if (expected >= 1 && expected <= 4000 && Math.abs(minDays - expected) > 5) {
+          minDays = expected;
+          maxDays = expected;
+        }
+      }
+      return {
+        ...s,
+        minDays,
+        maxDays,
+        label
+      };
+    });
 }
 
 function pickPeakSlabs(slabs) {

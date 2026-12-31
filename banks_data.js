@@ -581,15 +581,15 @@ const RBI_BANKS = [
                 "seniorRate": 0.0725
             },
             {
-                "minDays": 1002,
-                "maxDays": 1002,
+                "minDays": 501,
+                "maxDays": 501,
                 "label": "501 Days",
                 "generalRate": 0.08,
                 "seniorRate": 0.085
             },
             {
-                "minDays": 1402,
-                "maxDays": 1402,
+                "minDays": 701,
+                "maxDays": 701,
                 "label": "701 Days",
                 "generalRate": 0.0675,
                 "seniorRate": 0.0725
@@ -1466,15 +1466,15 @@ const RBI_BANKS = [
                 "seniorRate": 0.075
             },
             {
-                "minDays": 1134,
-                "maxDays": 1134,
+                "minDays": 567,
+                "maxDays": 567,
                 "label": "567 days",
                 "generalRate": 0.073,
                 "seniorRate": 0.078
             },
             {
-                "minDays": 1356,
-                "maxDays": 1356,
+                "minDays": 678,
+                "maxDays": 678,
                 "label": "678 days",
                 "generalRate": 0.075,
                 "seniorRate": 0.08
@@ -1683,8 +1683,8 @@ const RBI_BANKS = [
                 "seniorRate": 0.073
             },
             {
-                "minDays": 800,
-                "maxDays": 800,
+                "minDays": 400,
+                "maxDays": 400,
                 "label": "400 Days",
                 "generalRate": 0.073,
                 "seniorRate": 0.078
@@ -1697,8 +1697,8 @@ const RBI_BANKS = [
                 "seniorRate": 0.073
             },
             {
-                "minDays": 1110,
-                "maxDays": 1110,
+                "minDays": 555,
+                "maxDays": 555,
                 "label": "555 Days",
                 "generalRate": 0.074,
                 "seniorRate": 0.079
@@ -2216,22 +2216,22 @@ const RBI_BANKS = [
                 "seniorRate": 0.07
             },
             {
-                "minDays": 666,
-                "maxDays": 666,
+                "minDays": 333,
+                "maxDays": 333,
                 "label": "333 days",
                 "generalRate": 0.0705,
                 "seniorRate": 0.0755
             },
             {
-                "minDays": 888,
-                "maxDays": 888,
+                "minDays": 444,
+                "maxDays": 444,
                 "label": "444 days",
                 "generalRate": 0.0725,
                 "seniorRate": 0.075
             },
             {
-                "minDays": 1110,
-                "maxDays": 1110,
+                "minDays": 555,
+                "maxDays": 555,
                 "label": "555 days",
                 "generalRate": 0.0735,
                 "seniorRate": 0.076
@@ -2308,8 +2308,8 @@ const RBI_BANKS = [
                 "seniorRate": 0.0615
             },
             {
-                "minDays": 182,
-                "maxDays": 182,
+                "minDays": 91,
+                "maxDays": 91,
                 "label": "91 Days",
                 "generalRate": 0.04,
                 "seniorRate": 0.045
@@ -2336,8 +2336,8 @@ const RBI_BANKS = [
                 "seniorRate": 0.075
             },
             {
-                "minDays": 728,
-                "maxDays": 728,
+                "minDays": 364,
+                "maxDays": 364,
                 "label": "364 Days",
                 "generalRate": 0.0615,
                 "seniorRate": 0.0665
@@ -2412,8 +2412,8 @@ const RBI_BANKS = [
                 "seniorRate": 0.0575
             },
             {
-                "minDays": 800,
-                "maxDays": 800,
+                "minDays": 400,
+                "maxDays": 400,
                 "label": "400 days",
                 "generalRate": 0.0685,
                 "seniorRate": 0.0735
@@ -2574,22 +2574,22 @@ const RBI_BANKS = [
                 "seniorRate": 0.066
             },
             {
-                "minDays": 732,
-                "maxDays": 732,
+                "minDays": 366,
+                "maxDays": 366,
                 "label": "366 days",
                 "generalRate": 0.0635,
                 "seniorRate": 0.0685
             },
             {
-                "minDays": 800,
-                "maxDays": 800,
+                "minDays": 400,
+                "maxDays": 400,
                 "label": "400 days",
                 "generalRate": 0.071,
                 "seniorRate": 0.076
             },
             {
-                "minDays": 1000,
-                "maxDays": 1000,
+                "minDays": 500,
+                "maxDays": 500,
                 "label": "500 days",
                 "generalRate": 0.069,
                 "seniorRate": 0.074
@@ -2609,8 +2609,8 @@ const RBI_BANKS = [
                 "seniorRate": 0.063
             },
             {
-                "minDays": 1332,
-                "maxDays": 1332,
+                "minDays": 666,
+                "maxDays": 666,
                 "label": "666 days",
                 "generalRate": 0.0685,
                 "seniorRate": 0.0735
@@ -3326,15 +3326,15 @@ const RBI_BANKS = [
                 "seniorRate": 0.065
             },
             {
-                "minDays": 800,
-                "maxDays": 800,
+                "minDays": 400,
+                "maxDays": 400,
                 "label": "400 days",
                 "generalRate": 0.065,
                 "seniorRate": 0.07
             },
             {
-                "minDays": 888,
-                "maxDays": 888,
+                "minDays": 444,
+                "maxDays": 444,
                 "label": "444 days",
                 "generalRate": 0.068,
                 "seniorRate": 0.073
@@ -3361,8 +3361,8 @@ const RBI_BANKS = [
                 "seniorRate": 0.068
             },
             {
-                "minDays": 1110,
-                "maxDays": 1110,
+                "minDays": 555,
+                "maxDays": 555,
                 "label": "555 days",
                 "generalRate": 0.0695,
                 "seniorRate": 0.0745
@@ -3451,8 +3451,8 @@ const RBI_BANKS = [
                 "seniorRate": 0.072
             },
             {
-                "minDays": 1000,
-                "maxDays": 1000,
+                "minDays": 500,
+                "maxDays": 500,
                 "label": "500 Days",
                 "generalRate": 0.0685,
                 "seniorRate": 0.0735
@@ -3472,8 +3472,8 @@ const RBI_BANKS = [
                 "seniorRate": 0.07
             },
             {
-                "minDays": 1400,
-                "maxDays": 1400,
+                "minDays": 700,
+                "maxDays": 700,
                 "label": "700 Days",
                 "generalRate": 0.07,
                 "seniorRate": 0.075
@@ -3747,8 +3747,8 @@ const RBI_ALL_BANKS = [
                 "seniorRate": 0.0575
             },
             {
-                "minDays": 800,
-                "maxDays": 800,
+                "minDays": 400,
+                "maxDays": 400,
                 "label": "400 days",
                 "generalRate": 0.0685,
                 "seniorRate": 0.0735
@@ -4507,8 +4507,8 @@ const RBI_ALL_BANKS = [
                 "seniorRate": 0.073
             },
             {
-                "minDays": 800,
-                "maxDays": 800,
+                "minDays": 400,
+                "maxDays": 400,
                 "label": "400 Days",
                 "generalRate": 0.073,
                 "seniorRate": 0.078
@@ -4521,8 +4521,8 @@ const RBI_ALL_BANKS = [
                 "seniorRate": 0.073
             },
             {
-                "minDays": 1110,
-                "maxDays": 1110,
+                "minDays": 555,
+                "maxDays": 555,
                 "label": "555 Days",
                 "generalRate": 0.074,
                 "seniorRate": 0.079
@@ -4626,15 +4626,15 @@ const RBI_ALL_BANKS = [
                 "seniorRate": 0.0725
             },
             {
-                "minDays": 1002,
-                "maxDays": 1002,
+                "minDays": 501,
+                "maxDays": 501,
                 "label": "501 Days",
                 "generalRate": 0.08,
                 "seniorRate": 0.085
             },
             {
-                "minDays": 1402,
-                "maxDays": 1402,
+                "minDays": 701,
+                "maxDays": 701,
                 "label": "701 Days",
                 "generalRate": 0.0675,
                 "seniorRate": 0.0725
@@ -4929,8 +4929,8 @@ const RBI_ALL_BANKS = [
                 "seniorRate": 0.072
             },
             {
-                "minDays": 1000,
-                "maxDays": 1000,
+                "minDays": 500,
+                "maxDays": 500,
                 "label": "500 Days",
                 "generalRate": 0.0685,
                 "seniorRate": 0.0735
@@ -4950,8 +4950,8 @@ const RBI_ALL_BANKS = [
                 "seniorRate": 0.07
             },
             {
-                "minDays": 1400,
-                "maxDays": 1400,
+                "minDays": 700,
+                "maxDays": 700,
                 "label": "700 Days",
                 "generalRate": 0.07,
                 "seniorRate": 0.075
@@ -5056,22 +5056,22 @@ const RBI_ALL_BANKS = [
                 "seniorRate": 0.07
             },
             {
-                "minDays": 666,
-                "maxDays": 666,
+                "minDays": 333,
+                "maxDays": 333,
                 "label": "333 days",
                 "generalRate": 0.0705,
                 "seniorRate": 0.0755
             },
             {
-                "minDays": 888,
-                "maxDays": 888,
+                "minDays": 444,
+                "maxDays": 444,
                 "label": "444 days",
                 "generalRate": 0.0725,
                 "seniorRate": 0.075
             },
             {
-                "minDays": 1110,
-                "maxDays": 1110,
+                "minDays": 555,
+                "maxDays": 555,
                 "label": "555 days",
                 "generalRate": 0.0735,
                 "seniorRate": 0.076
@@ -5175,8 +5175,8 @@ const RBI_ALL_BANKS = [
                 "seniorRate": 0.072
             },
             {
-                "minDays": 1776,
-                "maxDays": 1776,
+                "minDays": 888,
+                "maxDays": 888,
                 "label": "888 days",
                 "generalRate": 0.069,
                 "seniorRate": 0.074
@@ -5681,22 +5681,22 @@ const RBI_ALL_BANKS = [
                 "seniorRate": 0.066
             },
             {
-                "minDays": 732,
-                "maxDays": 732,
+                "minDays": 366,
+                "maxDays": 366,
                 "label": "366 days",
                 "generalRate": 0.0635,
                 "seniorRate": 0.0685
             },
             {
-                "minDays": 800,
-                "maxDays": 800,
+                "minDays": 400,
+                "maxDays": 400,
                 "label": "400 days",
                 "generalRate": 0.071,
                 "seniorRate": 0.076
             },
             {
-                "minDays": 1000,
-                "maxDays": 1000,
+                "minDays": 500,
+                "maxDays": 500,
                 "label": "500 days",
                 "generalRate": 0.069,
                 "seniorRate": 0.074
@@ -5716,8 +5716,8 @@ const RBI_ALL_BANKS = [
                 "seniorRate": 0.063
             },
             {
-                "minDays": 1332,
-                "maxDays": 1332,
+                "minDays": 666,
+                "maxDays": 666,
                 "label": "666 days",
                 "generalRate": 0.0685,
                 "seniorRate": 0.0735
@@ -6192,15 +6192,15 @@ const RBI_ALL_BANKS = [
                 "seniorRate": 0.075
             },
             {
-                "minDays": 1134,
-                "maxDays": 1134,
+                "minDays": 567,
+                "maxDays": 567,
                 "label": "567 days",
                 "generalRate": 0.073,
                 "seniorRate": 0.078
             },
             {
-                "minDays": 1356,
-                "maxDays": 1356,
+                "minDays": 678,
+                "maxDays": 678,
                 "label": "678 days",
                 "generalRate": 0.075,
                 "seniorRate": 0.08
@@ -7215,8 +7215,8 @@ const RBI_ALL_BANKS = [
                 "seniorRate": 0.0615
             },
             {
-                "minDays": 182,
-                "maxDays": 182,
+                "minDays": 91,
+                "maxDays": 91,
                 "label": "91 Days",
                 "generalRate": 0.04,
                 "seniorRate": 0.045
@@ -7243,8 +7243,8 @@ const RBI_ALL_BANKS = [
                 "seniorRate": 0.075
             },
             {
-                "minDays": 728,
-                "maxDays": 728,
+                "minDays": 364,
+                "maxDays": 364,
                 "label": "364 Days",
                 "generalRate": 0.0615,
                 "seniorRate": 0.0665
@@ -7418,15 +7418,15 @@ const RBI_ALL_BANKS = [
                 "seniorRate": 0.065
             },
             {
-                "minDays": 800,
-                "maxDays": 800,
+                "minDays": 400,
+                "maxDays": 400,
                 "label": "400 days",
                 "generalRate": 0.065,
                 "seniorRate": 0.07
             },
             {
-                "minDays": 888,
-                "maxDays": 888,
+                "minDays": 444,
+                "maxDays": 444,
                 "label": "444 days",
                 "generalRate": 0.068,
                 "seniorRate": 0.073
@@ -7453,8 +7453,8 @@ const RBI_ALL_BANKS = [
                 "seniorRate": 0.068
             },
             {
-                "minDays": 1110,
-                "maxDays": 1110,
+                "minDays": 555,
+                "maxDays": 555,
                 "label": "555 days",
                 "generalRate": 0.0695,
                 "seniorRate": 0.0745
@@ -8399,8 +8399,8 @@ const RBI_ALL_BANKS = [
                 "seniorRate": 0.0715
             },
             {
-                "minDays": 888,
-                "maxDays": 888,
+                "minDays": 444,
+                "maxDays": 444,
                 "label": "444 Days",
                 "generalRate": 0.067,
                 "seniorRate": 0.072
@@ -8413,15 +8413,15 @@ const RBI_ALL_BANKS = [
                 "seniorRate": 0.07
             },
             {
-                "minDays": 1110,
-                "maxDays": 1110,
+                "minDays": 555,
+                "maxDays": 555,
                 "label": "555 Days",
                 "generalRate": 0.0675,
                 "seniorRate": 0.0725
             },
             {
-                "minDays": 1400,
-                "maxDays": 1400,
+                "minDays": 700,
+                "maxDays": 700,
                 "label": "700 Days",
                 "generalRate": 0.068,
                 "seniorRate": 0.073
@@ -8441,15 +8441,15 @@ const RBI_ALL_BANKS = [
                 "seniorRate": 0.0645
             },
             {
-                "minDays": 2200,
-                "maxDays": 2200,
+                "minDays": 1100,
+                "maxDays": 1100,
                 "label": "1100 Days",
                 "generalRate": 0.07,
                 "seniorRate": 0.075
             },
             {
-                "minDays": 2222,
-                "maxDays": 2222,
+                "minDays": 1111,
+                "maxDays": 1111,
                 "label": "1111 Days",
                 "generalRate": 0.065,
                 "seniorRate": 0.07
@@ -8550,8 +8550,8 @@ const RBI_ALL_BANKS = [
                 "seniorRate": 0.0655
             },
             {
-                "minDays": 1110,
-                "maxDays": 1110,
+                "minDays": 555,
+                "maxDays": 555,
                 "label": "555 days",
                 "generalRate": 0.07,
                 "seniorRate": 0.074

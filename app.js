@@ -3035,7 +3035,7 @@ function getRankedTargetBanks(fdType = state.fdType, horizonDays = null, applySt
   const minCarFloor = engineCfg ? engineCfg.minCarPercent : (modeKey === "safe" ? 14.0 : (modeKey === "balanced" ? 12.5 : 11.5));
   const maxGnpaFloor = engineCfg ? engineCfg.maxGnpaPercent : (modeKey === "safe" ? 5.0 : (modeKey === "balanced" ? 5.5 : 7.0));
 
-  const ranked = resolvedRows.map(({ b, rate, slabLabel, isSlabFallback }) => {
+  const ranked = resolvedRows.map(({ b, rate, slabLabel, matchedDays, isSlabFallback }) => {
     const { rating, car, gnpa, hasRating, hasCar, hasGnpa, ratingScore, strengthScore } = computeBankStrengthMetrics(b);
     const adjustedStrength = Math.min(100, strengthScore + (isDsibBank(b.name) ? dsibBonus : 0));
     // Fixed realistic rate anchor band (4.5%–9.5%)
@@ -3056,6 +3056,7 @@ function getRankedTargetBanks(fdType = state.fdType, horizonDays = null, applySt
       gnpa_percent: gnpa,
       rate,
       tenure: slabLabel || cleanUiDashText(b.tenure),
+      matchedDays: typeof matchedDays === "number" && Number.isFinite(matchedDays) && matchedDays >= 7 ? matchedDays : null,
       isSlabFallback,
       isDsib: isDsibBank(b.name),
       rawStrengthScore: strengthScore,
@@ -3088,7 +3089,7 @@ function getSelectedBankSet() {
   );
 }
 
-function getActiveTargetBanks(fdType = state.fdType, horizonDays = null, riskModeOverride = state.riskMode, tenureStrategy = null) {
+function getActiveTargetBanks(fdType = state.fdType, horizonDays = null, riskModeOverride = state.riskMode, tenureStrategy = null, includeAllScopedForDicgc = false) {
   const rankedUnfiltered = getRankedTargetBanks(fdType, horizonDays, false, riskModeOverride, tenureStrategy);
   let scoped = rankedUnfiltered;
   if (state.bankSelectionMode === "selected") {
@@ -3097,6 +3098,7 @@ function getActiveTargetBanks(fdType = state.fdType, horizonDays = null, riskMod
       ? rankedUnfiltered.filter(b => !checkedSet.has(b.bank))
       : rankedUnfiltered.filter(b => checkedSet.has(b.bank));
   }
+  if (includeAllScopedForDicgc) return scoped;
   const strictlySafe = scoped.filter(b => b.meetsStrategyFloors !== false);
   return strictlySafe.length > 0 ? strictlySafe : scoped;
 }
@@ -4909,7 +4911,7 @@ function initEventListeners() {
       if (radioOptionFresh) radioOptionFresh.checked = true;
       if (up) up.style.display = "none";
       if (man) man.style.display = "block";
-      if (noteEl) noteEl.textContent = "✨ Fresh Fixed Deposit — enter only your new investment amount, holder name(s), and payout frequency.";
+      if (noteEl) noteEl.textContent = "✨ Fresh Fixed Deposit — enter your new investment amount, holder name(s), payout frequency, and optional Max Tenure.";
       if (freshDlBtn) freshDlBtn.style.display = "inline-flex";
       if (freshUpBtn) freshUpBtn.style.display = "inline-flex";
       renderManualTable();
@@ -6703,7 +6705,7 @@ function ingestParsedPortfolio(fileName, sizeStr, parsed, excelAnnotationResult 
       const freshUpBtn = document.getElementById("btnFreshUploadTemplate");
       if (up) up.style.display = "none";
       if (man) man.style.display = "block";
-      if (noteEl) noteEl.textContent = "✨ Fresh Fixed Deposit — enter only your new investment amount, holder name(s), and payout frequency.";
+      if (noteEl) noteEl.textContent = "✨ Fresh Fixed Deposit — enter your new investment amount, holder name(s), payout frequency, and optional Max Tenure.";
       if (freshDlBtn) freshDlBtn.style.display = "inline-flex";
       if (freshUpBtn) freshUpBtn.style.display = "inline-flex";
     }
@@ -7416,7 +7418,7 @@ function validateManualFieldValue(idx, fieldKey, rawVal, item = state.portfolio[
   } else if (fieldKey === "amount") {
     const cleanNum = parseFloat(valStr.replace(/[₹,\s]/g, "")) || 0;
     if (!valStr || cleanNum <= 0) {
-      return `${loc}: Enter a valid FD Amount (₹ greater than 0) before moving on.`;
+      return `${loc}: Enter a valid ${state.inputMode === "fresh" ? "Fresh Investment Amount" : "FD Amount"} (₹ greater than 0) before moving on.`;
     }
   } else if (fieldKey === "interestRate") {
     const rateNum = parseFloat(valStr);
@@ -8747,6 +8749,20 @@ function getDynamicDicgcSplit(
   const payoutFreq = normalizePayoutFrequency(payoutOptions && payoutOptions.payoutFrequency) || "End of the tenure";
   const horizonDays = Math.max(1, (payoutOptions && payoutOptions.horizonDays) || 365);
   const evalDays = Math.max(1, (payoutOptions && payoutOptions.evalDays) || horizonDays);
+  const usePerBankHorizon = Boolean(payoutOptions && payoutOptions.usePerBankHorizon);
+  const hasMaxCapOpt = Boolean(payoutOptions && payoutOptions.hasMaxCap);
+  const getEffectiveBankDays = (bankObj) => {
+    if (!usePerBankHorizon) return horizonDays;
+    const md = bankObj && Number(bankObj.matchedDays);
+    if (Number.isFinite(md) && md >= 7) {
+      const capped = hasMaxCapOpt ? Math.min(md, horizonDays) : md;
+      return state.fdType === "NRI FD" ? Math.max(365, capped) : capped;
+    }
+    return horizonDays;
+  };
+  const dicgcFallbackPool = (payoutOptions && Array.isArray(payoutOptions.dicgcFallbackPool))
+    ? payoutOptions.dicgcFallbackPool
+    : [];
   const rawModeArg = (payoutOptions && payoutOptions.riskMode) ? payoutOptions.riskMode : state.riskMode;
   const effectiveRiskMode = (rawModeArg === "high_risk")
     ? "high_risk"
@@ -8772,7 +8788,7 @@ function getDynamicDicgcSplit(
   const sfbShareLimit = (effectiveRiskMode === "high_risk")
     ? 0.85
     : (effectiveRiskMode === "balanced" ? 0.60 : 0.40);
-  const nonSfbExistsInPool = rankedBanks.some(b => getBankTierRule(b).tier !== "sfb");
+  const nonSfbExistsInPool = rankedBanks.some(b => getBankTierRule(b, effectiveRiskMode).tier !== "sfb");
   const SPLIT_ROUND_UNIT = 5000;
   const sfbBudgetForFd = (nonSfbExistsInPool && amount >= 10000)
     ? Math.floor((amount * sfbShareLimit) / SPLIT_ROUND_UNIT) * SPLIT_ROUND_UNIT
@@ -8782,11 +8798,12 @@ function getDynamicDicgcSplit(
   const getSafeInterestFactor = (bankObj) => {
     const rate = bankObj ? Number(bankObj.rate) || 0 : 0;
     if (rate <= 0) return 1;
-    const { effectiveAnnualRate, compoundFactor } = getEffectiveFrequencyMultiplierAndRate(rate, payoutFreq, horizonDays);
+    const bankDays = getEffectiveBankDays(bankObj);
+    const { effectiveAnnualRate, compoundFactor } = getEffectiveFrequencyMultiplierAndRate(rate, payoutFreq, bankDays);
     const totalFactor = compoundFactor > 1
       ? compoundFactor
-      : 1 + Math.max(0, effectiveAnnualRate) * (horizonDays / 365);
-    const exposureFraction = getAccruedInterestExposureFraction(payoutFreq, horizonDays);
+      : 1 + Math.max(0, effectiveAnnualRate) * (bankDays / 365);
+    const exposureFraction = getAccruedInterestExposureFraction(payoutFreq, bankDays);
     const f = 1 + Math.max(0, totalFactor - 1) * exposureFraction;
     return Number.isFinite(f) && f > 1 ? f : 1;
   };
@@ -8855,11 +8872,12 @@ function getDynamicDicgcSplit(
 
   let uninsuredAmount = 0;
   const allocations = [];
-  const computeAllocEvalInterest = (amtVal, rateVal) => {
-    const { effectiveAnnualRate, compoundFactor } = getEffectiveFrequencyMultiplierAndRate(rateVal, payoutFreq, evalDays);
+  const computeAllocEvalInterest = (amtVal, rateVal, daysOverride = null) => {
+    const useDays = typeof daysOverride === "number" && Number.isFinite(daysOverride) && daysOverride > 0 ? daysOverride : evalDays;
+    const { effectiveAnnualRate, compoundFactor } = getEffectiveFrequencyMultiplierAndRate(rateVal, payoutFreq, useDays);
     return compoundFactor > 1
       ? amtVal * (compoundFactor - 1)
-      : amtVal * effectiveAnnualRate * (evalDays / 365);
+      : amtVal * effectiveAnnualRate * (useDays / 365);
   };
 
   const applyAllocationAndExposure = (bankObj, slotIdx, val) => {
@@ -8870,7 +8888,9 @@ function getDynamicDicgcSplit(
     const bankLabel = formatSlotBankLabel(baseBank, slotIdx);
     const genericKey = genericSlots[slotIdx];
     const orderedNamesText = formatOrderedHoldersText(slotIdx);
-    const { effectiveAnnualRate } = getEffectiveFrequencyMultiplierAndRate(rate, payoutFreq, horizonDays);
+    const bankDays = getEffectiveBankDays(bankObj);
+    const allocEvalDays = usePerBankHorizon ? bankDays : evalDays;
+    const { effectiveAnnualRate } = getEffectiveFrequencyMultiplierAndRate(rate, payoutFreq, bankDays);
 
     const factor = getSafeInterestFactor(bankObj);
     const exposedAddition = Math.round(val * factor);
@@ -8902,8 +8922,8 @@ function getDynamicDicgcSplit(
         effectiveRate: effectiveAnnualRate,
         payoutFrequency: payoutFreq,
         tenure,
-        evalDays,
-        bookingHorizonDays: horizonDays,
+        evalDays: allocEvalDays,
+        bookingHorizonDays: bankDays,
         amount: val,
         accruedInterestAtRisk: accruedAddition,
         insuredAmount: addedInsured,
@@ -8919,7 +8939,7 @@ function getDynamicDicgcSplit(
       };
       allocations.push(entry);
     }
-    entry.expectedInterest = Math.round(computeAllocEvalInterest(entry.amount, entry.rate));
+    entry.expectedInterest = Math.round(computeAllocEvalInterest(entry.amount, entry.rate, entry.evalDays));
     entry.maturityValue = entry.amount + entry.expectedInterest;
     entry.insuranceUtilizationPct = Math.min(100, (Math.min(DICGC_CAP, entry.slotUsedAfter) / DICGC_CAP) * 100);
     return val;
@@ -8978,26 +8998,86 @@ function getDynamicDicgcSplit(
     return took;
   };
 
-  // Helper: distribute overflow in clean ₹5,000 multiples (reconciling exact remainder on last bank)
+  // Helper: distribute overflow in clean ₹5,000 multiples while respecting true ₹3 Cr retail principal ceiling per bank
+  const RETAIL_CAP_PRINCIPAL = 30000000;
+  const getBankPrincipalAllocated = (bankName) => allocations
+    .filter(a => a.baseBank === bankName)
+    .reduce((sum, a) => sum + (Number(a.amount) || 0), 0);
+
   const distributeOverflowCleanly = (targets, remAmount) => {
     if (!targets.length || remAmount <= 0) return;
-    const useRound5k = remAmount >= SPLIT_ROUND_UNIT && Math.floor(remAmount / SPLIT_ROUND_UNIT) >= 1;
-    if (!useRound5k) {
-      const take = Math.round(remAmount);
-      if (take > 0) allocateIntoBank(targets[0], take, true, true);
-      return;
+    let left = Math.round(remAmount);
+
+    // Phase 1: Fill minimum number of target banks strictly within (₹3 Cr - alreadyAllocated) retail principal headroom
+    const withRoom = targets.map(ob => ({
+      bankObj: ob,
+      room: Math.max(0, Math.floor((RETAIL_CAP_PRINCIPAL - getBankPrincipalAllocated(ob.bank)) / SPLIT_ROUND_UNIT) * SPLIT_ROUND_UNIT)
+    })).filter(x => x.room > 0);
+
+    if (withRoom.length > 0) {
+      let chosenCount = 0;
+      let capSum = 0;
+      const minPreferred = withRoom.length >= 2 && left > 5000000 ? 2 : 1;
+      for (let i = 0; i < withRoom.length; i++) {
+        chosenCount++;
+        capSum += withRoom[i].room;
+        if (chosenCount >= minPreferred && capSum >= left) break;
+      }
+      const selected = withRoom.slice(0, chosenCount);
+      const assigned = new Map();
+      selected.forEach(s => assigned.set(s.bankObj.bank, 0));
+
+      // Water-fill evenly in ₹5,000 units respecting each bank's remaining ₹3 Cr retail headroom
+      let poolUnits = Math.floor(left / SPLIT_ROUND_UNIT);
+      while (poolUnits > 0) {
+        const open = selected.filter(s => (s.room - assigned.get(s.bankObj.bank)) >= SPLIT_ROUND_UNIT);
+        if (open.length === 0) break;
+        const share = Math.max(1, Math.floor(poolUnits / open.length));
+        let moved = 0;
+        for (const s of open) {
+          if (poolUnits <= 0) break;
+          const availUnits = Math.floor((s.room - assigned.get(s.bankObj.bank)) / SPLIT_ROUND_UNIT);
+          const addUnits = Math.min(poolUnits, share, availUnits);
+          if (addUnits > 0) {
+            assigned.set(s.bankObj.bank, assigned.get(s.bankObj.bank) + addUnits * SPLIT_ROUND_UNIT);
+            poolUnits -= addUnits;
+            moved += addUnits;
+          }
+        }
+        if (moved === 0) break;
+      }
+
+      selected.forEach(s => {
+        const amtTake = assigned.get(s.bankObj.bank) || 0;
+        if (amtTake > 0) {
+          allocateIntoBank(s.bankObj, amtTake, true, true);
+          left -= amtTake;
+        }
+      });
+
+      // Place any sub-₹5,000 tail into the first bank with remaining retail headroom
+      if (left > 0 && left < SPLIT_ROUND_UNIT) {
+        const tailTarget = selected.find(s => (RETAIL_CAP_PRINCIPAL - getBankPrincipalAllocated(s.bankObj.bank)) >= left);
+        if (tailTarget) {
+          allocateIntoBank(tailTarget.bankObj, left, true, true);
+          left = 0;
+        }
+      }
     }
-    const remRounded = Math.round(remAmount);
-    const totalUnits = Math.floor(remRounded / SPLIT_ROUND_UNIT);
-    const baseUnits = Math.floor(totalUnits / targets.length);
-    let extraUnits = totalUnits - baseUnits * targets.length;
-    const subUnitTail = remRounded - totalUnits * SPLIT_ROUND_UNIT;
-    targets.forEach((ob, idx) => {
-      let take = (baseUnits + (extraUnits > 0 ? 1 : 0)) * SPLIT_ROUND_UNIT;
-      if (extraUnits > 0) extraUnits--;
-      if (idx === targets.length - 1 && subUnitTail > 0) take += subUnitTail;
-      if (take > 0) allocateIntoBank(ob, take, true, true);
-    });
+
+    // Phase 2: Only if ALL targets across the entire pool hit ₹3 Cr retail ceiling, spread excess evenly
+    if (left > 0) {
+      const totalUnits = Math.floor(left / SPLIT_ROUND_UNIT);
+      const baseUnits = Math.floor(totalUnits / targets.length);
+      let extraUnits = totalUnits - baseUnits * targets.length;
+      const subUnitTail = left - totalUnits * SPLIT_ROUND_UNIT;
+      targets.forEach((ob, idx) => {
+        let take = (baseUnits + (extraUnits > 0 ? 1 : 0)) * SPLIT_ROUND_UNIT;
+        if (extraUnits > 0) extraUnits--;
+        if (idx === targets.length - 1 && subUnitTail > 0) take += subUnitTail;
+        if (take > 0) allocateIntoBank(ob, take, true, true);
+      });
+    }
   };
 
   let remaining = amount;
@@ -9010,7 +9090,7 @@ function getDynamicDicgcSplit(
   if (bankSplitLimit === "auto") {
     const insuredWindow = DICGC_CAP * slotCount;
     if (remaining <= insuredWindow) {
-      const wholeSfbSafe = primaryRanked.find(b => getBankRemainingRoom(b) >= remaining && (effectiveRiskMode === "high_risk" || getBankTierRule(b).tier !== "sfb" || !nonSfbExistsInPool || sfbBudgetForFd >= remaining));
+      const wholeSfbSafe = primaryRanked.find(b => getBankRemainingRoom(b) >= remaining && (effectiveRiskMode === "high_risk" || getBankTierRule(b, effectiveRiskMode).tier !== "sfb" || !nonSfbExistsInPool || sfbBudgetForFd >= remaining));
       const wholeAny = wholeSfbSafe || primaryRanked.find(b => getBankRemainingRoom(b) >= remaining);
       if (wholeAny) {
         const took = allocateIntoBank(wholeAny, remaining, false, wholeAny !== wholeSfbSafe || effectiveRiskMode === "high_risk");
@@ -9018,17 +9098,14 @@ function getDynamicDicgcSplit(
       }
     }
 
-    // Balanced & High-Risk: fill strictly ≤ ₹5L DICGC insured headroom across eligible banks FIRST
-    // before adding any riskAllowance above ₹5L — preventing Balanced from showing uninsured exposure
-    // while dozens of banks still have unused ₹5L DICGC capacity (or looking riskier than High-Risk).
-    // Balanced keeps its 60% SFB sector cap in Pass 1; High-Risk fills top-paying banks first (no SFB cap while DICGC headroom exists).
-    // For large amounts that exhaust eligible banks' DICGC headroom, fall through to Pass A/B/C & overflow logic.
-    if ((effectiveRiskMode === "high_risk" || effectiveRiskMode === "balanced") && remaining > 0) {
-      const enforceSfbCapInDicgcPass = effectiveRiskMode === "balanced" && nonSfbExistsInPool;
-      for (let i = 0; i < primaryRanked.length && remaining > 0; i++) {
-        const b = primaryRanked[i];
+    // Pass 1 (all strategies): fill strictly ≤ ₹5L DICGC insured headroom across eligible strong banks FIRST
+    // before adding any riskAllowance above ₹5L or touching weaker banks.
+    // Safe enforces 40% SFB cap and Balanced enforces 60% SFB cap in Pass 1; High-Risk fills top-paying banks first (no SFB cap while DICGC headroom exists).
+    const fillDicgcOnlyPass = (pool, sfbCapActive) => {
+      for (let i = 0; i < pool.length && remaining > 0; i++) {
+        const b = pool[i];
         const isSfbBank = getBankTierRule(b, effectiveRiskMode).tier === "sfb";
-        let sfbRoomLeft = enforceSfbCapInDicgcPass && isSfbBank ? Math.max(0, sfbBudgetForFd - sfbUsedThisFd) : Infinity;
+        let sfbRoomLeft = sfbCapActive && isSfbBank ? Math.max(0, sfbBudgetForFd - sfbUsedThisFd) : Infinity;
         if (sfbRoomLeft <= 0) continue;
         let tookBank = 0;
         for (let sIdx = 0; sIdx < slotCount && remaining > 0 && sfbRoomLeft > 0; sIdx++) {
@@ -9054,6 +9131,24 @@ function getDynamicDicgcSplit(
           usedReusedBankFlag.reused = true;
         }
       }
+    };
+
+    if (remaining > 0) {
+      const enforceSfbInPass1 = effectiveRiskMode !== "high_risk" && nonSfbExistsInPool;
+      // Pass 1a: strong banks ≤ ₹5L DICGC (respecting Safe 40% / Balanced 60% SFB cap)
+      fillDicgcOnlyPass(primaryRanked, enforceSfbInPass1);
+      // Pass 1b: if non-SFB strong banks filled up, relax SFB cap on strong banks (still strictly ≤ ₹5L DICGC)
+      if (remaining > 0 && enforceSfbInPass1) {
+        fillDicgcOnlyPass(primaryRanked, false);
+      }
+    }
+
+    // Pass D (before any riskAllowance above ₹5L): tap remaining RBI-scheduled banks within the user's
+    // Included/Excluded scope strictly up to ₹5L DICGC-insured P+I (zero uninsured exposure).
+    if (remaining > 0 && dicgcFallbackPool.length > 0) {
+      const alreadyInPrimary = new Set(rankedBanks.map(b => getCanonicalBankKey(b.bank)));
+      const extraDicgcBanks = dicgcFallbackPool.filter(b => !alreadyInPrimary.has(getCanonicalBankKey(b.bank)));
+      fillDicgcOnlyPass(extraDicgcBanks, false);
     }
 
     // Pass A: Highest-rate eligible banks respecting SFB sector cap (fill each bank's capacity before opening another)
@@ -9082,21 +9177,21 @@ function getDynamicDicgcSplit(
     }
 
     if (remaining > 0) {
-      // Minimize overflow bank count: concentrate uninsured remainder into the minimum top strongest PSU/Non-SFB banks (<= ₹3 Cr retail cap per bank).
-      const RETAIL_CAP = 30000000;
+      // Minimize overflow bank count: concentrate uninsured remainder into strongest PSU/Non-SFB banks,
+      // strictly respecting true (₹3 Cr - alreadyAllocated) retail principal ceiling per bank.
       const buildOverflowTargets = (pool) => {
-        const strongPublic = pool.filter(b => getBankTierRule(b).tier === "public" && !getBankStrengthInfo(b).isPoorBank);
-        const strongNonSfb = pool.filter(b => getBankTierRule(b).tier !== "sfb" && !getBankStrengthInfo(b).isPoorBank);
+        const strongPublic = pool.filter(b => getBankTierRule(b, effectiveRiskMode).tier === "public" && !getBankStrengthInfo(b).isPoorBank);
+        const strongNonSfb = pool.filter(b => getBankTierRule(b, effectiveRiskMode).tier !== "sfb" && !getBankStrengthInfo(b).isPoorBank);
         const strongAll = pool.filter(b => !getBankStrengthInfo(b).isPoorBank);
         const chosen = strongPublic.length >= 2
           ? strongPublic
           : (strongNonSfb.length >= 2 ? strongNonSfb : (strongAll.length >= 1 ? strongAll : pool));
-        const sorted = chosen.slice().sort((a, b) => b.strengthScore - a.strengthScore || b.rate - a.rate);
-        const minTargetCount = Math.max(1, Math.min(sorted.length, Math.max(sorted.length >= 2 && remaining > 5000000 ? 2 : 1, Math.ceil(remaining / RETAIL_CAP))));
-        return sorted.slice(0, minTargetCount);
+        return chosen.slice().sort((a, b) => b.strengthScore - a.strengthScore || b.rate - a.rate);
       };
-      const ovTargets = buildOverflowTargets(primaryRanked.length >= 1 ? primaryRanked : rankedBanks);
-      distributeOverflowCleanly(ovTargets, remaining);
+      const ovPool = primaryRanked.length >= 1 ? primaryRanked : rankedBanks;
+      const ovTargets = buildOverflowTargets(ovPool);
+      const fallbackTargets = ovPool.filter(b => !ovTargets.includes(b)).sort((a, b) => b.strengthScore - a.strengthScore || b.rate - a.rate);
+      distributeOverflowCleanly([...ovTargets, ...fallbackTargets], remaining);
       remaining = 0;
     }
   } else {
@@ -9105,7 +9200,7 @@ function getDynamicDicgcSplit(
     const chosenBanks = openFresh.slice(0, requestedN);
     if (chosenBanks.length < requestedN) {
       const openReused = fallbackReusedBanksPool.filter(b => getBankRemainingRoom(b) > 0 && !chosenBanks.includes(b));
-      const psuFill = rankedBanks.filter(b => getBankTierRule(b).tier === "public" && !chosenBanks.includes(b) && !openReused.includes(b));
+      const psuFill = rankedBanks.filter(b => getBankTierRule(b, effectiveRiskMode).tier === "public" && !chosenBanks.includes(b) && !openReused.includes(b));
       const restFill = rankedBanks.filter(b => !chosenBanks.includes(b) && !openReused.includes(b) && !psuFill.includes(b));
       chosenBanks.push(...openReused, ...psuFill, ...restFill);
       chosenBanks.length = Math.min(requestedN, chosenBanks.length);
@@ -9143,9 +9238,11 @@ function getDynamicDicgcSplit(
         }
       }
       if (overflowTotal > 0) {
-        const strongNonSfb = rankedBanks.filter(b => getBankTierRule(b).tier !== "sfb" && !getBankStrengthInfo(b).isPoorBank);
+        const strongNonSfb = rankedBanks.filter(b => getBankTierRule(b, effectiveRiskMode).tier !== "sfb" && !getBankStrengthInfo(b).isPoorBank)
+          .sort((a, b) => b.strengthScore - a.strengthScore || b.rate - a.rate);
         const ovTargets = strongNonSfb.length >= 2 ? strongNonSfb : rankedBanks;
-        distributeOverflowCleanly(ovTargets, overflowTotal);
+        const extraTargets = rankedBanks.filter(b => !ovTargets.includes(b));
+        distributeOverflowCleanly([...ovTargets, ...extraTargets], overflowTotal);
         overflowTotal = 0;
       }
     }
@@ -9729,6 +9826,13 @@ function computePortfolioOptimizationPlan(riskModeOverride = state.riskMode) {
       effectiveMode,
       hasMaxCap ? "within_max" : "best_overall"
     );
+    const maturedAllScopedDicgc = getActiveTargetBanks(
+      state.fdType,
+      hasMaxCap ? targetDays : null,
+      effectiveMode,
+      hasMaxCap ? "within_max" : "best_overall",
+      true
+    );
     const splitPlan = getDynamicDicgcSplit(
       item.amount,
       maturedTargetBanks.length > 0 ? maturedTargetBanks : rankedBanks,
@@ -9737,17 +9841,32 @@ function computePortfolioOptimizationPlan(riskModeOverride = state.riskMode) {
       state.bankSplitLimit,
       dicgcUsed,
       true,
-      { payoutFrequency: itemPayoutFreq, horizonDays: targetDays, evalDays: targetDays, riskMode: effectiveMode, excludeBankNamesSet: usedBanksAcrossFds }
+      {
+        payoutFrequency: itemPayoutFreq,
+        horizonDays: targetDays,
+        evalDays: targetDays,
+        riskMode: effectiveMode,
+        excludeBankNamesSet: usedBanksAcrossFds,
+        usePerBankHorizon: true,
+        hasMaxCap,
+        dicgcFallbackPool: maturedAllScopedDicgc
+      }
     );
     (splitPlan.allocations || []).forEach(a => {
       if (usedBanksAcrossFds && a && a.baseBank) usedBanksAcrossFds.add(getCanonicalBankKey(a.baseBank));
     });
     const targetRate = splitPlan.rate;
     const effectiveTargetRate = splitPlan.effectiveRate || targetRate;
-    const totalEarn = item.amount * effectiveTargetRate * (targetDays / 365);
+    const allocList = splitPlan.allocations || [];
+    const totalEarn = allocList.length > 0
+      ? allocList.reduce((sum, a) => sum + (Number(a.expectedInterest) || 0), 0)
+      : item.amount * effectiveTargetRate * (targetDays / 365);
+    const weightedDays = item.amount > 0 && allocList.length > 0
+      ? Math.round(allocList.reduce((sum, a) => sum + (Number(a.bookingHorizonDays || targetDays) * (Number(a.amount) || 0)), 0) / item.amount)
+      : targetDays;
     const idleGain = isFreshDeposit
       ? 0
-      : item.amount * (effectiveTargetRate - 0.03) * (targetDays / 365);
+      : item.amount * (effectiveTargetRate - 0.03) * (weightedDays / 365);
 
     totalReallocatedPrincipal += item.amount;
     if (!isFreshDeposit) {
@@ -9781,7 +9900,9 @@ function computePortfolioOptimizationPlan(riskModeOverride = state.riskMode) {
       uninsuredAmount: splitPlan.uninsuredAmount,
       reusedBankFromEarlierFd: Boolean(splitPlan.reusedBankFromEarlierFd),
       tenure: splitPlan.tenure,
-      tenureDays: targetDays,
+      tenureDays: weightedDays,
+      hasVariableSlabTenure: !hasMaxCap,
+      nreMinTenureApplied: state.fdType === "NRI FD" && itemMaxTenureDays !== null && itemMaxTenureDays < 365,
       newRate: `${(targetRate * 100).toFixed(2)}%`,
       isBlendedRate: getUniqueRatesFlag(splitPlan.allocations),
       effectiveRateLabel: `${(effectiveTargetRate * 100).toFixed(2)}%`,
@@ -11210,6 +11331,13 @@ function renderThreeStrategyComparisonSection(res) {
   ].filter(d => d > 0);
   const minStratDays = state.fdType === "NRI FD" ? 365 : 90;
   const avgTenureDays = tenures.length > 0 ? Math.max(minStratDays, Math.round(tenures.reduce((a, b) => a + b, 0) / tenures.length)) : 365;
+  const allVariableSlabTenure = (res.sec2BreakMove || []).length === 0 &&
+    !isRetainedSimulation &&
+    (res.sec1Matured || []).length > 0 &&
+    (res.sec1Matured || []).every(x => Boolean(x && x.hasVariableSlabTenure));
+  const tenureHeaderLabel = allVariableSlabTenure
+    ? "Best slab per bank (varies)"
+    : formatCompactYmdFromDays(avgTenureDays);
   const firstSrc = (res.sec2BreakMove && res.sec2BreakMove[0]) || (res.sec1Matured && res.sec1Matured[0]) || (isRetainedSimulation ? retainedDeposits[0] : {}) || {};
   const payoutFreq = normalizePayoutFrequency(firstSrc.payoutFrequency) || "End of the tenure";
   const actualNames = getPortfolioActualHoldersSummary(true);
@@ -11315,7 +11443,7 @@ function renderThreeStrategyComparisonSection(res) {
       <div class="strat-report-heading">📊 Dynamic Three-Strategy FD Allocation Comparison</div>
       ${retainedBannerHtml}
       <div class="strat-report-sub">
-        Investment: <strong>${formatInr(totalInv)}</strong> • Tenure: <strong>${formatCompactYmdFromDays(avgTenureDays)}</strong> • Category: <strong>${escapeHtml(state.fdType)}</strong> • Payout: <strong>${escapeHtml(payoutFreq)}</strong> • Bank Pool: <strong>${rawPool.length} banks</strong> (respects your Included/Excluded selection).
+        Investment: <strong>${formatInr(totalInv)}</strong> • Tenure: <strong>${escapeHtml(tenureHeaderLabel)}</strong> • Category: <strong>${escapeHtml(state.fdType)}</strong> • Payout: <strong>${escapeHtml(payoutFreq)}</strong> • Bank Pool: <strong>${rawPool.length} banks</strong> (respects your Included/Excluded selection).
       </div>
       ${compTableHtml}
       ${noticeHtml}
@@ -11352,7 +11480,7 @@ function renderThreeStrategyComparisonSection(res) {
       <details class="strat-transparency">
         <summary>🔎 Calculation Transparency, Weights, Eligibility &amp; Assumptions</summary>
         <div style="margin-top:6px;">
-          <div><strong>Weights (${escapeHtml(activeStrat.config.shortLabel)}):</strong> Strength ${Math.round(w.financialStrength * 100)}% • Ratings ${Math.round(w.creditRating * 100)}% • DICGC ${Math.round(w.dicgcProtection * 100)}% • FD Rate ${Math.round(w.fdRate * 100)}% • Penalty ${Math.round(w.penalty * 100)}% (score exponent ${activeStrat.config.scoreExponent}).</div>
+          <div><strong>Weights (${escapeHtml(activeStrat.config.shortLabel)}):</strong> Strength ${Math.round(w.financialStrength * 100)}% • Ratings ${Math.round(w.creditRating * 100)}% • DICGC ${Math.round(w.dicgcProtection * 100)}% • FD Rate ${Math.round(w.fdRate * 100)}% • Penalty ${Math.round(w.penalty * 100)}% • Bank caps: ₹5L DICGC-first (incl. P+accrued interest per bank slab), then ${activeStrat.strategyKey === "high_risk" ? "risk allowance ₹5L SFB / ₹8L Pvt / ₹20L PSU" : (activeStrat.strategyKey === "balanced" ? "risk allowance ₹2.5L SFB / ₹4L Pvt / ₹12.5L PSU" : "strictly ₹5L DICGC per bank")}, overflow capped ≤ ₹3 Cr retail principal/bank.</div>
           <div style="margin-top:6px;"><strong>Eligibility / Excluded Banks (${activeStrat.excludedBanks.length}):</strong>${excludedHtml}</div>
           <div style="margin-top:6px;"><strong>Assumptions &amp; Limitations:</strong>${activeStrat.assumptions.map(a => `<div>• ${escapeHtml(a)}</div>`).join("")}</div>
         </div>

@@ -37,8 +37,11 @@
   }
 
   function parseDurationExprToDays(expr) {
-    const clean = decodeBasicHtmlEntities(expr).toLowerCase();
+    let clean = decodeBasicHtmlEntities(expr).toLowerCase();
     if (!clean) return null;
+    // Collapse duplicate adjacent duration expressions (e.g. "501 days 501 days" from responsive DOM spans)
+    clean = clean.replace(/\b(\d+(?:\.\d+)?)\s*(years?|yrs?|y|months?|mnths?|mths?|mos?|m|weeks?|wks?|w|days?|d)\s+\1\s+\2\b/gi, "$1 $2");
+    clean = clean.replace(/\b(\d+(?:\.\d+)?)\s*(years?|yrs?|y|months?|mnths?|mths?|mos?|m|weeks?|wks?|w|days?|d)\s+\1\s+\2\b/gi, "$1 $2");
 
     let totalDays = 0;
     let matchedAny = false;
@@ -80,6 +83,7 @@
     let clean = rawDecoded
       .replace(/\([^)]*\)/g, " ")
       .replace(/[*#†‡]+/g, " ")
+      .replace(/\b(\d+(?:\.\d+)?)\s*(years?|yrs?|y|months?|mnths?|mths?|mos?|m|weeks?|wks?|w|days?|d)\s+\1\s+\2\b/gi, "$1 $2")
       .replace(/(?:^|\s)-\s*(\d+(?:\.\d+)?)\s*-(?=\s|$|[a-zA-Z])/g, " $1 ")
       .replace(/(\babove)-\s*(\d+(?:\.\d+)?)\s*-(?=\s|[a-zA-Z])/gi, "$1 $2 ")
       .replace(/-(?=\d)/g, " ")
@@ -890,12 +894,13 @@
         ? peakSen
         : (fdType === "NRO FD" ? (peakNro ?? peakGen) : (fdType === "NRI FD" ? (peakNri ?? peakGen) : peakGen));
       if (peakCatRate !== null && peakCatRate > best.cardRate + 0.0001) {
+        const parsedPeak = bankObj.tenure ? parseTenureRange(bankObj.tenure) : null;
         return {
           cardRate: peakCatRate,
           generalRate: peakGen ?? best.generalRate,
           seniorRate: peakSen ?? best.seniorRate,
-          minDays: best.slab.minDays,
-          maxDays: best.slab.maxDays,
+          minDays: parsedPeak ? parsedPeak.minDays : best.slab.minDays,
+          maxDays: parsedPeak ? parsedPeak.maxDays : best.slab.maxDays,
           slabLabel: bankObj.tenure || best.slab.label
         };
       }
