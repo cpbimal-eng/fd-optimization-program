@@ -9672,11 +9672,13 @@ function computePortfolioOptimizationPlan(riskModeOverride = state.riskMode) {
     const effectiveTargetRate = splitPlan.effectiveRate || targetRate;
     const totalEarn = item.amount * effectiveTargetRate * (targetDays / 365);
     const idleGain = isFreshDeposit
-      ? totalEarn
+      ? 0
       : item.amount * (effectiveTargetRate - 0.03) * (targetDays / 365);
 
     totalReallocatedPrincipal += item.amount;
-    totalNetGain += idleGain;
+    if (!isFreshDeposit) {
+      totalNetGain += idleGain;
+    }
     reallocatedUninsured += splitPlan.uninsuredAmount;
 
     const daysOverdue = (!isFreshDeposit && matDate)
@@ -9710,9 +9712,9 @@ function computePortfolioOptimizationPlan(riskModeOverride = state.riskMode) {
       isBlendedRate: getUniqueRatesFlag(splitPlan.allocations),
       effectiveRateLabel: `${(effectiveTargetRate * 100).toFixed(2)}%`,
       gain: idleGain,
-      gainFormatted: `+${formatInr(idleGain)}`,
+      gainFormatted: isFreshDeposit ? "" : `+${formatInr(idleGain)}`,
       totalEarn,
-      subGain: isFreshDeposit ? "(Expected interest)" : `(+${formatInr(totalEarn)} gross)`,
+      subGain: isFreshDeposit ? "" : `(+${formatInr(totalEarn)} gross)`,
       daysOverdue
     });
   });
@@ -9912,7 +9914,16 @@ function updateAnalysisSummaryCards() {
   const kpiAct = document.getElementById("kpiActionCount");
   const kpiActDesc = document.getElementById("kpiActionDesc");
 
-  if (kpiGain) kpiGain.textContent = `+${formatInr(res.totalNetGain)}`;
+  const allFreshOnly = res.sec1Matured.length > 0 && res.sec1Matured.every(it => it && it.isFreshDeposit) && res.sec2BreakMove.length === 0 && res.sec3Verify.length === 0;
+  const kpiGainCard = kpiGain ? kpiGain.closest(".kpi-card") : null;
+  const kpiRowEl = kpiGainCard ? kpiGainCard.closest(".kpi-row") : null;
+  if (kpiGainCard) {
+    kpiGainCard.style.display = allFreshOnly ? "none" : "";
+  }
+  if (kpiRowEl) {
+    kpiRowEl.style.gridTemplateColumns = allFreshOnly ? "repeat(3, minmax(0, 1fr))" : "";
+  }
+  if (kpiGain && !allFreshOnly) kpiGain.textContent = `+${formatInr(res.totalNetGain)}`;
   if (kpiCap) kpiCap.textContent = formatInr(res.totalReallocatedPrincipal);
   if (kpiAct) kpiAct.textContent = fmt("kpiFdsSuffix", { count: res.sec1Matured.length + res.sec2BreakMove.length });
   if (kpiActDesc) {
@@ -10176,7 +10187,7 @@ function getJustificationBullets(type, item) {
   const bullets = [];
   if (type === "sec1") {
     if (item.isFreshDeposit) {
-      bullets.push(`Fresh investment of ${formatInr(item.amount)} allocated directly to top RBI banks (est. interest +${formatInr(item.totalEarn)}).`);
+      bullets.push(`Fresh investment of ${formatInr(item.amount)} allocated directly to top RBI banks (no existing FD break or switch gain).`);
     } else {
       bullets.push(`Matured ${formatCompactYmdFromDays(item.daysOverdue)} ago (0% penalty); reinvesting ${formatInr(item.amount)} adds +${formatInr(item.gain)} extra interest.`);
     }
@@ -10332,11 +10343,11 @@ function renderJustificationTableSection(res) {
     rows.push(`
       <tr>
         <td class="just-col-fd"><div class="rep-cell-bold">${escapeHtml(item.fdNo)}</div><div class="rep-cell-muted">Row ${item.rowNumber}</div><span class="just-action-pill just-pill-matured">${item.isFreshDeposit ? "Fresh — Invest" : "Matured — Move"}</span></td>
-        <td class="just-col-existing"><div class="rep-cell-bold">${escapeHtml(item.bank)}</div><div>${item.isFreshDeposit ? `${formatInr(item.amount)} (New capital)` : `${formatInr(item.amount)} @ ${Number(item.currentRate || 0).toFixed(2)}%`}</div><div class="rep-cell-muted">${item.isFreshDeposit ? "No existing FD" : `${item.daysOverdue}d overdue`}</div></td>
+        <td class="just-col-existing"><div class="rep-cell-bold">${escapeHtml(item.bank)}</div><div>${item.isFreshDeposit ? `${formatInr(item.amount)} (New capital)` : `${formatInr(item.amount)} @ ${Number(item.currentRate || 0).toFixed(2)}%`}</div><div class="rep-cell-muted">${item.isFreshDeposit ? "New FD" : `${item.daysOverdue}d overdue`}</div></td>
         <td class="just-col-econ">${item.isFreshDeposit ? `Fresh investment capital allocated directly to optimal RBI banks at <strong>${escapeHtml(item.newRate)}</strong> with zero existing-FD break penalty.${escapeHtml(splitNote)}` : `Matured FD earns ~3.0% savings rate with <strong>0% exit penalty</strong>; moving to ${escapeHtml(item.newRate)} captures higher yield immediately.${escapeHtml(splitNote)}`}</td>
         <td class="just-col-target">${targetHtml}</td>
         <td class="just-col-safety">${safetyHtml}</td>
-        <td class="just-col-outcome"><div class="rep-cell-bold">${formatRateWithAggregatorMarker(item.newRate, item.moveToBank)}</div><div class="rep-cell-green">${escapeHtml(item.gainFormatted)}</div><div class="rep-cell-muted">${item.isFreshDeposit ? "Est. Interest" : `Gross: ${formatInr(item.totalEarn)}`}</div></td>
+        <td class="just-col-outcome"><div class="rep-cell-bold">${formatRateWithAggregatorMarker(item.newRate, item.moveToBank)}</div>${item.isFreshDeposit ? `<div class="rep-cell-muted">New Capital</div>` : `<div class="rep-cell-green">${escapeHtml(item.gainFormatted)}</div><div class="rep-cell-muted">Gross: ${formatInr(item.totalEarn)}</div>`}</td>
       </tr>
     `);
   });
@@ -10405,6 +10416,7 @@ function renderJustificationTableSection(res) {
 
   if (rows.length === 0) return "";
 
+  const isAllFreshPortfolio = res.sec1Matured.length > 0 && res.sec1Matured.every(it => it && it.isFreshDeposit) && res.sec2BreakMove.length === 0 && res.sec3Verify.length === 0;
   return `
     <div class="rep-just-section">
       <div class="rep-just-section-header">
@@ -10415,8 +10427,8 @@ function renderJustificationTableSection(res) {
         <thead>
           <tr>
             <th class="just-col-fd">FD No. &amp; Decision</th>
-            <th class="just-col-existing">Existing FD</th>
-            <th class="just-col-econ">Economic Rationale (Penalty vs. Gain)</th>
+            <th class="just-col-existing">${isAllFreshPortfolio ? "New FD" : "Existing FD"}</th>
+            <th class="just-col-econ">${isAllFreshPortfolio ? "Allocation Rationale" : "Economic Rationale (Penalty vs. Gain)"}</th>
             <th class="just-col-target">Recommended Bank &amp; Credit Strength</th>
             <th class="just-col-safety">DICGC Safety &amp; Cap</th>
             <th class="just-col-outcome">Net Outcome</th>
@@ -10470,7 +10482,7 @@ function renderChecklistReport() {
         <thead>
           <tr>
             <th class="col-rep-fdno sec1">${escapeHtml(t("thRepFdNo"))}</th>
-            <th class="col-rep-bank sec1">${escapeHtml(t("thRepBank"))}</th>
+            <th class="col-rep-bank sec1">${escapeHtml(allFresh ? "New FD" : t("thRepBank"))}</th>
             <th class="col-rep-amt sec1">${escapeHtml(t("thRepAmt"))}</th>
             <th class="col-rep-action sec1">${escapeHtml(t("thRepActionMove"))}</th>
             <th class="col-rep-benefit sec1">${escapeHtml(t("thRepBenefit"))}</th>
@@ -10485,7 +10497,7 @@ function renderChecklistReport() {
                 : `<div class="rep-cell-muted">${escapeHtml(fmt("lblCurrent", { rate: item.currentRate }))} | ${escapeHtml(fmt("lblPen", { pen: "0.0" }))}</div>`)}
               ${renderAmountAndDatesCell(item)}
               <td class="col-rep-action col-rep-action-subtable">${renderAllocationSubtable(item, isSimpleReport)}</td>
-              <td class="col-rep-benefit"><div class="rep-cell-bold">${formatRateWithAggregatorMarker(item.newRate, item.moveToBank)}${item.isBlendedRate ? ` <span style="font-size:7.4pt;color:#475569;font-weight:600;">(Avg)</span>` : ""}</div><div class="rep-cell-green">${escapeHtml(item.isFreshDeposit ? `Est. Int: ${item.gainFormatted}` : fmt("lblGain", { gain: item.gainFormatted }))}</div>${item.isFreshDeposit ? "" : `<div class="rep-cell-muted">${escapeHtml(fmt("lblGross", { gross: formatInr(item.totalEarn) }))}</div>`}<div class="rep-cell-muted">Payout: ${escapeHtml(item.payoutFrequency || "End of the tenure")}</div><div class="rep-cell-muted">${escapeHtml(item.maxTenureLabel ? `Max: ${item.maxTenureLabel}` : "Tenure: Best split")}</div></td>
+              <td class="col-rep-benefit"><div class="rep-cell-bold">${formatRateWithAggregatorMarker(item.newRate, item.moveToBank)}${item.isBlendedRate ? ` <span style="font-size:7.4pt;color:#475569;font-weight:600;">(Avg)</span>` : ""}</div>${item.isFreshDeposit ? "" : `<div class="rep-cell-green">${escapeHtml(fmt("lblGain", { gain: item.gainFormatted }))}</div><div class="rep-cell-muted">${escapeHtml(fmt("lblGross", { gross: formatInr(item.totalEarn) }))}</div>`}<div class="rep-cell-muted">Payout: ${escapeHtml(item.payoutFrequency || "End of the tenure")}</div><div class="rep-cell-muted">${escapeHtml(item.maxTenureLabel ? `Max: ${item.maxTenureLabel}` : "Tenure: Best split")}</div></td>
             </tr>
           </tbody>
         `).join("")}
@@ -10745,7 +10757,7 @@ function renderChecklistReport() {
         <thead>
           <tr>
             <th style="width: 7%; text-align: center; white-space: nowrap;">FD No.</th>
-            <th style="width: 18%; text-align: left;">Existing Bank Name</th>
+            <th style="width: 18%; text-align: left;">${(res.sec1Matured.length > 0 && res.sec1Matured.every(it => it && it.isFreshDeposit) && res.sec2BreakMove.length === 0 && res.sec3Verify.length === 0) ? "New FD" : "Existing Bank Name"}</th>
             <th style="width: 12%; text-align: right;">FD Amount (₹)</th>
             <th style="width: 9%; text-align: center;">Contracted Rate</th>
             <th style="width: 16%; text-align: center;">Applicable Rate as of ${escapeHtml(formattedExecDate)}</th>
@@ -10853,7 +10865,7 @@ function renderChecklistReport() {
     <div class="rep-header-subtitle">${escapeHtml(t("repSubtitle"))}</div>
     <div class="rep-pill-banner">
       ${escapeHtml((res.sec1Matured.length > 0 && res.sec1Matured.every(it => it && it.isFreshDeposit) && res.sec2BreakMove.length === 0 && res.sec3Verify.length === 0)
-        ? `As of ${formattedExecDate} | ${res.sec1Matured.length} Fresh FD${res.sec1Matured.length === 1 ? "" : "s"} (${formatInr(sec1Principal)}, +${formatInr(res.totalNetGain)} Est. Pre-Tax Interest)`
+        ? `As of ${formattedExecDate} | ${res.sec1Matured.length} Fresh FD${res.sec1Matured.length === 1 ? "" : "s"} (${formatInr(sec1Principal)} New Capital)`
         : fmt("repBannerSummary", {
             date: formattedExecDate,
             sec1Count: res.sec1Matured.length,

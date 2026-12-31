@@ -35,6 +35,8 @@ const {
   getAggregatorBankUrls,
   extractAggregatorUpdatedDate,
   discoverFdUrlsFromOrigin,
+  extractCandidateFdLinksFromHtml,
+  isOfficialNonAggregatorUrl,
   isBadRedirectUrl,
   fetchHtmlAndText,
   extractLiveSlabsForSingleBank
@@ -741,15 +743,18 @@ function safeApplyBankSlabs(bank, candidateRawSlabs, summary = null, options = {
 
   const existing = sanitizeTenureSlabs(bank.tenure_slabs || []);
   const existingContaminated = isBankRecordContaminated(bank);
+  const existingIsAggregator = isAggregatorSource(bank.rate_source);
+  const fromOfficialSource = Boolean(options.fromOfficialSource);
   const candPeak = pickPeakSlabs(candidate);
   const candSenior = candPeak.peakSeniorSlab ? candPeak.peakSeniorSlab.seniorRate : null;
   const candGeneral = candPeak.peakGeneralSlab ? candPeak.peakGeneralSlab.generalRate : null;
   const hasVerifiedPdfNote = /verified\s+w\.e\.f\..*\bpdf\b/i.test(String(bank.notes || ""));
   const existingComplete = !existingContaminated && hasCompleteTenureCoverage(existing);
   const candComplete = hasCompleteTenureCoverage(candidate);
+  const canReplaceAggregator = fromOfficialSource && existingIsAggregator && candComplete;
 
   // Guard 1: Never overwrite a verified official PDF peak with a lower-rate slab list
-  if (!existingContaminated && hasVerifiedPdfNote && isValidRate(bank.senior_rate) && typeof candSenior === "number" && candSenior < bank.senior_rate - 0.0001) {
+  if (!existingContaminated && !canReplaceAggregator && hasVerifiedPdfNote && isValidRate(bank.senior_rate) && typeof candSenior === "number" && candSenior < bank.senior_rate - 0.0001) {
     flagBankForReview(bank, summary, `Blocked downgrade of verified PDF peak (${(bank.senior_rate * 100).toFixed(2)}% -> ${(candSenior * 100).toFixed(2)}%)`);
     return { applied: false, reason: "pdf_peak_protected" };
   }
@@ -760,17 +765,21 @@ function safeApplyBankSlabs(bank, candidateRawSlabs, summary = null, options = {
     return { applied: false, reason: "incomplete_coverage" };
   }
 
-  // Guard 3: Never drastically shrink an existing clean slab table
-  if (!existingContaminated && existing.length >= 6 && candidate.length < Math.max(3, existing.length - 3)) {
+  // Guard 3: Never drastically shrink an existing clean slab table (allow restructured complete official tables down to 45%)
+  const minAllowedSlabs = (fromOfficialSource && candComplete)
+    ? Math.max(4, Math.floor(existing.length * 0.45))
+    : Math.max(3, existing.length - 3);
+  if (!existingContaminated && !canReplaceAggregator && existing.length >= 6 && candidate.length < minAllowedSlabs) {
     flagBankForReview(bank, summary, `Blocked shrinking slab table (${existing.length} -> ${candidate.length} slabs)`);
     return { applied: false, reason: "slab_count_shrunk" };
   }
 
-  // Guard 4: Anti-regression hold on sudden >= 0.15% senior_rate drop or lost senior spread
-  // (Bypassed automatically when the existing stored record is contaminated so clean data self-heals!)
-  if (!existingContaminated && !options.allowRateDrop && isValidRate(bank.senior_rate) && typeof candSenior === "number") {
-    if (candSenior < bank.senior_rate - 0.0015) {
-      flagBankForReview(bank, summary, `Quarantined senior_rate drop >= 0.15% (${(bank.senior_rate * 100).toFixed(2)}% -> ${(candSenior * 100).toFixed(2)}%)`);
+  // Guard 4: Anti-regression hold on abnormal senior_rate drops or lost senior spread
+  // (Official complete tables allow genuine repo-cycle cuts up to 1.50%; complete official tables always replace aggregators!)
+  const maxAllowedDrop = (fromOfficialSource && candComplete) ? 0.015 : 0.0015;
+  if (!existingContaminated && !canReplaceAggregator && !options.allowRateDrop && isValidRate(bank.senior_rate) && typeof candSenior === "number") {
+    if (candSenior < bank.senior_rate - maxAllowedDrop) {
+      flagBankForReview(bank, summary, `Quarantined senior_rate drop >= ${(maxAllowedDrop * 100).toFixed(2)}% (${(bank.senior_rate * 100).toFixed(2)}% -> ${(candSenior * 100).toFixed(2)}%)`);
       return { applied: false, reason: "senior_drop_quarantined" };
     }
     if (isValidRate(bank.general_rate) && bank.senior_rate > bank.general_rate + 0.001 && typeof candGeneral === "number" && candSenior <= candGeneral + 0.0001) {
@@ -779,8 +788,8 @@ function safeApplyBankSlabs(bank, candidateRawSlabs, summary = null, options = {
     }
   }
 
-  // Guard 5: Anti-spike hold — block sudden >= +0.50% senior_rate jumps in a single sync unless verified PDF
-  if (!existingContaminated && !options.allowRateSpike && !hasVerifiedPdfNote && isValidRate(bank.senior_rate) && typeof candSenior === "number") {
+  // Guard 5: Anti-spike hold — block sudden >= +0.50% senior_rate jumps in a single sync unless verified PDF or replacing aggregator with complete official table
+  if (!existingContaminated && !canReplaceAggregator && !options.allowRateSpike && !hasVerifiedPdfNote && isValidRate(bank.senior_rate) && typeof candSenior === "number") {
     if (candSenior > bank.senior_rate + 0.005) {
       flagBankForReview(bank, summary, `Quarantined abnormal senior_rate spike >= 0.50% (${(bank.senior_rate * 100).toFixed(2)}% -> ${(candSenior * 100).toFixed(2)}%)`);
       return { applied: false, reason: "senior_spike_quarantined" };
@@ -789,13 +798,13 @@ function safeApplyBankSlabs(bank, candidateRawSlabs, summary = null, options = {
 
   bank.tenure_slabs = candidate;
   bank._slabsVerifiedThisRun = true;
-  if (existingContaminated && bank._flaggedForReview) {
+  if ((existingContaminated || canReplaceAggregator) && bank._flaggedForReview) {
     delete bank._flaggedForReview;
   }
   if (options.syncRates !== false) {
-    reconcileBankPeakFromSlabs(bank, summary, { forceSyncRates: Boolean(options.forceSyncRates) || existingContaminated });
+    reconcileBankPeakFromSlabs(bank, summary, { forceSyncRates: Boolean(options.forceSyncRates) || existingContaminated || canReplaceAggregator });
   }
-  return { applied: true, reason: existingContaminated ? "self_healed" : "ok" };
+  return { applied: true, reason: existingContaminated ? "self_healed" : (canReplaceAggregator ? "replaced_aggregator" : "ok") };
 }
 
 function reconcileBankPeakFromSlabs(bank, summary = null, options = {}) {
@@ -878,10 +887,12 @@ function verifyDirectDeterministic(bank, rateText, nowIso, summary, methodPrefix
   let quarantineRetained = false;
   let quarantineReason = "";
   if (slabs.length >= 3) {
-    const slabRes = safeApplyBankSlabs(bank, slabs, summary, { forceSyncRates: true });
+    const isFromOfficial = !isAggregatorSource(methodPrefix) && !/aggregator/i.test(String(summary && summary.method || ""));
+    const slabRes = safeApplyBankSlabs(bank, slabs, summary, { forceSyncRates: true, fromOfficialSource: isFromOfficial });
     if (!slabRes.applied && slabRes.reason !== "pdf_peak_protected") {
       if (!isBankRecordContaminated(bank) && hasCompleteValidRecord(bank)) {
         quarantineRetained = true;
+        if (summary) summary.quarantineRetained = true;
         quarantineReason = summary && summary.flaggedReason ? summary.flaggedReason : slabRes.reason;
       } else {
         return false;
@@ -1047,10 +1058,11 @@ function applyParsedData(bank, parsedInput, summary) {
     return retainOrReject(`Blocked AI downgrade of verified PDF peak (${(bank.senior_rate * 100).toFixed(2)}% -> ${(candSenior * 100).toFixed(2)}%)`);
   }
   if (!existingContaminated && isValidRate(bank.senior_rate) && isValidRate(candSenior)) {
-    if (candSenior < bank.senior_rate - 0.0015) {
-      return retainOrReject(`Quarantined AI senior_rate drop >= 0.15% (${(bank.senior_rate * 100).toFixed(2)}% -> ${(candSenior * 100).toFixed(2)}%)`);
+    const existingIsAgg = isAggregatorSource(bank.rate_source);
+    if (!existingIsAgg && candSenior < bank.senior_rate - 0.015) {
+      return retainOrReject(`Quarantined AI senior_rate drop >= 1.50% (${(bank.senior_rate * 100).toFixed(2)}% -> ${(candSenior * 100).toFixed(2)}%)`);
     }
-    if (!hasVerifiedPdfNote && candSenior > bank.senior_rate + 0.005) {
+    if (!existingIsAgg && !hasVerifiedPdfNote && candSenior > bank.senior_rate + 0.005) {
       return retainOrReject(`Quarantined AI senior_rate spike >= 0.50% (${(bank.senior_rate * 100).toFixed(2)}% -> ${(candSenior * 100).toFixed(2)}%)`);
     }
   }
@@ -1071,7 +1083,7 @@ function applyParsedData(bank, parsedInput, summary) {
       spread
     );
     if (cleanedSlabs.length >= 3) {
-      const slabRes = safeApplyBankSlabs(bank, cleanedSlabs, summary, { syncRates: true });
+      const slabRes = safeApplyBankSlabs(bank, cleanedSlabs, summary, { syncRates: true, fromOfficialSource: true });
       if (!slabRes.applied && slabRes.reason !== "pdf_peak_protected") {
         slabsRejected = true;
       }
@@ -1119,9 +1131,12 @@ function applyParsedData(bank, parsedInput, summary) {
   if (typeof parsed.conditions === "string" && parsed.conditions.trim() && parsed.conditions.length <= 320) {
     bank.conditions = parsed.conditions.trim();
   }
-  if (!bank.rate_url && typeof parsed.rate_url === "string" && /^https?:\/\//i.test(parsed.rate_url.trim())) {
-    bank.rate_url = parsed.rate_url.trim();
-    bank.tenure_url = bank.tenure_url || bank.rate_url;
+  if (typeof parsed.rate_url === "string" && isOfficialNonAggregatorUrl(parsed.rate_url.trim())) {
+    const foundUrl = parsed.rate_url.trim();
+    if (!bank.rate_url || (summary && summary.method && /Search/i.test(summary.method) && foundUrl !== bank.rate_url)) {
+      bank.rate_url = foundUrl;
+      bank.tenure_url = foundUrl;
+    }
   }
   if (!bank.penalty_url && typeof parsed.penalty_url === "string" && /^https?:\/\//i.test(parsed.penalty_url.trim())) {
     bank.penalty_url = parsed.penalty_url.trim();
@@ -1175,11 +1190,13 @@ async function fetchWithUrlCandidates(primaryUrl, bankName = "", bankObj = null)
     lastAttempt = direct;
   }
 
-  // Phase 2: Self-healing homepage link discovery via Direct HTTP only
+  // Phase 2: Self-healing link discovery from BOTH current page HTML + homepage + sitemap.xml via Direct HTTP
   const anchorOrigin = candidates[0] || primaryUrl;
   let discoveredUrls = [];
   if (anchorOrigin) {
-    discoveredUrls = (await discoverFdUrlsFromOrigin(anchorOrigin, 6000)).filter(u => !candidates.includes(u)).slice(0, 3);
+    const extraHtml = (weakFallback && weakFallback.page && weakFallback.page.rawHtml) || (lastAttempt && lastAttempt.rawHtml) || "";
+    const extraUrl = (weakFallback && weakFallback.page && weakFallback.page.finalUrl) || (lastAttempt && lastAttempt.finalUrl) || "";
+    discoveredUrls = (await discoverFdUrlsFromOrigin(anchorOrigin, 6000, extraHtml, extraUrl)).filter(u => !candidates.includes(u)).slice(0, 5);
     for (const url of discoveredUrls) {
       const direct = await fetchPageText(url, null, MAX_TEXT_LEN, true);
       if (direct.ok && isUsableRateText(direct.text, direct.rawHtml, direct.finalUrl)) {
@@ -1192,8 +1209,9 @@ async function fetchWithUrlCandidates(primaryUrl, bankName = "", bankObj = null)
     }
   }
 
-  // Phase 3: Playwright JS ONLY for up to top 2 URLs if Direct HTTP yielded no slab table
-  const pwTargets = [...candidates.slice(0, 2), ...discoveredUrls.slice(0, 1)].slice(0, 2);
+  // Phase 3: Playwright JS rendering + JS-rendered link discovery if Direct HTTP yielded no complete slab table
+  const pwTargets = [...candidates.slice(0, 2), ...discoveredUrls.slice(0, 2)].slice(0, 3);
+  const pwDiscovered = [];
   for (const url of pwTargets) {
     const pw = await fetchWithPlaywright(url);
     if (pw.ok && isUsableRateText(pw.text, pw.rawHtml, pw.finalUrl)) {
@@ -1203,8 +1221,28 @@ async function fetchWithUrlCandidates(primaryUrl, bankName = "", bankObj = null)
       }
       if (!weakFallback) weakFallback = { page: pw, method: "Playwright JS" };
     }
+    if (pw.ok && pw.rawHtml) {
+      try {
+        const pwOrigin = new URL(pw.finalUrl || url).origin;
+        const found = extractCandidateFdLinksFromHtml(pw.rawHtml, pw.finalUrl || url, pwOrigin)
+          .sort((a, b) => b.score - a.score)
+          .map(x => x.url)
+          .filter(u => !candidates.includes(u) && !discoveredUrls.includes(u) && !pwDiscovered.includes(u));
+        pwDiscovered.push(...found.slice(0, 2));
+      } catch {}
+    }
     if (!lastAttempt.ok && pw.status) lastAttempt.status = pw.status;
     if (!lastAttempt.error && pw.error) lastAttempt.error = pw.error;
+  }
+  for (const url of pwDiscovered.slice(0, 2)) {
+    const pw = await fetchWithPlaywright(url);
+    if (pw.ok && isUsableRateText(pw.text, pw.rawHtml, pw.finalUrl)) {
+      const pwSlabs = extractTenureSlabsFromHtmlOrText(pw.rawHtml || pw.text, bankObj);
+      if (pwSlabs.length >= 3) {
+        return { page: pw, method: "Playwright JS" };
+      }
+      if (!weakFallback) weakFallback = { page: pw, method: "Playwright JS" };
+    }
   }
 
   if (weakFallback) return weakFallback;
@@ -1217,10 +1255,9 @@ async function processDirectAndBrowser(bank, nowIso, apiKey) {
   if (method !== "Unreachable" && ratePage.ok) {
     const parsedSlabs = extractTenureSlabsFromHtmlOrText(ratePage.rawHtml || ratePage.text, bank);
     if (parsedSlabs.length >= 3) {
-      const slabRes = safeApplyBankSlabs(bank, parsedSlabs, null, { syncRates: false });
+      const slabRes = safeApplyBankSlabs(bank, parsedSlabs, null, { syncRates: false, fromOfficialSource: true });
       const finalUrlOk = ratePage.finalUrl &&
-        /^https?:\/\//i.test(ratePage.finalUrl) &&
-        !isBadRedirectUrl(ratePage.finalUrl) &&
+        isOfficialNonAggregatorUrl(ratePage.finalUrl) &&
         !/\bloans?\b/i.test(ratePage.finalUrl);
       if (slabRes.applied && finalUrlOk) {
         bank.rate_url = ratePage.finalUrl;
@@ -1747,9 +1784,16 @@ async function main() {
     }
   }
 
-  // Tier 4 (Last-resort Aggregator Fallback): Check Stable Money FIRST, then RateScan if not found (only for banks still unverified from official sources)
+  // Tier 4 (Last-resort Aggregator Fallback): ONLY when ALL 5 direct official stages fail AND bank lacks a valid official record
   const aggTargets = sortTargetsByStalenessPriority(
-    results.filter(r => r.needsFallback || r.bankRef.last_verified !== nowIso),
+    results.filter(r => {
+      const b = r.bankRef || {};
+      if (!(r.needsFallback || b.last_verified !== nowIso)) return false;
+      // Never overwrite a valid Official Bank Website record with RateScan when today's scrape hit a bot-block or partial page
+      if (!isAggregatorSource(b.rate_source) && hasCompleteValidRecord(b) && !isBankRecordContaminated(b)) return false;
+      if (r.quarantineRetained && hasCompleteValidRecord(b)) return false;
+      return true;
+    }),
     prevTop30Names,
     todayIstKey
   );

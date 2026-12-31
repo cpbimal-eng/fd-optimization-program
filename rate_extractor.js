@@ -477,35 +477,45 @@ function getCandidateBankUrls(primaryUrl, bankName = "") {
   return [...new Set(urls)];
 }
 
-async function discoverFdUrlsFromOrigin(baseUrl, timeoutMs = 6000) {
-  if (!baseUrl) return [];
-  let origin;
-  try {
-    origin = new URL(baseUrl).origin;
-  } catch {
-    return [];
-  }
-  const page = await fetchHtmlAndText(origin + "/", { timeoutMs, maxLen: 250000 });
-  if (!page.ok || !page.rawHtml) return [];
+const AGGREGATOR_HOST_RE = /(?:^|\.)(?:paisabazaar|bankbazaar|stablemoney|groww|etmoney|ratescan|bankrate|policybazaar|cleartax|wishfin|mybank|bankersadda|goodreturns|livemint|economictimes|ndtv|moneycontrol|financialexpress|hdfclife|bajajfinserv|jupiter|indmoney)\./i;
 
+function isOfficialNonAggregatorUrl(url) {
+  try {
+    const parsed = new URL(String(url || "").trim());
+    if (!/^https?:$/i.test(parsed.protocol)) return false;
+    if (AGGREGATOR_HOST_RE.test(parsed.hostname)) return false;
+    if (isBadRedirectUrl(parsed.toString())) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function scoreFdDiscoveryCandidate(hrefRaw, anchorText = "") {
+  const combo = `${hrefRaw} ${anchorText}`.toLowerCase();
+  if (/loan|advances|lending|mclr|borrow|mortgage|credit[- ]card|debit[- ]card|interest-rate-range|\/business\/|\/sme\/|corporate-liquid|home[- ]loan|car[- ]loan|personal[- ]loan|education[- ]loan/i.test(combo)) return 0;
+  let score = 0;
+  if (/term-deposits-rate-of-interest|deposit-interest-rates|callable-domestic-term-deposit|domestic-rates|rate-of-interest|fixed-deposit-interest-rates|fd-interest-rates/i.test(combo)) score += 16;
+  else if (/fixed[- ]deposit.*(?:interest|rate)|interest[- ]rate.*fixed|fd[- ]interest|term[- ]deposit.*rate|domestic.*deposit.*rate/i.test(combo)) score += 12;
+  else if (/interest[- ]rates?|deposit[- ]rates?|time[- ]deposit|term[- ]deposit|fixed[- ]deposit/i.test(combo)) score += 5;
+  if (/nre|fcnr|bulk|recurring|rd-|locker|apply|calculator|faq|blog|news|press|notice|tenders|careers/i.test(combo)) score -= 6;
+  return score;
+}
+
+function extractCandidateFdLinksFromHtml(rawHtml, baseUrl, origin) {
   const scored = [];
+  const html = String(rawHtml || "");
+  if (!html) return scored;
   const linkRe = /<a[^>]+href=["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi;
   let m;
-  while ((m = linkRe.exec(page.rawHtml)) !== null) {
+  while ((m = linkRe.exec(html)) !== null) {
     const hrefRaw = String(m[1] || "").trim();
-    if (!hrefRaw || /^(?:javascript:|mailto:|tel:)/i.test(hrefRaw) || /\.(?:css|js|png|jpg|jpeg|svg|woff|pdf)$/i.test(hrefRaw)) continue;
+    if (!hrefRaw || /^(?:javascript:|mailto:|tel:)/i.test(hrefRaw) || /\.(?:css|js|png|jpg|jpeg|svg|woff|woff2|pdf)$/i.test(hrefRaw)) continue;
     const anchorText = m[2].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-    const combo = `${hrefRaw} ${anchorText}`.toLowerCase();
-    if (/loan|advances|lending|mclr|borrow|mortgage|credit[- ]card|debit[- ]card|interest-rate-range|\/business\/|\/sme\/|corporate-liquid/i.test(combo)) continue;
-    let score = 0;
-    if (/term-deposits-rate-of-interest|deposit-interest-rates|callable-domestic-term-deposit|domestic-rates|rate-of-interest/i.test(combo)) score += 14;
-    else if (/fixed[- ]deposit.*(?:interest|rate)|interest[- ]rate.*fixed|fd[- ]interest|term[- ]deposit.*rate|domestic.*deposit.*rate/i.test(combo)) score += 10;
-    else if (/interest[- ]rates?|deposit[- ]rates?|time[- ]deposit|term[- ]deposit|fixed[- ]deposit/i.test(combo)) score += 5;
-    if (/nre|fcnr|bulk|recurring|rd-|locker|apply/i.test(combo)) score -= 6;
+    const score = scoreFdDiscoveryCandidate(hrefRaw, anchorText);
     if (score <= 0) continue;
-
     try {
-      const resolved = new URL(hrefRaw, page.finalUrl || origin).toString();
+      const resolved = new URL(hrefRaw, baseUrl || origin).toString();
       if (new URL(resolved).origin === origin && !isBadRedirectUrl(resolved)) {
         scored.push({ url: resolved, score });
       }
@@ -513,8 +523,64 @@ async function discoverFdUrlsFromOrigin(baseUrl, timeoutMs = 6000) {
       // Ignore malformed relative href
     }
   }
-  scored.sort((a, b) => b.score - a.score);
-  return [...new Set(scored.map(s => s.url))].slice(0, 4);
+  return scored;
+}
+
+async function discoverFdUrlsFromOrigin(baseUrl, timeoutMs = 6000, extraHtml = "", extraBaseUrl = "") {
+  if (!baseUrl) return [];
+  let origin;
+  try {
+    origin = new URL(baseUrl).origin;
+  } catch {
+    return [];
+  }
+
+  const scored = [];
+  // 1. Follow FD/rate links directly from the current landing/rate page HTML (catches moved subpages instantly)
+  if (extraHtml) {
+    scored.push(...extractCandidateFdLinksFromHtml(extraHtml, extraBaseUrl || baseUrl, origin).map(x => ({ ...x, score: x.score + 4 })));
+  }
+
+  // 2. Crawl bank homepage navigation links
+  const page = await fetchHtmlAndText(origin + "/", { timeoutMs, maxLen: 250000 });
+  if (page.ok && page.rawHtml) {
+    scored.push(...extractCandidateFdLinksFromHtml(page.rawHtml, page.finalUrl || origin, origin));
+  }
+
+  // 3. Check sitemap.xml for moved FD interest rate URLs when link discovery found few strong hits
+  const strongHits = scored.filter(s => s.score >= 12);
+  if (strongHits.length < 2) {
+    try {
+      const sm = await fetchHtmlAndText(origin + "/sitemap.xml", { timeoutMs: Math.min(timeoutMs, 4000), maxLen: 300000 });
+      if (sm.ok && sm.rawHtml) {
+        const locRe = /<loc>\s*([^<\s]+)\s*<\/loc>/gi;
+        let lm;
+        while ((lm = locRe.exec(sm.rawHtml)) !== null) {
+          const locUrl = String(lm[1] || "").trim();
+          const sc = scoreFdDiscoveryCandidate(locUrl, "");
+          if (sc >= 10 && !/\.(?:pdf|png|jpg|css|js)$/i.test(locUrl)) {
+            try {
+              if (new URL(locUrl).origin === origin && !isBadRedirectUrl(locUrl)) {
+                scored.push({ url: locUrl, score: sc + 2 });
+              }
+            } catch {}
+          }
+        }
+      }
+    } catch {
+      // Sitemap optional
+    }
+  }
+
+  const bestByUrl = new Map();
+  for (const item of scored) {
+    const prev = bestByUrl.get(item.url);
+    if (!prev || item.score > prev) bestByUrl.set(item.url, item.score);
+  }
+  return [...bestByUrl.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .map(e => e[0])
+    .slice(0, 6);
 }
 
 async function fetchGatsbyStrapiRateTableHtml(pageUrl, timeoutMs = 6000) {
@@ -1021,6 +1087,8 @@ module.exports = {
   getAggregatorBankUrls,
   extractAggregatorUpdatedDate,
   discoverFdUrlsFromOrigin,
+  extractCandidateFdLinksFromHtml,
+  isOfficialNonAggregatorUrl,
   isBadRedirectUrl,
   fetchHtmlAndText,
   loadSyncedBankCatalog,
