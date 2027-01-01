@@ -3027,8 +3027,8 @@ function getRankedTargetBanks(fdType = state.fdType, horizonDays = null, applySt
   const engineCfg = (typeof window !== "undefined" && window.DynamicAllocationEngine && window.DynamicAllocationEngine.STRATEGY_CONFIGS)
     ? window.DynamicAllocationEngine.STRATEGY_CONFIGS[modeKey]
     : null;
-  const wStrength = engineCfg ? (engineCfg.weights.financialStrength + engineCfg.weights.creditRating + engineCfg.weights.dicgcProtection) : (modeKey === "safe" ? 0.97 : (modeKey === "balanced" ? 0.65 : 0.25));
-  const wRate = engineCfg ? (engineCfg.weights.fdRate + engineCfg.weights.penalty) : (modeKey === "safe" ? 0.03 : (modeKey === "balanced" ? 0.35 : 0.75));
+  const wStrength = engineCfg ? (engineCfg.weights.financialStrength + engineCfg.weights.creditRating + engineCfg.weights.dicgcProtection) : (modeKey === "safe" ? 0.97 : (modeKey === "balanced" ? 0.65 : 0.15));
+  const wRate = engineCfg ? (engineCfg.weights.fdRate + engineCfg.weights.penalty) : (modeKey === "safe" ? 0.03 : (modeKey === "balanced" ? 0.35 : 0.85));
   const dsibBonus = engineCfg && typeof engineCfg.dsibBonus === "number" ? engineCfg.dsibBonus : (modeKey === "safe" ? 10 : (modeKey === "balanced" ? 3 : 0));
   const minStrengthFloor = engineCfg ? engineCfg.minStrengthScore : (modeKey === "safe" ? 68 : (modeKey === "balanced" ? 62 : 55));
   const minRatingFloor = engineCfg ? engineCfg.minRatingScore : (modeKey === "safe" ? 70 : (modeKey === "balanced" ? 65 : 60));
@@ -3073,10 +3073,6 @@ function getRankedTargetBanks(fdType = state.fdType, horizonDays = null, applySt
   }
 
   finalList.sort((a, b) => {
-    if (modeKey === "high_risk") {
-      if (Math.abs(b.rate - a.rate) > 1e-6) return b.rate - a.rate;
-      return b.strengthScore - a.strengthScore;
-    }
     if (b.compositeScore !== a.compositeScore) return b.compositeScore - a.compositeScore;
     if (Math.abs(b.rate - a.rate) > 1e-6) return b.rate - a.rate;
     return b.strengthScore - a.strengthScore;
@@ -11551,7 +11547,7 @@ function renderThreeStrategyComparisonSection(res) {
       <details class="strat-transparency">
         <summary>🔎 Calculation Transparency, Weights, Eligibility &amp; Assumptions</summary>
         <div style="margin-top:6px;">
-          <div><strong>Weights (${escapeHtml(activeStrat.config.shortLabel)}):</strong> ${activeStrat.strategyKey === "high_risk" ? "Pure rate order (rate DESC, strength tie-breaker) • Tier caps applied immediately: ₹5L DICGC + ₹5L strong SFB (₹10L total P+I) / ₹10L very strong Pvt (₹15L total P+I) / ₹8L Pvt (₹13L total P+I) / ₹20L PSU (₹25L total P+I) / poor &amp; A-tier strictly ₹5L" : (activeStrat.strategyKey === "balanced" ? `Strength ${Math.round(w.financialStrength * 100)}% • Ratings ${Math.round(w.creditRating * 100)}% • DICGC ${Math.round(w.dicgcProtection * 100)}% • FD Rate ${Math.round(w.fdRate * 100)}% • Penalty ${Math.round(w.penalty * 100)}% • Tier caps applied immediately: ₹5L DICGC + ₹2.5L very strong SFB (₹7.5L total P+I) / ₹2L strong SFB (₹7L total P+I) / ₹7L very strong Pvt (₹12L total P+I) / ₹4L Pvt (₹9L total P+I) / ₹12.5L PSU (₹17.5L total P+I) / poor &amp; A-tier strictly ₹5L` : `Strength ${Math.round(w.financialStrength * 100)}% • Ratings ${Math.round(w.creditRating * 100)}% • DICGC ${Math.round(w.dicgcProtection * 100)}% • FD Rate ${Math.round(w.fdRate * 100)}% • Penalty ${Math.round(w.penalty * 100)}% • Strictly ₹5L DICGC-first per bank (incl. P+accrued interest)`)}, overflow capped ≤ ₹3 Cr retail principal/bank.</div>
+          <div><strong>Weights (${escapeHtml(activeStrat.config.shortLabel)}):</strong> ${activeStrat.strategyKey === "high_risk" ? `Strength ${Math.round(w.financialStrength * 100)}% • Ratings ${Math.round(w.creditRating * 100)}% • DICGC ${Math.round(w.dicgcProtection * 100)}% • FD Rate ${Math.round(w.fdRate * 100)}% • Penalty ${Math.round(w.penalty * 100)}% • Tier caps applied immediately: ₹5L DICGC + ₹5L strong SFB (₹10L total P+I) / ₹10L very strong Pvt (₹15L total P+I) / ₹8L Pvt (₹13L total P+I) / ₹20L PSU (₹25L total P+I) / poor &amp; A-tier strictly ₹5L` : (activeStrat.strategyKey === "balanced" ? `Strength ${Math.round(w.financialStrength * 100)}% • Ratings ${Math.round(w.creditRating * 100)}% • DICGC ${Math.round(w.dicgcProtection * 100)}% • FD Rate ${Math.round(w.fdRate * 100)}% • Penalty ${Math.round(w.penalty * 100)}% • Tier caps applied immediately: ₹5L DICGC + ₹2.5L very strong SFB (₹7.5L total P+I) / ₹2L strong SFB (₹7L total P+I) / ₹7L very strong Pvt (₹12L total P+I) / ₹4L Pvt (₹9L total P+I) / ₹12.5L PSU (₹17.5L total P+I) / poor &amp; A-tier strictly ₹5L` : `Strength ${Math.round(w.financialStrength * 100)}% • Ratings ${Math.round(w.creditRating * 100)}% • DICGC ${Math.round(w.dicgcProtection * 100)}% • FD Rate ${Math.round(w.fdRate * 100)}% • Penalty ${Math.round(w.penalty * 100)}% • Strictly ₹5L DICGC-first per bank (incl. P+accrued interest)`)}, overflow capped ≤ ₹3 Cr retail principal/bank.</div>
           <div style="margin-top:6px;"><strong>Eligibility / Excluded Banks (${activeStrat.excludedBanks.length}):</strong>${excludedHtml}</div>
           <div style="margin-top:6px;"><strong>Assumptions &amp; Limitations:</strong>${activeStrat.assumptions.map(a => `<div>• ${escapeHtml(a)}</div>`).join("")}</div>
         </div>

@@ -109,10 +109,10 @@
       objective: "Improve potential FD interest income and maturity value while retaining minimum financial safety safeguards and bank exposure limits.",
       riskNotice: "⚠️ Higher-Risk Disclosure: This strategy gives greater weight to competitive FD interest rates (max 85% SFB share when non-SFBs exist) and may place larger uninsured amounts above the ₹5,00,000 DICGC limit per capacity. It does NOT guarantee higher actual returns or protection against every possible loss. Banks failing minimum safety thresholds are still excluded.",
       weights: {
-        financialStrength: 0.10,
-        creditRating: 0.10,
-        dicgcProtection: 0.05,
-        fdRate: 0.65,
+        financialStrength: 0.07,
+        creditRating: 0.05,
+        dicgcProtection: 0.03,
+        fdRate: 0.75,
         penalty: 0.10
       },
       dsibBonus: 0,
