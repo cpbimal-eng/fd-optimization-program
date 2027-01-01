@@ -76,11 +76,11 @@
       objective: "Achieve a balanced mix of financial strength, DICGC protection, competitive FD interest rates, and diversification.",
       riskNotice: "Balances bank strength, credit ratings, DICGC protection, premature closure penalties, and competitive FD rates (max 60% SFB share when non-SFBs exist). Strong well-rated banks may carry moderate exposure above ₹5,00,000; weaker banks stay strictly ₹5,00,000-capped.",
       weights: {
-        financialStrength: 0.28,
-        creditRating: 0.24,
+        financialStrength: 0.27,
+        creditRating: 0.23,
         dicgcProtection: 0.18,
-        fdRate: 0.25,
-        penalty: 0.05
+        fdRate: 0.26,
+        penalty: 0.06
       },
       dsibBonus: 4,
       maxSfbPortfolioShare: 0.60,

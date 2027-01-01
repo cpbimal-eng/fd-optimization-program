@@ -3027,8 +3027,8 @@ function getRankedTargetBanks(fdType = state.fdType, horizonDays = null, applySt
   const engineCfg = (typeof window !== "undefined" && window.DynamicAllocationEngine && window.DynamicAllocationEngine.STRATEGY_CONFIGS)
     ? window.DynamicAllocationEngine.STRATEGY_CONFIGS[modeKey]
     : null;
-  const wStrength = engineCfg ? (engineCfg.weights.financialStrength + engineCfg.weights.creditRating + engineCfg.weights.dicgcProtection) : (modeKey === "safe" ? 0.97 : (modeKey === "balanced" ? 0.70 : 0.25));
-  const wRate = engineCfg ? (engineCfg.weights.fdRate + engineCfg.weights.penalty) : (modeKey === "safe" ? 0.03 : (modeKey === "balanced" ? 0.30 : 0.75));
+  const wStrength = engineCfg ? (engineCfg.weights.financialStrength + engineCfg.weights.creditRating + engineCfg.weights.dicgcProtection) : (modeKey === "safe" ? 0.97 : (modeKey === "balanced" ? 0.68 : 0.25));
+  const wRate = engineCfg ? (engineCfg.weights.fdRate + engineCfg.weights.penalty) : (modeKey === "safe" ? 0.03 : (modeKey === "balanced" ? 0.32 : 0.75));
   const dsibBonus = engineCfg && typeof engineCfg.dsibBonus === "number" ? engineCfg.dsibBonus : (modeKey === "safe" ? 10 : (modeKey === "balanced" ? 4 : 0));
   const minStrengthFloor = engineCfg ? engineCfg.minStrengthScore : (modeKey === "safe" ? 68 : (modeKey === "balanced" ? 62 : 55));
   const minRatingFloor = engineCfg ? engineCfg.minRatingScore : (modeKey === "safe" ? 70 : (modeKey === "balanced" ? 65 : 60));
@@ -8618,11 +8618,11 @@ function getBankTierRule(bankObj, riskMode = state.riskMode) {
     };
   }
   const scale = modeKey === "high_risk" ? 2.0 : 1.0;
-  const isVeryStrongSfb = isSfb && strength.ratingScore >= 85 && strength.car >= 18.0 && strength.gnpa <= 3.0 && strength.strengthScore >= 80;
+  const isVeryStrongSfb = isSfb && strength.ratingScore >= 85 && strength.car >= 18.0 && strength.gnpa <= 3.0 && strength.strengthScore >= 79;
   const isVeryStrongPrivate = !isSfb && !isPublic && strength.ratingScore >= 85 && strength.car >= 16.0 && strength.gnpa <= 2.5 && strength.strengthScore >= 82;
   if (isSfb) {
     // Strength-tiered SFB caps (Safe & poor/A-tier SFBs stay strictly ₹5L DICGC above):
-    // - Balanced: Very Strong SFB (AA/AA+, CAR ≥ 18%, GNPA ≤ 3%, strength ≥ 80 — AU, Equitas, Ujjivan)
+    // - Balanced: Very Strong SFB (AA/AA+, CAR ≥ 18%, GNPA ≤ 3%, strength ≥ 79 — AU, Equitas, Ujjivan)
     //   = ₹2.5L extra (₹7.5L max total P+I); Other Strong SFB (Jana, Utkarsh) = ₹2L extra (₹7L max total P+I).
     // - High-Risk: all Strong SFBs = ₹5L extra (₹10L max total P+I).
     const sfbAllowance = modeKey === "high_risk"
