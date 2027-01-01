@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-31T17:52:54.224Z",
+  "timestamp": "2027-01-01T01:30:29.498Z",
   "totalPoolBanks": 44,
   "verifiedPoolCount": 44,
   "selectedCount": 30,
@@ -32,27 +32,17 @@
     {
       "name": "Equitas Small Finance Bank",
       "category": "Small Finance Bank",
-      "reason": "Retained prior Official Bank Website record (Cached Today)"
-    },
-    {
-      "name": "Jana Small Finance Bank",
-      "category": "Small Finance Bank",
-      "reason": "Retained prior Official Bank Website record (Cached Today)"
+      "reason": "Blocked downgrade of verified PDF peak (8.75% -> 8.40%)"
     },
     {
       "name": "Punjab & Sind Bank",
       "category": "Public Sector Bank",
-      "reason": "Retained prior Official Bank Website record (Cached Today)"
-    },
-    {
-      "name": "Ujjivan Small Finance Bank",
-      "category": "Small Finance Bank",
-      "reason": "Retained prior Official Bank Website record (Cached Today)"
+      "reason": "Blocked partial slab overwrite (29 complete -> 5 incomplete slabs)"
     },
     {
       "name": "Indian Bank",
       "category": "Public Sector Bank",
-      "reason": "Retained prior Official Bank Website record (Cached Today)"
+      "reason": "Retained prior Official Bank Website record (HTTP 200)"
     },
     {
       "name": "IDFC FIRST Bank",
@@ -65,79 +55,24 @@
       "reason": "Quarantined senior_rate drop >= 0.15% (8.00% -> 7.60%)"
     },
     {
-      "name": "Bank of Baroda",
-      "category": "Public Sector Bank",
-      "reason": "Retained prior Official Bank Website record (Cached Today)"
-    },
-    {
       "name": "Indian Overseas Bank",
       "category": "Public Sector Bank",
       "reason": "Retained prior Official Bank Website record (Unreachable (fetch failed))"
     },
     {
-      "name": "Shivalik Small Finance Bank",
-      "category": "Small Finance Bank",
-      "reason": "Retained prior Official Bank Website record (Cached Today)"
-    },
-    {
-      "name": "IndusInd Bank",
-      "category": "Private Sector Bank",
-      "reason": "Retained prior Official Bank Website record (Cached Today)"
-    },
-    {
-      "name": "AU Small Finance Bank",
-      "category": "Small Finance Bank",
-      "reason": "Retained prior Official Bank Website record (Cached Today)"
-    },
-    {
-      "name": "RBL Bank",
-      "category": "Private Sector Bank",
-      "reason": "Retained prior Official Bank Website record (Cached Today)"
-    },
-    {
-      "name": "Utkarsh Small Finance Bank",
-      "category": "Small Finance Bank",
-      "reason": "Retained prior Official Bank Website record (Cached Today)"
-    },
-    {
-      "name": "Union Bank of India",
-      "category": "Public Sector Bank",
-      "reason": "Retained prior Official Bank Website record (Cached Today)"
-    },
-    {
       "name": "Capital Small Finance Bank",
       "category": "Small Finance Bank",
-      "reason": "Retained prior Official Bank Website record (Cached Today)"
+      "reason": "Retained prior Official Bank Website record (Unreachable (200))"
     },
     {
       "name": "Axis Bank",
       "category": "Private Sector Bank",
-      "reason": "Retained prior Official Bank Website record (Cached Today)"
+      "reason": "Stored rates retained (partial landing page text)"
     },
     {
       "name": "Bandhan Bank",
       "category": "Private Sector Bank",
-      "reason": "Retained prior Official Bank Website record (Cached Today)"
-    },
-    {
-      "name": "Central Bank of India",
-      "category": "Public Sector Bank",
-      "reason": "Retained prior Official Bank Website record (Cached Today)"
-    },
-    {
-      "name": "Dhanlaxmi Bank",
-      "category": "Private Sector Bank",
-      "reason": "Retained prior Official Bank Website record (Cached Today)"
-    },
-    {
-      "name": "Federal Bank",
-      "category": "Private Sector Bank",
-      "reason": "Retained prior Official Bank Website record (Cached Today)"
-    },
-    {
-      "name": "HDFC Bank",
-      "category": "Private Sector Bank",
-      "reason": "Retained prior Official Bank Website record (Cached Today)"
+      "reason": "Retained prior Official Bank Website record (HTTP 200)"
     },
     {
       "name": "ICICI Bank",
@@ -150,16 +85,6 @@
       "reason": "Stored rates retained (partial landing page text)"
     },
     {
-      "name": "Karnataka Bank",
-      "category": "Private Sector Bank",
-      "reason": "Retained prior Official Bank Website record (Cached Today)"
-    },
-    {
-      "name": "Nainital Bank",
-      "category": "Private Sector Bank",
-      "reason": "Retained prior Official Bank Website record (Cached Today)"
-    },
-    {
       "name": "North East Small Finance Bank",
       "category": "Small Finance Bank",
       "reason": "Quarantined senior_rate drop >= 0.15% (7.75% -> 7.25%)"
@@ -167,12 +92,12 @@
     {
       "name": "South Indian Bank",
       "category": "Private Sector Bank",
-      "reason": "Retained prior Official Bank Website record (Cached Today)"
+      "reason": "Retained prior Official Bank Website record (Unreachable (200))"
     },
     {
       "name": "State Bank of India",
       "category": "Public Sector Bank",
-      "reason": "Retained prior Official Bank Website record (Cached Today)"
+      "reason": "Retained prior Official Bank Website record (Unreachable (200))"
     }
   ],
   "fallbackDiagnostics": [
@@ -227,7 +152,7 @@
       "slabCount": 0,
       "slabReason": "too_few_slabs",
       "urlTried": "https://www.csb.bank.in/interest-rates",
-      "finalUrl": "https://validate.perfdrive.com/?ssa=30127845-b578-446e-a526-24a22f16f866&ssb=83719251281&ssc=https%3A%2F%2Fwww.csb.bank.in%2Finterest-rates&ssi=31d859c4-cghf-433e-93df-00641a2945c5&ssk=botmanager_support@radware.com&ssm=47240479567056839108161722460337&ssn=012e94074650b3c473b59db27e245e4b14c06863bf89-7e09-4ffa-93067b&sso=985e4489-275483acf8f79fce646a4d3139aa07e63f56e221660b692e&ssp=51159589251798720886179877694003035&ssq=08665373957622225719939576546609611848840&ssr=NzQuMjQ5LjE1LjE3OQ==&sst=Mozilla/5.0%20(Windows%20NT%2010.0;%20Win64;%20x64)%20AppleWebKit/537.36%20(KHTML,%20like%20Gecko)%20Chrome/131.0.0.0%20Safari/537.36&ssu=&ssv=&ssw=&ssx=eyJ1em14IjoiN2ZjMDAwZWE4YzNlMzktNWEwYS00NTU4LWEwZTQtOGZmZWUwN2NiNTMxMS0xNzk4NzM5NTc2NzgyMC0wMTQxMmM2YjEzNGZiNzQ3YjhmMTAiLCJfX3V6bWYiOiI3ZjkwMDA2ODYzYmY4OS03ZTA5LTRmZmEtOTQ4OS0yNzU0ODNhY2Y4ZjcxLTE3OTg3Mzk1NzY3ODIwLTAwNmU0OTk0ZmQzYTc0ZDMyMWExMCIsInJkIjoiY3NiLmJhbmsuaW4ifQ==",
+      "finalUrl": "https://validate.perfdrive.com/?ssa=59ba69f7-4ff6-4d29-b5b7-595ef260e956&ssb=60339274419&ssc=https%3A%2F%2Fwww.csb.bank.in%2Finterest-rates&ssi=88b59620-cghf-4cf5-932c-9c35b519c732&ssk=botmanager_support@radware.com&ssm=40209967644853176108211194340003&ssn=6d99a257e7cbdec2f639b0eb43cd714f9c1c442f81e8-9cb4-466d-b8655a&sso=3fccdc34-d68fc435474b617432877888873caebfe3bd4bc4c176bbaa&ssp=66228273281798795046179871888190139&ssq=02810266703153165100267031820244579002936&ssr=NTIuMTU0LjEzMi4zOQ==&sst=Mozilla/5.0%20(Windows%20NT%2010.0;%20Win64;%20x64)%20AppleWebKit/537.36%20(KHTML,%20like%20Gecko)%20Chrome/131.0.0.0%20Safari/537.36&ssu=&ssv=&ssw=&ssx=eyJyZCI6ImNzYi5iYW5rLmluIiwiX191em1mIjoiN2Y5MDAwNDQyZjgxZTgtOWNiNC00NjZkLWJjMzQtZDY4ZmM0MzU0NzRiMS0xNzk4NzY3MDMxMTQ2MC0wMDZiZjczZTQ3NWUzZjU0NjEzMTAiLCJ1em14IjoiN2ZjMDAwNzg0MTAzNWQtMjc1Mi00MDVkLThmYWMtMDE3ZGJmZDhlODkzMS0xNzk4NzY3MDMxMTQ2MC0wMTQ4MTQ2OTc2NmE0MzMyNTk1MTAifQ==",
       "pdfUrls": [],
       "fixesAttempted": [
         "deep_origin_crawl",
@@ -431,18 +356,18 @@
     }
   ],
   "rbiRegistry": {
-    "synced": true,
+    "synced": false,
     "addedBanks": [],
     "removedBanks": [],
-    "note": "44 active RBI banks verified"
+    "note": "Unexpected RBI directory structure (0 parsed across 0 sections)"
   },
   "breakdown": {
-    "directCount": 6,
-    "playwrightCount": 1,
+    "directCount": 22,
+    "playwrightCount": 3,
     "searchCount": 0,
     "aggregatorCount": 13
   },
-  "updatedCount": 0,
+  "updatedCount": 1,
   "failedBanks": [],
   "failedPoolBanks": [],
   "emailResult": {
