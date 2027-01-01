@@ -1,5 +1,5 @@
 {
-  "timestamp": "2027-01-01T10:20:52.379Z",
+  "timestamp": "2027-01-01T13:57:33.611Z",
   "totalPoolBanks": 44,
   "verifiedPoolCount": 44,
   "selectedCount": 30,
@@ -68,6 +68,11 @@
       "name": "Bank of Baroda",
       "category": "Public Sector Bank",
       "reason": "Retained prior Official Bank Website record (Cached Today)"
+    },
+    {
+      "name": "Indian Overseas Bank",
+      "category": "Public Sector Bank",
+      "reason": "Retained prior Official Bank Website record (Unreachable (fetch failed))"
     },
     {
       "name": "Shivalik Small Finance Bank",
@@ -222,7 +227,7 @@
       "slabCount": 0,
       "slabReason": "too_few_slabs",
       "urlTried": "https://www.csb.bank.in/interest-rates",
-      "finalUrl": "https://validate.perfdrive.com/?ssa=3f79ad89-930a-47c2-8934-cdac59af7d3f&ssb=44459265631&ssc=https%3A%2F%2Fwww.csb.bank.in%2Finterest-rates&ssi=8bc57634-cghf-4c89-8a06-e01d73b13323&ssk=botmanager_support@radware.com&ssm=30562827935299033106796241275895&ssn=1041d86fdd5e97b88450f320747fbe57d3e31d3ebf09-b092-4552-a228de&sso=f6ad543d-94b7f37cf69f3b0b346323b45be39178b72546871ca6234a&ssp=89599950661798747037179872497799036&ssq=64921159885357931897798853305137709164762&ssr=My40Mi4xNTcuMTQw&sst=Mozilla/5.0%20(Windows%20NT%2010.0;%20Win64;%20x64)%20AppleWebKit/537.36%20(KHTML,%20like%20Gecko)%20Chrome/131.0.0.0%20Safari/537.36&ssu=&ssv=&ssw=&ssx=eyJyZCI6ImNzYi5iYW5rLmluIiwidXpteCI6IjdmYzAwMDJiMmVlMTEzLWUzYWEtNDI5Ni05NDY1LTY1ZTQ4NTdlZTA4MDEtMTc5ODc5ODg1MzgyMDAtMDE0OTVkMTRlNzE1MGQzNzQzMTEwIiwiX191em1mIjoiN2Y5MDAwMWQzZWJmMDktYjA5Mi00NTUyLWE0M2QtOTRiN2YzN2NmNjlmMS0xNzk4Nzk4ODUzODIwMC0wMDYyZWVkM2VkMjI4NWNjMTRkMTAifQ==",
+      "finalUrl": "https://validate.perfdrive.com/?ssa=78c7545f-08f8-4e77-8a18-527bf02cfd59&ssb=07928211392&ssc=https%3A%2F%2Fwww.csb.bank.in%2Finterest-rates&ssi=669f846c-cghf-494c-990a-7b92ed68e454&ssk=botmanager_support@radware.com&ssm=40717217175591086104264620946313&ssn=ee5683b6321583b5b8af62278c129963da6448626b49-067a-4b09-81d445&sso=bb888480-2e9bcd236ce2be0c6c7ef85804eb3216159e9b9007123bb4&ssp=96649205061798818638179888189198703&ssq=65847081185524898551811855225283320147587&ssr=MTMuNzguMTY2LjI1MQ==&sst=Mozilla/5.0%20(Windows%20NT%2010.0;%20Win64;%20x64)%20AppleWebKit/537.36%20(KHTML,%20like%20Gecko)%20Chrome/131.0.0.0%20Safari/537.36&ssu=&ssv=&ssw=&ssx=eyJ1em14IjoiN2ZjMDAwMzQzMjY0ZWQtMzY5My00N2RlLTgzY2QtMGYyZTM3ZmIyMGI5MS0xNzk4ODExODU1MjMwMC0wMTQxMDJkZjAwMzU5ODMzMWY3MTAiLCJfX3V6bWYiOiI3ZjkwMDA0ODYyNmI0OS0wNjdhLTRiMDktODQ4MC0yZTliY2QyMzZjZTIxLTE3OTg4MTE4NTUyMzAwLTAwNjdjNjY3MjFkOWJkMmVmNTYxMCIsInJkIjoiY3NiLmJhbmsuaW4ifQ==",
       "pdfUrls": [],
       "fixesAttempted": [
         "deep_origin_crawl",
@@ -432,7 +437,7 @@
     "note": "Unexpected RBI directory structure (0 parsed across 0 sections)"
   },
   "breakdown": {
-    "directCount": 7,
+    "directCount": 6,
     "playwrightCount": 1,
     "searchCount": 0,
     "aggregatorCount": 13
