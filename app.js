@@ -125,7 +125,7 @@ const TRANSLATIONS = {
     optRiskSafeTitle: "🛡️ 100% DICGC Safe",
     optRiskSafeDesc: "Strict ₹5L per active holder per bank (₹0 uninsured risk)",
     optRiskPartialTitle: "📈 Partial Risk (Higher Returns)",
-    optRiskPartialDesc: "Up to ₹7L in strong SFBs, ₹11L in very strong Private Banks (₹9L other strong Pvt), ₹17.5L in strong Public Sector Banks (lower-rated / poor-performing banks kept within ₹5L DICGC limit)",
+    optRiskPartialDesc: "Up to ₹7.5L in very strong SFBs (₹7L other strong SFBs), ₹12L in very strong Private Banks (₹9L other strong Pvt), ₹17.5L in strong Public Sector Banks (lower-rated / poor-performing banks kept within ₹5L DICGC limit)",
     sec3Subtitle: "Choose between complete DICGC government insurance safety and higher interest returns with limited uninsured exposure",
     lblJointCount: "How many joint holders?",
     thCurrentFdGroup: "Current FD (Existing Deposit Details)",
@@ -3027,9 +3027,9 @@ function getRankedTargetBanks(fdType = state.fdType, horizonDays = null, applySt
   const engineCfg = (typeof window !== "undefined" && window.DynamicAllocationEngine && window.DynamicAllocationEngine.STRATEGY_CONFIGS)
     ? window.DynamicAllocationEngine.STRATEGY_CONFIGS[modeKey]
     : null;
-  const wStrength = engineCfg ? (engineCfg.weights.financialStrength + engineCfg.weights.creditRating + engineCfg.weights.dicgcProtection) : (modeKey === "safe" ? 0.85 : (modeKey === "balanced" ? 0.60 : 0.25));
-  const wRate = engineCfg ? (engineCfg.weights.fdRate + engineCfg.weights.penalty) : (modeKey === "safe" ? 0.15 : (modeKey === "balanced" ? 0.40 : 0.75));
-  const dsibBonus = engineCfg && typeof engineCfg.dsibBonus === "number" ? engineCfg.dsibBonus : (modeKey === "safe" ? 6 : (modeKey === "balanced" ? 3 : 0));
+  const wStrength = engineCfg ? (engineCfg.weights.financialStrength + engineCfg.weights.creditRating + engineCfg.weights.dicgcProtection) : (modeKey === "safe" ? 0.97 : (modeKey === "balanced" ? 0.70 : 0.25));
+  const wRate = engineCfg ? (engineCfg.weights.fdRate + engineCfg.weights.penalty) : (modeKey === "safe" ? 0.03 : (modeKey === "balanced" ? 0.30 : 0.75));
+  const dsibBonus = engineCfg && typeof engineCfg.dsibBonus === "number" ? engineCfg.dsibBonus : (modeKey === "safe" ? 10 : (modeKey === "balanced" ? 4 : 0));
   const minStrengthFloor = engineCfg ? engineCfg.minStrengthScore : (modeKey === "safe" ? 68 : (modeKey === "balanced" ? 62 : 55));
   const minRatingFloor = engineCfg ? engineCfg.minRatingScore : (modeKey === "safe" ? 70 : (modeKey === "balanced" ? 65 : 60));
   const minCarFloor = engineCfg ? engineCfg.minCarPercent : (modeKey === "safe" ? 14.0 : (modeKey === "balanced" ? 12.5 : 11.5));
@@ -8621,20 +8621,23 @@ function getBankTierRule(bankObj, riskMode = state.riskMode) {
   const isVeryStrongSfb = isSfb && strength.ratingScore >= 85 && strength.car >= 18.0 && strength.gnpa <= 3.0 && strength.strengthScore >= 80;
   const isVeryStrongPrivate = !isSfb && !isPublic && strength.ratingScore >= 85 && strength.car >= 16.0 && strength.gnpa <= 2.5 && strength.strengthScore >= 82;
   if (isSfb) {
-    // Strong SFBs (rating ≥ AA-, CAR ≥ 14%, GNPA < 4%, strength ≥ 70 — AU, Equitas, Ujjivan, Jana, Utkarsh):
-    // Balanced: ₹2L extra (₹7L max total P+I); High-Risk: ₹5L extra (₹10L max total P+I).
-    // Safe and poor/A-tier SFBs are already capped strictly at ₹5L DICGC above.
-    const sfbAllowance = modeKey === "high_risk" ? 500000 : 200000;
+    // Strength-tiered SFB caps (Safe & poor/A-tier SFBs stay strictly ₹5L DICGC above):
+    // - Balanced: Very Strong SFB (AA/AA+, CAR ≥ 18%, GNPA ≤ 3%, strength ≥ 80 — AU, Equitas, Ujjivan)
+    //   = ₹2.5L extra (₹7.5L max total P+I); Other Strong SFB (Jana, Utkarsh) = ₹2L extra (₹7L max total P+I).
+    // - High-Risk: all Strong SFBs = ₹5L extra (₹10L max total P+I).
+    const sfbAllowance = modeKey === "high_risk"
+      ? 500000
+      : (isVeryStrongSfb ? 250000 : 200000);
     return { tier: "sfb", riskAllowance: sfbAllowance, isVeryStrong: isVeryStrongSfb, isUnlimited: false, cappedByPoorQuality: false, strength };
   }
   // Never give any single bank Infinity/unlimited capacity — prevents dumping an entire ₹19 Cr FD into 1 bank!
   if (isPublic) {
     return { tier: "public", riskAllowance: modeKey === "high_risk" ? 2000000 : 1250000, isUnlimited: false, cappedByPoorQuality: false, strength };
   }
-  // Very strong Private (CRISIL AA/AA+/AAA, CAR ≥ 16%, GNPA ≤ 2.5%, strength ≥ 82):
-  // Balanced: ₹6L extra (₹11L total P+I); High-Risk: ₹10L extra (₹15L total P+I). Other strong Private stay ₹4L / ₹8L extra.
+  // Very strong Private (CRISIL AA/AA+/AAA, CAR ≥ 16%, GNPA ≤ 2.5%, strength ≥ 82 — TMB, Kotak, HDFC, ICICI, Axis):
+  // Balanced: ₹7L extra (₹12L max total P+I); High-Risk: ₹10L extra (₹15L max total P+I). Other strong Private stay ₹4L / ₹8L extra.
   const pvtAllowance = isVeryStrongPrivate
-    ? (modeKey === "high_risk" ? 1000000 : 600000)
+    ? (modeKey === "high_risk" ? 1000000 : 700000)
     : Math.round(400000 * scale);
   return { tier: "private", riskAllowance: pvtAllowance, isVeryStrong: isVeryStrongPrivate, isUnlimited: false, cappedByPoorQuality: false, strength };
 }
@@ -11425,6 +11428,18 @@ function renderThreeStrategyComparisonSection(res) {
         <tr><td><strong>Diversification</strong></td>${strategies.map(s => cell(s, `${s.diversificationScore}/100`)).join("")}</tr>
         <tr><td><strong>Risk Exposure</strong></td>${strategies.map(s => cell(s, `${escapeHtml(s.riskLabel)} (${s.riskScore}/100)`)).join("")}</tr>
         <tr><td><strong>Weighted FD Rate</strong></td>${strategies.map(s => cell(s, `${(s.weightedAvgRate * 100).toFixed(2)}% p.a.`)).join("")}</tr>
+        <tr><td><strong>Rate Step vs Prev Tier</strong></td>${strategies.map((s, idx) => {
+          if (idx === 0) return cell(s, `<span class="rep-cell-muted">Baseline</span>`);
+          const prevRate = strategies[idx - 1].weightedAvgRate;
+          const diffPct = (s.weightedAvgRate - prevRate) * 100;
+          const refLabel = idx === 1 ? "Safe" : "Balanced";
+          const met = diffPct >= 0.495;
+          const sign = diffPct >= 0 ? "+" : "";
+          const badge = met
+            ? `<span style="color:#166534;font-weight:700;">${sign}${diffPct.toFixed(2)}% vs ${refLabel} ✓</span>`
+            : `<span style="color:#B45309;font-weight:600;">${sign}${diffPct.toFixed(2)}% vs ${refLabel} (pool/cap max)</span>`;
+          return cell(s, badge);
+        }).join("")}</tr>
         <tr><td><strong>Expected Interest</strong></td>${strategies.map(s => cell(s, `<strong>${formatInr(s.totalInterest)}</strong>`)).join("")}</tr>
         <tr><td><strong>Maturity Value</strong></td>${strategies.map(s => cell(s, `<strong>${formatInr(s.totalMaturityValue)}</strong>`)).join("")}</tr>
         <tr><td><strong>Insured (Principal+Int)</strong></td>${strategies.map(s => cell(s, formatInr(s.totalInsured))).join("")}</tr>
@@ -11525,7 +11540,7 @@ function renderThreeStrategyComparisonSection(res) {
       <details class="strat-transparency">
         <summary>🔎 Calculation Transparency, Weights, Eligibility &amp; Assumptions</summary>
         <div style="margin-top:6px;">
-          <div><strong>Weights (${escapeHtml(activeStrat.config.shortLabel)}):</strong> Strength ${Math.round(w.financialStrength * 100)}% • Ratings ${Math.round(w.creditRating * 100)}% • DICGC ${Math.round(w.dicgcProtection * 100)}% • FD Rate ${Math.round(w.fdRate * 100)}% • Penalty ${Math.round(w.penalty * 100)}% • Bank caps: ₹5L DICGC-first (incl. P+accrued interest per bank slab), then ${activeStrat.strategyKey === "high_risk" ? "risk allowance ₹5L strong SFB (₹10L total P+I) / ₹10L very strong Pvt (₹15L total P+I) / ₹8L Pvt (₹13L total P+I) / ₹20L PSU (₹25L total P+I)" : (activeStrat.strategyKey === "balanced" ? "risk allowance ₹2L strong SFB (₹7L total P+I) / ₹6L very strong Pvt (₹11L total P+I) / ₹4L Pvt (₹9L total P+I) / ₹12.5L PSU (₹17.5L total P+I)" : "strictly ₹5L DICGC per bank")}, overflow capped ≤ ₹3 Cr retail principal/bank.</div>
+          <div><strong>Weights (${escapeHtml(activeStrat.config.shortLabel)}):</strong> Strength ${Math.round(w.financialStrength * 100)}% • Ratings ${Math.round(w.creditRating * 100)}% • DICGC ${Math.round(w.dicgcProtection * 100)}% • FD Rate ${Math.round(w.fdRate * 100)}% • Penalty ${Math.round(w.penalty * 100)}% • Bank caps: ₹5L DICGC-first (incl. P+accrued interest per bank slab), then ${activeStrat.strategyKey === "high_risk" ? "risk allowance ₹5L strong SFB (₹10L total P+I) / ₹10L very strong Pvt (₹15L total P+I) / ₹8L Pvt (₹13L total P+I) / ₹20L PSU (₹25L total P+I)" : (activeStrat.strategyKey === "balanced" ? "risk allowance ₹2.5L very strong SFB (₹7.5L total P+I) / ₹2L strong SFB (₹7L total P+I) / ₹7L very strong Pvt (₹12L total P+I) / ₹4L Pvt (₹9L total P+I) / ₹12.5L PSU (₹17.5L total P+I)" : "strictly ₹5L DICGC per bank")}, overflow capped ≤ ₹3 Cr retail principal/bank.</div>
           <div style="margin-top:6px;"><strong>Eligibility / Excluded Banks (${activeStrat.excludedBanks.length}):</strong>${excludedHtml}</div>
           <div style="margin-top:6px;"><strong>Assumptions &amp; Limitations:</strong>${activeStrat.assumptions.map(a => `<div>• ${escapeHtml(a)}</div>`).join("")}</div>
         </div>

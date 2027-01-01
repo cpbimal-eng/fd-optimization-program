@@ -42,13 +42,13 @@
       objective: "Protect invested capital and maximize DICGC-insured safety while earning reasonable FD returns.",
       riskNotice: "Prioritises highest-rated, financially strong banks (incl. RBI D-SIB stability bonus), max 40% Small Finance Bank share when non-SFBs exist, and strict ₹5,00,000 DICGC protection per depositor capacity per insured bank (including accrued interest).",
       weights: {
-        financialStrength: 0.35,
-        creditRating: 0.30,
-        dicgcProtection: 0.20,
-        fdRate: 0.10,
-        penalty: 0.05
+        financialStrength: 0.40,
+        creditRating: 0.35,
+        dicgcProtection: 0.22,
+        fdRate: 0.02,
+        penalty: 0.01
       },
-      dsibBonus: 6,
+      dsibBonus: 10,
       maxSfbPortfolioShare: 0.40,
       scoreExponent: 2.2,
       minStrengthScore: 68,
@@ -76,13 +76,13 @@
       objective: "Achieve a balanced mix of financial strength, DICGC protection, competitive FD interest rates, and diversification.",
       riskNotice: "Balances bank strength, credit ratings, DICGC protection, premature closure penalties, and competitive FD rates (max 60% SFB share when non-SFBs exist). Strong well-rated banks may carry moderate exposure above ₹5,00,000; weaker banks stay strictly ₹5,00,000-capped.",
       weights: {
-        financialStrength: 0.25,
-        creditRating: 0.20,
-        dicgcProtection: 0.15,
-        fdRate: 0.30,
-        penalty: 0.10
+        financialStrength: 0.28,
+        creditRating: 0.24,
+        dicgcProtection: 0.18,
+        fdRate: 0.25,
+        penalty: 0.05
       },
-      dsibBonus: 3,
+      dsibBonus: 4,
       maxSfbPortfolioShare: 0.60,
       scoreExponent: 2.0,
       minStrengthScore: 62,
@@ -92,9 +92,9 @@
       requireRatingData: false,
       allowUninsuredAboveDicgc: true,
       capMultipliers: {
-        strongPublic: 2.5,
-        strongPrivate: 1.8,
-        strongSfb: 1.4,
+        strongPublic: 3.5,
+        strongPrivate: 2.4,
+        strongSfb: 1.5,
         weakBank: 1.0
       },
       maxSingleBankShareWhenOverDicgc: 0.35
@@ -126,7 +126,7 @@
       allowUninsuredAboveDicgc: true,
       capMultipliers: {
         strongPublic: 5.0,
-        strongPrivate: 3.5,
+        strongPrivate: 3.0,
         strongSfb: 2.0,
         weakBank: 1.0
       },
