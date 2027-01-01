@@ -3027,9 +3027,9 @@ function getRankedTargetBanks(fdType = state.fdType, horizonDays = null, applySt
   const engineCfg = (typeof window !== "undefined" && window.DynamicAllocationEngine && window.DynamicAllocationEngine.STRATEGY_CONFIGS)
     ? window.DynamicAllocationEngine.STRATEGY_CONFIGS[modeKey]
     : null;
-  const wStrength = engineCfg ? (engineCfg.weights.financialStrength + engineCfg.weights.creditRating + engineCfg.weights.dicgcProtection) : (modeKey === "safe" ? 0.97 : (modeKey === "balanced" ? 0.68 : 0.25));
-  const wRate = engineCfg ? (engineCfg.weights.fdRate + engineCfg.weights.penalty) : (modeKey === "safe" ? 0.03 : (modeKey === "balanced" ? 0.32 : 0.75));
-  const dsibBonus = engineCfg && typeof engineCfg.dsibBonus === "number" ? engineCfg.dsibBonus : (modeKey === "safe" ? 10 : (modeKey === "balanced" ? 4 : 0));
+  const wStrength = engineCfg ? (engineCfg.weights.financialStrength + engineCfg.weights.creditRating + engineCfg.weights.dicgcProtection) : (modeKey === "safe" ? 0.97 : (modeKey === "balanced" ? 0.65 : 0.25));
+  const wRate = engineCfg ? (engineCfg.weights.fdRate + engineCfg.weights.penalty) : (modeKey === "safe" ? 0.03 : (modeKey === "balanced" ? 0.35 : 0.75));
+  const dsibBonus = engineCfg && typeof engineCfg.dsibBonus === "number" ? engineCfg.dsibBonus : (modeKey === "safe" ? 10 : (modeKey === "balanced" ? 3 : 0));
   const minStrengthFloor = engineCfg ? engineCfg.minStrengthScore : (modeKey === "safe" ? 68 : (modeKey === "balanced" ? 62 : 55));
   const minRatingFloor = engineCfg ? engineCfg.minRatingScore : (modeKey === "safe" ? 70 : (modeKey === "balanced" ? 65 : 60));
   const minCarFloor = engineCfg ? engineCfg.minCarPercent : (modeKey === "safe" ? 14.0 : (modeKey === "balanced" ? 12.5 : 11.5));
