@@ -3073,6 +3073,10 @@ function getRankedTargetBanks(fdType = state.fdType, horizonDays = null, applySt
   }
 
   finalList.sort((a, b) => {
+    if (modeKey === "high_risk") {
+      if (Math.abs(b.rate - a.rate) > 1e-6) return b.rate - a.rate;
+      return b.strengthScore - a.strengthScore;
+    }
     if (b.compositeScore !== a.compositeScore) return b.compositeScore - a.compositeScore;
     if (Math.abs(b.rate - a.rate) > 1e-6) return b.rate - a.rate;
     return b.strengthScore - a.strengthScore;
@@ -9149,38 +9153,45 @@ function getDynamicDicgcSplit(
       }
     };
 
-    if (remaining > 0) {
-      const enforceSfbInPass1 = effectiveRiskMode !== "high_risk" && nonSfbExistsInPool;
-      // Pass 1a: strong banks ≤ ₹5L DICGC (respecting Safe 40% / Balanced 60% SFB cap)
+    if (remaining > 0 && effectiveRiskMode === "safe") {
+      const enforceSfbInPass1 = nonSfbExistsInPool;
+      // Pass 1a (Safe only): strong banks ≤ ₹5L DICGC (respecting Safe 40% SFB cap)
       fillDicgcOnlyPass(primaryRanked, enforceSfbInPass1);
-      // Pass 1b: if non-SFB strong banks filled up, relax SFB cap on strong banks (still strictly ≤ ₹5L DICGC)
+      // Pass 1b (Safe only): if non-SFB strong banks filled up, relax SFB cap (still strictly ≤ ₹5L DICGC)
       if (remaining > 0 && enforceSfbInPass1) {
         fillDicgcOnlyPass(primaryRanked, false);
       }
+      // Pass D (Safe only): tap remaining scoped RBI banks strictly ≤ ₹5L DICGC before any overflow
+      if (remaining > 0 && dicgcFallbackPool.length > 0) {
+        const alreadyInPrimary = new Set(rankedBanks.map(b => getCanonicalBankKey(b.bank)));
+        const extraDicgcBanks = dicgcFallbackPool.filter(b => !alreadyInPrimary.has(getCanonicalBankKey(b.bank)));
+        fillDicgcOnlyPass(extraDicgcBanks, false);
+      }
     }
 
-    // Pass D (before any riskAllowance above ₹5L): tap remaining RBI-scheduled banks within the user's
-    // Included/Excluded scope strictly up to ₹5L DICGC-insured P+I (zero uninsured exposure).
-    if (remaining > 0 && dicgcFallbackPool.length > 0) {
-      const alreadyInPrimary = new Set(rankedBanks.map(b => getCanonicalBankKey(b.bank)));
-      const extraDicgcBanks = dicgcFallbackPool.filter(b => !alreadyInPrimary.has(getCanonicalBankKey(b.bank)));
-      fillDicgcOnlyPass(extraDicgcBanks, false);
-    }
-
-    // Pass A: Highest-rate eligible banks respecting SFB sector cap (fill each bank's capacity before opening another)
+    // Pass A (Balanced & High-Risk fill tier caps immediately; Safe already filled DICGC-only above):
+    // Respects SFB sector share cap (60% Balanced / 85% High-Risk) and every bank's strength-tiered cap.
     for (let i = 0; i < primaryRanked.length && remaining > 0; i++) {
       const b = primaryRanked[i];
       const took = allocateIntoBank(b, remaining);
       remaining -= took;
     }
 
-    // Pass B: Relax SFB sector cap before expanding into overflow banks
+    // Pass B: Relax SFB sector cap before expanding into fallback/overflow banks (tier caps still enforced)
     if (remaining > 0 && nonSfbExistsInPool) {
       for (let i = 0; i < primaryRanked.length && remaining > 0; i++) {
         const b = primaryRanked[i];
         const took = allocateIntoBank(b, remaining, false, true);
         remaining -= took;
       }
+    }
+
+    // Pass D (Balanced & High-Risk): if primary strong banks filled their tier caps, tap remaining
+    // scoped RBI banks strictly up to ₹5L DICGC before reusing touched banks or overflowing.
+    if (remaining > 0 && effectiveRiskMode !== "safe" && dicgcFallbackPool.length > 0) {
+      const alreadyInPrimary = new Set(rankedBanks.map(b => getCanonicalBankKey(b.bank)));
+      const extraDicgcBanks = dicgcFallbackPool.filter(b => !alreadyInPrimary.has(getCanonicalBankKey(b.bank)));
+      fillDicgcOnlyPass(extraDicgcBanks, false);
     }
 
     // Pass C: Fallback to any previously touched banks with remaining room
@@ -11540,7 +11551,7 @@ function renderThreeStrategyComparisonSection(res) {
       <details class="strat-transparency">
         <summary>🔎 Calculation Transparency, Weights, Eligibility &amp; Assumptions</summary>
         <div style="margin-top:6px;">
-          <div><strong>Weights (${escapeHtml(activeStrat.config.shortLabel)}):</strong> Strength ${Math.round(w.financialStrength * 100)}% • Ratings ${Math.round(w.creditRating * 100)}% • DICGC ${Math.round(w.dicgcProtection * 100)}% • FD Rate ${Math.round(w.fdRate * 100)}% • Penalty ${Math.round(w.penalty * 100)}% • Bank caps: ₹5L DICGC-first (incl. P+accrued interest per bank slab), then ${activeStrat.strategyKey === "high_risk" ? "risk allowance ₹5L strong SFB (₹10L total P+I) / ₹10L very strong Pvt (₹15L total P+I) / ₹8L Pvt (₹13L total P+I) / ₹20L PSU (₹25L total P+I)" : (activeStrat.strategyKey === "balanced" ? "risk allowance ₹2.5L very strong SFB (₹7.5L total P+I) / ₹2L strong SFB (₹7L total P+I) / ₹7L very strong Pvt (₹12L total P+I) / ₹4L Pvt (₹9L total P+I) / ₹12.5L PSU (₹17.5L total P+I)" : "strictly ₹5L DICGC per bank")}, overflow capped ≤ ₹3 Cr retail principal/bank.</div>
+          <div><strong>Weights (${escapeHtml(activeStrat.config.shortLabel)}):</strong> ${activeStrat.strategyKey === "high_risk" ? "Pure rate order (rate DESC, strength tie-breaker) • Tier caps applied immediately: ₹5L DICGC + ₹5L strong SFB (₹10L total P+I) / ₹10L very strong Pvt (₹15L total P+I) / ₹8L Pvt (₹13L total P+I) / ₹20L PSU (₹25L total P+I) / poor &amp; A-tier strictly ₹5L" : (activeStrat.strategyKey === "balanced" ? `Strength ${Math.round(w.financialStrength * 100)}% • Ratings ${Math.round(w.creditRating * 100)}% • DICGC ${Math.round(w.dicgcProtection * 100)}% • FD Rate ${Math.round(w.fdRate * 100)}% • Penalty ${Math.round(w.penalty * 100)}% • Tier caps applied immediately: ₹5L DICGC + ₹2.5L very strong SFB (₹7.5L total P+I) / ₹2L strong SFB (₹7L total P+I) / ₹7L very strong Pvt (₹12L total P+I) / ₹4L Pvt (₹9L total P+I) / ₹12.5L PSU (₹17.5L total P+I) / poor &amp; A-tier strictly ₹5L` : `Strength ${Math.round(w.financialStrength * 100)}% • Ratings ${Math.round(w.creditRating * 100)}% • DICGC ${Math.round(w.dicgcProtection * 100)}% • FD Rate ${Math.round(w.fdRate * 100)}% • Penalty ${Math.round(w.penalty * 100)}% • Strictly ₹5L DICGC-first per bank (incl. P+accrued interest)`)}, overflow capped ≤ ₹3 Cr retail principal/bank.</div>
           <div style="margin-top:6px;"><strong>Eligibility / Excluded Banks (${activeStrat.excludedBanks.length}):</strong>${excludedHtml}</div>
           <div style="margin-top:6px;"><strong>Assumptions &amp; Limitations:</strong>${activeStrat.assumptions.map(a => `<div>• ${escapeHtml(a)}</div>`).join("")}</div>
         </div>
